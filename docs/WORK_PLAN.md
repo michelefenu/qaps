@@ -1,0 +1,249 @@
+# Work plan
+
+Implementation is split into **session-sized batches**. Each batch has a goal, dependencies, a task checklist, deliverables and a **Verify** section. Tick tasks (`- [x]`) as they finish so work can resume mid-batch. Status lives in [PROGRESS.md](../PROGRESS.md); decisions go in [DECISIONS.md](DECISIONS.md); measurements in [BENCHMARKS.md](BENCHMARKS.md).
+
+Milestones map to [ROADMAP_AND_ACCEPTANCE.md](ROADMAP_AND_ACCEPTANCE.md). Platforms: Linux, macOS, Windows (Linux primary dev/test target).
+
+Rules for every batch:
+- Don't start a batch until its dependencies are `done` (or the deviation is recorded in DECISIONS).
+- If a task turns out bigger than expected, split it here (e.g. `B13a`/`B13b`) rather than leaving a batch half-done silently.
+- A batch is `done` only when its Verify section passes; record any skipped check in PROGRESS as a blocker or known gap.
+
+---
+
+## B00 — Repo setup
+**Depends on:** —
+- [x] Move README and docs from `cairn-mvp/` to repo root; remove `cairn-mvp/`
+- [x] Update docs for Linux + macOS + Windows scope
+- [x] Create PROGRESS.md, docs/WORK_PLAN.md, docs/DECISIONS.md, docs/BENCHMARKS.md, CLAUDE.md
+- [x] Add `.gitignore`
+- [x] Initial commit
+
+**Verify:** root contains README.md, CLAUDE.md, PROGRESS.md, docs/; `cairn-mvp/` gone; PROGRESS shows B01 as next.
+
+---
+
+# Milestone 0 — Technical spikes
+
+## B01 — Scaffold Tauri 2 + Angular
+**Depends on:** B00
+- [ ] Record pinned toolchain versions (Node, pnpm/npm, Angular, Rust, Tauri CLI) in DECISIONS
+- [ ] Generate Angular app (standalone, SCSS, strict TS, no SSR) at repo root (`src/`)
+- [ ] Add Tauri 2 (`src-tauri/`), wire `beforeDevCommand`/`beforeBuildCommand`
+- [ ] Create folder layout from TECHNICAL_ARCHITECTURE §3 (empty modules with `mod` stubs / `.gitkeep`)
+- [ ] Strict CSP in `tauri.conf.json`; minimal `capabilities/` (no fs, no shell, no remote URLs)
+- [ ] One trivial typed command (`app_version`) called from Angular to prove IPC
+- [ ] Lint (ESLint) + Prettier + `rustfmt.toml`/clippy config
+- [ ] Commit lockfiles
+
+**Verify:** `tauri dev` opens the window on macOS and shows the version from Rust; `ng build`, `ng lint`, `cargo clippy -- -D warnings`, `cargo test` pass.
+
+## B02 — CI skeleton (3-OS matrix)
+**Depends on:** B01
+- [ ] GitHub Actions workflow: matrix `ubuntu-22.04`, `macos-latest`, `windows-latest`
+- [ ] Frontend job: install, lint, typecheck, unit tests (headless)
+- [ ] Rust job: `fmt --check`, `clippy -D warnings`, `test`
+- [ ] Linux system deps install step (WebKitGTK 4.1, libsoup, etc. per Tauri docs)
+- [ ] Unsigned `tauri build` per OS, upload artefacts
+- [ ] Cache cargo and node modules
+
+**Verify:** a push runs green on all three OSes and produces three artefacts.
+
+## B03 — Driver + value codec spike
+**Depends on:** B01
+- [ ] `dev/docker-compose.yml` with MySQL 8.x; seed SQL with mixed-type table (DECIMAL(65,30), BIGINT UNSIGNED max, DATETIME(6), TIME(6), NULL vs '', JSON, BLOB, long TEXT, utf8mb4)
+- [ ] `db/value_codec.rs`: tagged value enum (`Null`, `Int`, `BigIntStr`, `Decimal`, `Text`, `DateTime{raw,precision}`, `Json`, `Binary{len,preview}` …) + serde serialisation
+- [ ] Streaming query via `mysql_async` (no `collect`/`query()` into Vec); dynamic column metadata extraction
+- [ ] Unit tests for codec; integration test (feature-gated / env var) against compose DB
+- [ ] Note any driver limitations in DECISIONS
+
+**Verify:** integration test streams the seed table and asserts exact round-trip of each special value.
+
+## B04 — Cancellation spike
+**Depends on:** B03
+- [ ] `db/cancellation.rs`: separate control connection, `KILL QUERY <id>`
+- [ ] Model `requested` vs `confirmed` vs `unconfirmed` (5 s grace)
+- [ ] Test: `SELECT SLEEP(30)` cancelled, target session reports interruption, session still usable (or discarded if desynced)
+- [ ] Test: control user lacking privilege → `unconfirmed`/permission error, not silent
+- [ ] Record cancel latency in BENCHMARKS
+
+**Verify:** tests pass; cancel confirmed < 5 s locally.
+
+## B05 — IPC batching + backpressure spike
+**Depends on:** B03, B01
+- [ ] Tauri `Channel` streaming of batches (≤100 rows or ~64 KiB, whichever first)
+- [ ] Credit/ack scheme: frontend acks batches; backend pauses when in-flight credits are exhausted
+- [ ] Synthetic generator (no DB) for 50k/500k rows of mixed width
+- [ ] Measure throughput + memory on WebKitGTK, WKWebView, WebView2; record in BENCHMARKS
+- [ ] Decide batch size / credit defaults → DECISIONS
+
+**Verify:** 500k-row stream completes on each OS without unbounded memory growth; numbers recorded.
+
+## B06 — Editor + grid in webviews spike
+**Depends on:** B05
+- [ ] CodeMirror 6 + `@codemirror/lang-sql` component (highlighting, selection, bracket match, keyword completion)
+- [ ] AG Grid Community fed from the B05 stream, virtualised, 50k rows
+- [ ] Check Ctrl/Cmd+Enter, Ctrl/Cmd+S, Ctrl/Cmd+L, Esc on each OS; list conflicts in DECISIONS
+- [ ] Lazy-load editor/grid bundles; record bundle sizes
+- [ ] Record scroll smoothness / render time in BENCHMARKS
+
+**Verify:** on all three OSes editor input works and 50k rows scroll smoothly.
+
+## B07 — Keyring spike + M0 exit review
+**Depends on:** B01
+- [ ] `secrets/` adapter over a Rust keyring crate (Secret Service / Keychain / Credential Manager)
+- [ ] Session-only in-memory fallback when no unlocked store; never plaintext on disk
+- [ ] Tests (manual matrix where CI can't): store, read, delete, locked/unavailable store
+- [ ] **M0 exit review:** list any unresolved blocker; write summary entry in DECISIONS
+
+**Verify:** credential round-trip works on each OS; fallback path exercised; M0 exit entry written.
+
+---
+
+# Milestone 1 — Shell and connections
+
+## B08 — Design system + app layout
+**Depends on:** B06
+- [ ] SCSS tokens: 4/8 px spacing, graphite/slate surfaces, amber/copper accent, environment colours (Local/Dev/Staging/Production)
+- [ ] Light/Dark/System theme switching; reduced-motion respected
+- [ ] Angular CDK for overlays/focus; base components (button, icon button, input, select, tabs, badge, dialog)
+- [ ] Layout: resizable/collapsible sidebar, header with environment label, tab strip, editor/results split, status bar
+- [ ] Visible focus styles; accessible names
+
+**Verify:** layout matches UX_SPEC §2 in both themes; keyboard Tab cycles visibly through regions.
+
+## B09 — Persistence + error contract
+**Depends on:** B07
+- [ ] `persistence/`: rusqlite DB in app-data dir, migration runner, schema v1 (profiles, settings, history placeholder)
+- [ ] Profile store CRUD (no secrets columns)
+- [ ] `errors/`: `AppError` (category, phase, mysqlCode, sqlState, driverMessage, retrySafety, queryId, elapsedMs, suggestion) + mapping from `mysql_async` errors
+- [ ] TS mirror of `AppError` + typed IPC client in `core/`
+- [ ] Unit tests: migrations, CRUD, error classification table
+
+**Verify:** tests pass; inspecting the SQLite file shows no secret fields.
+
+## B10 — Connection profiles
+**Depends on:** B08, B09
+- [ ] Commands: create/update/delete/list profile, test connection
+- [ ] Profile dialog: label, host, port, user, password, default schema, TLS policy, environment, protected flag, timeouts
+- [ ] Test connection reports phase (connect / TLS / authenticate) + elapsed; 10 s default timeout
+- [ ] TLS: default VerifyIdentity for remote; weaker modes need explicit choice + warning; never auto-downgrade
+- [ ] Password to keyring (or session-only); delete keyring entry only after profile delete succeeds
+- [ ] Failed test preserves form values
+
+**Verify:** success, wrong password, refused, unreachable/timeout, TLS failure each show distinct messages; password absent from DB and logs.
+
+## B11 — Sessions + schema explorer
+**Depends on:** B10
+- [ ] `connection_manager.rs`: per-tab session, Cairn-generated session IDs validated on every command, unusable-on-failure
+- [ ] Separate metadata connection so explorer never runs on a busy query session
+- [ ] `metadata.rs`: schemas, tables, views, columns (information_schema)
+- [ ] Schema tree UI: lazy expand, refresh, loading/error/empty states, environment badges
+- [ ] Persistent Production label in header
+
+**Verify:** M1 exit criteria in ROADMAP pass; tree refresh works while a query session is busy.
+
+---
+
+# Milestone 2 — Query execution and results
+
+## B12 — Query tabs + editor
+**Depends on:** B11
+- [ ] Tabs bound to a connection/session; draft text kept per tab (saved locally on Ctrl/Cmd+S)
+- [ ] Editor integration from B06 with theme
+- [ ] Run selection, else whole editor
+- [ ] Single-statement validator (respects quotes, backticks, comments, `--`/`#`/`/* */`); multi-statement → actionable MVP-limit message
+- [ ] Unit tests for the validator
+
+**Verify:** validator tests pass; multi-statement script is rejected without executing anything.
+
+## B13 — Query executor + state machine
+**Depends on:** B12, B04, B05
+- [ ] `query_executor.rs`: `start_query` with Channel; started → metadata → batches → terminal event
+- [ ] Rust-side counters and monotonic elapsed time
+- [ ] Execution deadline (default 60 s, per profile, `Never` allowed)
+- [ ] Angular query-state store with Signals covering every UX §3 state; Run↔Stop toggle; status bar bindings
+- [ ] Affected rows + warnings for non-result statements
+- [ ] Tests: Rust state transitions; frontend state-store transitions
+
+**Verify:** editor stays responsive during `SELECT SLEEP(20)`; state labels progress correctly; terminal event only after server result.
+
+## B14 — Stop, timeouts, failure modes
+**Depends on:** B13
+- [ ] Stop → `cancellation_requested` → `cancelled` / unconfirmed (separate certainty field)
+- [ ] Deadline → `timed_out` + cancellation outcome
+- [ ] Connection loss mid-statement → `outcome_unknown` (unless proven); no Retry button
+- [ ] Desynced session discarded; Reconnect action preserves editor + received rows
+- [ ] Protected profile: confirmation dialog before every execution (profile/env + SQL preview)
+- [ ] No automatic retries anywhere (assert in tests)
+
+**Verify:** each terminal state reachable and visibly distinct; protected confirmation always shown.
+
+## B15 — Results grid + export
+**Depends on:** B13
+- [ ] AG Grid fed by batches (transaction append, no full rebuild)
+- [ ] Display formatting separate from raw tagged values
+- [ ] Row/memory cap with drain-and-discard + durable truncation banner
+- [ ] Copy cell / row / selected rows (raw values)
+- [ ] CSV export of loaded rows, labelled as such, via save dialog (scoped capability)
+- [ ] Results / Messages / Query info tabs
+
+**Verify:** M2 exit criteria pass; 50k rows scroll; cap banner appears; CSV exact for DECIMAL/BIGINT/NULL.
+
+---
+
+# Milestone 3 — History, diagnostics, polish
+
+## B16 — Query history
+**Depends on:** B15
+- [ ] Store executions (profile, time, duration, outcome, SQL text unless disabled)
+- [ ] Bounded retention (count/age setting), clear all, delete entry
+- [ ] Setting: don't retain SQL text
+- [ ] History panel: search, re-open into editor (never auto-run)
+- [ ] Rust retention tests
+
+**Verify:** disabling SQL retention leaves no SQL in the DB; retention bound enforced.
+
+## B17 — Messages, error details, diagnostics, logs
+**Depends on:** B15
+- [ ] Messages panel keeps all errors/warnings for the tab
+- [ ] Error view: summary + collapsible details (phase, elapsed, codes, driver message)
+- [ ] Copy diagnostics: redacted (host/user opt-in), no SQL or credentials by default, explains contents
+- [ ] Structured rotating logs (query IDs, transitions, durations, categories); no SQL/credentials
+- [ ] Recovery actions wired (Reconnect, Test connection)
+
+**Verify:** grep logs + diagnostics after a password-bearing session → no secrets or SQL.
+
+## B18 — Accessibility + polish
+**Depends on:** B16, B17
+- [ ] Full keyboard path through all P0 flows; documented shortcuts
+- [ ] Live-region announcements for state changes (not per batch)
+- [ ] Empty states, loading skeletons, reduced motion
+- [ ] Contrast check both themes; text+icon for states and environments
+- [ ] Renderer reload: restore drafts; never claim an unfinished query finished
+
+**Verify:** usability tasks from PRODUCT_SPEC §6 completed keyboard-only on one OS, smoke-checked on others.
+
+---
+
+# Milestone 4 — Release hardening
+
+## B19 — Integration test suite
+**Depends on:** B18
+- [ ] MySQL 8 service container in Linux CI
+- [ ] Cases: success, SQL error, permission denied, SLEEP cancel, large result, TLS (self-signed + verify failure), disconnection via toxiproxy
+- [ ] Frontend tests for IPC error mapping
+- [ ] Coverage of ROADMAP "Testing baseline" checklist
+
+**Verify:** suite green and repeatable in CI.
+
+## B20 — Packaging + release
+**Depends on:** B19, B02
+- [ ] Linux: .deb, .AppImage, .rpm; document runtime deps
+- [ ] macOS: .dmg; decide signing/notarisation (DECISIONS)
+- [ ] Windows: .msi/NSIS; decide code signing; WebView2 bootstrapper
+- [ ] Install/uninstall smoke test on each OS
+- [ ] Support matrix + known limitations in README
+- [ ] Walk the full MVP acceptance checklist in ROADMAP and tick it
+
+**Verify:** artefacts install and run on each OS; acceptance checklist complete or gaps documented.

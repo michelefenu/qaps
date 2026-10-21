@@ -1,0 +1,138 @@
+# UX specification
+
+## 1. Experience direction
+
+**Quiet, precise, dense where useful, never noisy.** Cairn should resemble a focused developer tool rather than a generic admin dashboard. Use restrained surfaces, clear hierarchy, visible keyboard affordances and stable layout. Avoid ornamental gradients, large empty cards and modal dialogs for routine actions.
+
+### Visual language
+
+- Neutral graphite/slate surfaces, with warm amber/copper as the primary accent.
+- Theme modes: System, Light and Dark.
+- Environment identity is explicit text plus colour/icon, never colour alone: Local, Development, Staging, Production.
+- Production is the strongest warning colour and uses a persistent label in the header.
+- Use one spacing scale based on 4 px, with an 8 px rhythm for major gaps.
+- UI typography should be compact but readable; SQL and tabular data use a legible monospace font.
+- Motion is functional, brief and respects reduced-motion preferences.
+- All interactive controls have visible keyboard focus and meaningful accessible names.
+
+## 2. Main workspace layout
+
+```text
+┌───────────────────────────────────────────────────────────────────────────────┐
+│ Cairn   [PRODUCTION • db-prod]                         Search / actions  ⚙     │
+├─────────────────────┬─────────────────────────────────────────────────────────┤
+│ CONNECTIONS         │ [ query-1.sql ] [ users.sql ] [+]                        │
+│                     ├─────────────────────────────────────────────────────────┤
+│ ▾ db-local          │ [Run Ctrl+Enter] [Stop]  schema: app_db   00:00.42       │
+│   ▾ app_db          │                                                         │
+│     Tables          │ SELECT id, email FROM users WHERE active = 1;            │
+│       users         │                                                         │
+│       orders        │                                                         │
+│     Views           │                                                         │
+│                     ├─────────────────────────────────────────────────────────┤
+│ ▾ db-staging        │ [Results] [Messages] [Query info]                        │
+│                     │ id      email                         ...               │
+│ + New connection    │ 101     ...                                               │
+│                     │ 102     ...                                               │
+├─────────────────────┴─────────────────────────────────────────────────────────┤
+│ Connected · MySQL 8.x · 2,451 rows received · 0.42 s · TLS verified             │
+└───────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Regions
+
+- **Connection sidebar:** collapsible, searchable tree, profile labels and environment identity. Target width 240–280 px; resizable and collapsible.
+- **Workspace tabs:** one query tab per working context. Each tab owns its draft, result history and database session context.
+- **Editor toolbar:** Run, Stop, connection/schema context, elapsed time and execution status. Disable contradictory actions while busy.
+- **SQL editor:** CodeMirror 6, selectable text, line numbers, syntax highlighting, bracket matching, basic SQL keyword completion. Add schema-aware completion only after metadata state is reliable.
+- **Results panel:** resizable lower panel, virtualised grid, stable column headers, horizontal/vertical scroll, cell/row copy and a persistent truncation notice if only a subset is retained.
+- **Status bar:** connection health, active schema, elapsed time, rows received/affected and TLS status where known.
+
+## 3. Query states and labels
+
+Use an explicit state machine; do not derive state only from whether a spinner is visible.
+
+- `idle` — no active operation.
+- `connecting` — connection/authentication in progress; show phase and elapsed time.
+- `ready` — connected and available.
+- `running` — query has been sent and is in progress.
+- `receiving` — result metadata/rows are arriving. Do not present a percentage unless the server actually provides one.
+- `cancellation_requested` — Stop was requested; query may still be running.
+- `cancelled` — cancellation confirmed by the server/driver.
+- `timed_out` — execution deadline expired; include cancellation outcome separately.
+- `succeeded` — final successful server response received.
+- `failed` — an authoritative server/driver failure was received.
+- `disconnected` — connection is no longer usable.
+- `outcome_unknown` — connection was lost and the client cannot establish whether an operation completed.
+
+A cancellation or timeout request is not itself proof that work stopped. Keep the final state and cancellation certainty as separate fields where needed.
+
+## 4. Error feedback pattern
+
+Show a concise summary as the primary message, then place implementation detail behind an expandable section. Do not put speculative fixes in the headline.
+
+### Example: query timeout
+
+**Query exceeded the 60-second execution limit**  
+Cairn requested cancellation. Waiting for confirmation from MySQL…
+
+Details (collapsed):
+- Phase: Query execution
+- Elapsed: 60.0 s
+- Cancellation: Pending
+- MySQL code / SQLSTATE: shown if returned
+- Copy diagnostics
+
+If confirmed, replace the pending status with **Query cancelled by MySQL**. If not confirmed, show **Cancellation could not be confirmed** and explain whether the connection must be reset.
+
+### Example: lost connection during a write
+
+**Connection lost before the operation could be confirmed**  
+The database may have completed some or all of the operation. Cairn has not retried it. Reconnect and inspect the affected data before running it again.
+
+Actions: `Reconnect` · `Copy diagnostics`  
+Do not show a one-click Retry action in this state.
+
+### Example: authentication error
+
+**Could not authenticate with this account**  
+Check the username, password and permissions, then test the connection again.
+
+Details: MySQL error code, SQLSTATE, server message and failed phase. Only show suggestions that are grounded in a known error category.
+
+## 5. Progress and feedback rules
+
+- Show elapsed time immediately; use a monotonic clock for duration measurement.
+- When metadata arrives, display it without waiting for all rows.
+- Batch row updates; never re-render the complete result grid for every row.
+- Show `N rows received` as a count, not a prediction of total result size.
+- After the result memory cap is reached, keep draining the response safely where possible, stop retaining extra rows, and display a durable banner. State explicitly that export covers loaded rows only in MVP.
+- Distinguish connection timeout, query execution timeout and user cancellation.
+- Do not automatically retry SQL statements.
+- Error detail panels and toasts must not disappear before the user can read/copy them; important query failures persist in the Messages panel.
+
+## 6. Keyboard interaction baseline
+
+- `Ctrl+Enter`: run selected SQL; if no selection, run the editor content as one statement.
+- `Ctrl+S`: save query draft locally (where applicable).
+- `Ctrl+L`: focus editor; verify no conflict with the underlying webview/platform before finalising.
+- `Ctrl+K`: open command/search palette only if the MVP includes it; otherwise reserve for a later release.
+- `Esc`: close transient popovers/dialogs; it must not silently cancel a query without confirmation.
+- Stop has a visible toolbar action as well as a documented shortcut if one is added.
+
+Final shortcut choices must be verified on supported Linux desktop environments, macOS (Cmd mapping) and Windows and should not conflict with CodeMirror defaults.
+
+## 7. Dialogs and confirmations
+
+- New/edit connection: modal dialog is appropriate; preserve entered values when testing fails.
+- Production/protected profile: every execution requires confirmation in MVP. Show the exact profile/environment and SQL preview; do not rely on fragile SQL keyword heuristics to determine whether an arbitrary statement is harmless.
+- Delete a connection profile: confirm only when necessary; never delete the referenced keyring entry until profile deletion succeeds.
+- Query cancellation: do not show a second confirmation after the explicit Stop action. Replace button state with “Cancelling…” and report the final outcome.
+
+## 8. Accessibility and resilience
+
+- All actions work by keyboard and have visible focus.
+- Status updates should be announced accessibly without announcing every row batch.
+- Use text and icon in addition to colour for query/environment states.
+- Respect system theme and reduced motion; retain readable contrast in both themes.
+- On a renderer crash/reload, preserve editor text and last known safe metadata where possible, but never claim a running query finished if final state was not received.

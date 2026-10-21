@@ -1,0 +1,23 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+coverage/
+
+# Rust / Tauri
+target/
+src-tauri/gen/
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Env / local
+.env
+.env.*
+*.log
