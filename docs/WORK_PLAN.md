@@ -27,16 +27,17 @@ Rules for every batch:
 
 ## B01 — Scaffold Tauri 2 + Angular
 **Depends on:** B00
-- [ ] Record pinned toolchain versions (Node, pnpm/npm, Angular, Rust, Tauri CLI) in DECISIONS
-- [ ] Generate Angular app (standalone, SCSS, strict TS, no SSR) at repo root (`src/`)
-- [ ] Add Tauri 2 (`src-tauri/`), wire `beforeDevCommand`/`beforeBuildCommand`
-- [ ] Create folder layout from TECHNICAL_ARCHITECTURE §3 (empty modules with `mod` stubs / `.gitkeep`)
-- [ ] Strict CSP in `tauri.conf.json`; minimal `capabilities/` (no fs, no shell, no remote URLs)
-- [ ] One trivial typed command (`app_version`) called from Angular to prove IPC
-- [ ] Lint (ESLint) + Prettier + `rustfmt.toml`/clippy config
-- [ ] Commit lockfiles
+- [x] Record pinned toolchain versions (Node, npm, Angular, Rust, Tauri CLI) in DECISIONS (D004)
+- [x] Generate Angular app (standalone, SCSS, strict TS, no SSR) at repo root (`src/`)
+- [x] Add Tauri 2 (`src-tauri/`), wire `beforeDevCommand`/`beforeBuildCommand`
+- [x] Create folder layout from TECHNICAL_ARCHITECTURE §3 (empty modules with `mod` stubs / `.gitkeep`)
+- [x] Strict CSP in `tauri.conf.json`; minimal `capabilities/` (no fs, no shell, no remote URLs) (D005)
+- [x] One trivial typed command (`app_version`) called from Angular to prove IPC
+- [x] Lint (ESLint) + Prettier + `rustfmt.toml`/clippy config
+- [x] Commit lockfiles
 
 **Verify:** `tauri dev` opens the window on macOS and shows the version from Rust; `ng build`, `ng lint`, `cargo clippy -- -D warnings`, `cargo test` pass.
+**Result (2026-10-21):** passed on macOS 26.6.2. The window showed "Backend: cairn 0.1.0" (confirmed by the user). Lint, typecheck, format check, Vitest (2 tests), clippy `-D warnings` and cargo test (2 tests) all pass. The release `tauri build --bundles app` produced `Cairn.app` at 9.76 MiB.
 
 ## B02 — CI skeleton (3-OS matrix)
 **Depends on:** B01

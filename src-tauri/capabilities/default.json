@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal permissions for the main window. App commands are exposed via invoke_handler; add plugin permissions only with a recorded decision.",
+  "windows": ["main"],
+  "permissions": ["core:app:default", "core:event:default"]
+}
