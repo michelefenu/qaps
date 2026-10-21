@@ -57,6 +57,13 @@ pub enum CellValue {
         len: usize,
         preview: String,
     },
+    /// Text or JSON too long for a row batch: the first bytes (on a char boundary) and the
+    /// full length in bytes. Produced by the IPC layer, never by [`decode`]; the full value
+    /// is fetched separately for copy/export (B15).
+    Truncated {
+        bytes: usize,
+        preview: String,
+    },
 }
 
 /// How a column's values are decoded; derived once per result set.

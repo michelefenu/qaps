@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B05 — IPC batching + backpressure spike
-**Next step:** B05, first task: Tauri `Channel` streaming of row batches (≤100 rows or ~64 KiB, whichever first)
+**Current batch:** B06 — Editor + grid in webviews spike (B05 waits only on Linux/Windows numbers)
+**Next step:** B06, first task: CodeMirror 6 + `@codemirror/lang-sql` component. Separately, push and trigger the manual `IPC bench` workflow to finish B05 on Linux/Windows
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -12,8 +12,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B01 | Scaffold Tauri 2 + Angular | M0 | done | b7a9566 |
 | B02 | CI skeleton (3-OS matrix) | M0 | done | b7277fe, b8ed877 |
 | B03 | Driver + value codec spike | M0 | done | 00ee962 |
-| B04 | Cancellation spike | M0 | done | |
-| B05 | IPC batching + backpressure spike | M0 | todo | |
+| B04 | Cancellation spike | M0 | done | 6f2901c |
+| B05 | IPC batching + backpressure spike | M0 | in-progress | |
 | B06 | Editor + grid in webviews spike | M0 | todo | |
 | B07 | Keyring spike + M0 exit review | M0 | todo | |
 | B08 | Design system + app layout | M1 | todo | |
@@ -33,10 +33,20 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
+- B05 Verify on Linux and Windows hasn't run. It needs a push, then a manual dispatch of the `IPC bench` workflow (pushes happen only on request). The workflow is untested: xvfb on Linux, and whether a release GUI binary on Windows runs headless on the runner.
+- B04 integration tests haven't run on CI yet because they aren't pushed. The B03 tests passed on Linux CI (run 39630347350).
 - Is the name "Cairn" free to use? A trademark/name check is needed before any public release (README).
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-21 — B05
+- B03 CI run 39630347350 passed all 9 jobs. The 3 MySQL integration tests ran on Linux.
+- Per user feedback, commits stay local and are pushed only on request.
+- Added `streaming/` (batcher, credit gate, registry, channel sink), the `stream_ack`/`stream_cancel` commands, an async `RowSink`, a `truncated` cell for text/JSON over 8 KiB, the Angular `RowStreamConsumer`, and the bench page at `/dev/ipc-bench`. The synthetic generator, memory sampler and autorun sit behind the `ipc-bench` cargo feature (D009).
+- Measured on macOS (BENCHMARKS). The defaults stay at 100 rows / 64 KiB / 4 credits.
+- To run the bench: `npx tauri build --features ipc-bench --no-bundle && CAIRN_IPC_BENCH="rows=500000" src-tauri/target/release/cairn`.
+- Left for the next session: get Linux/Windows numbers from the manual workflow, then start B06.
+
 ### 2026-10-21 — B04
 - Added `db/cancellation.rs`: `request_cancel` over a short-lived control connection, `confirm` with a 5 s grace period, and typed `CancelError` (D008). Added the low-privilege user `cairn_low` in `dev/seed/02_users.sql`. After a seed change, recreate the DB with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`.
 - Finding: a killed `SLEEP` or `BENCHMARK` ends *normally*, so the cancelled state must come from the cancel timeline (D008).

@@ -1,0 +1,205 @@
+//! IPC benchmark commands (feature `ipc-bench`, B05). Not part of release bundles.
+//!
+//! `CAIRN_IPC_BENCH="rows=500000&columns=10&credits=4"` opens the bench page on start;
+//! the page runs once, prints its report to stdout via `ipc_bench_report` and the app
+//! exits. `CAIRN_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
+//! builds have no console). While a stream runs, RSS of the backend and its WebView
+//! processes is sampled.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use serde::Serialize;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use tauri::async_runtime::JoinHandle;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+
+use crate::streaming::synthetic::{self, SyntheticSpec};
+use crate::streaming::{ChannelSink, StreamLimits, StreamMessage, StreamRegistry};
+
+const AUTORUN_ENV: &str = "CAIRN_IPC_BENCH";
+const REPORT_FILE_ENV: &str = "CAIRN_IPC_BENCH_OUT";
+const SAMPLE_EVERY: Duration = Duration::from_millis(100);
+
+/// Memory samplers of running or finished bench streams.
+#[derive(Default)]
+pub struct BenchSamplers(Mutex<HashMap<u64, JoinHandle<MemorySummary>>>);
+
+/// RSS in MiB. `*_q2` / `*_q4` average the second and last quarter of the run:
+/// a last quarter far above the second means memory grows with rows streamed.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemorySummary {
+    samples: usize,
+    webview_processes: usize,
+    backend_peak: f64,
+    backend_q2: f64,
+    backend_q4: f64,
+    webview_peak: f64,
+    webview_q2: f64,
+    webview_q4: f64,
+}
+
+/// Starts a synthetic stream on `on_event` and returns its id.
+#[tauri::command]
+pub fn ipc_bench_start(
+    registry: State<'_, StreamRegistry>,
+    samplers: State<'_, BenchSamplers>,
+    app: AppHandle,
+    spec: SyntheticSpec,
+    limits: StreamLimits,
+    on_event: Channel<StreamMessage>,
+) -> u64 {
+    let (spec, limits) = (spec.sanitized(), limits.sanitized());
+    let (stream_id, gate) = registry.register(limits.credits);
+    let running = std::sync::Arc::new(AtomicBool::new(true));
+
+    let sampler = tauri::async_runtime::spawn_blocking({
+        let running = std::sync::Arc::clone(&running);
+        move || sample_memory(&running)
+    });
+    samplers
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(stream_id, sampler);
+
+    tauri::async_runtime::spawn(async move {
+        if let Ok(mut sink) = ChannelSink::start(stream_id, on_event, gate, limits) {
+            match synthetic::run(spec, &mut sink).await {
+                Ok(()) => {
+                    let _ = sink.finish();
+                }
+                Err(_) => sink.fail("stream closed".into()),
+            }
+        }
+        running.store(false, Ordering::Relaxed);
+        app.state::<StreamRegistry>().remove(stream_id);
+    });
+    stream_id
+}
+
+/// Waits for the stream's sampler and returns its summary (once per stream).
+#[tauri::command]
+pub async fn ipc_bench_memory(
+    samplers: State<'_, BenchSamplers>,
+    stream_id: u64,
+) -> Result<MemorySummary, String> {
+    let handle = samplers
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&stream_id);
+    match handle {
+        Some(handle) => handle.await.map_err(|e| e.to_string()),
+        None => Err(format!("no sampler for stream {stream_id}")),
+    }
+}
+
+/// Prints the page's measurement to stdout; exits when started via the env variable.
+#[tauri::command]
+pub fn ipc_bench_report(app: AppHandle, report: serde_json::Value) {
+    println!("CAIRN_IPC_BENCH {report}");
+    if let Some(path) = std::env::var_os(REPORT_FILE_ENV)
+        && let Err(err) = std::fs::write(&path, format!("{report}\n"))
+    {
+        eprintln!("cannot write {}: {err}", path.to_string_lossy());
+    }
+    if std::env::var_os(AUTORUN_ENV).is_some() {
+        app.exit(0);
+    }
+}
+
+/// Setup hook: navigate to the bench page when the autorun variable is set.
+pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    app.manage(BenchSamplers::default());
+    if let Ok(query) = std::env::var(AUTORUN_ENV)
+        && let Some(window) = app.get_webview_window("main")
+    {
+        let mut url = window.url()?;
+        url.set_path("/dev/ipc-bench");
+        url.set_query(Some(&format!("auto=1&{query}")));
+        window.navigate(url)?;
+    }
+    Ok(())
+}
+
+fn sample_memory(running: &AtomicBool) -> MemorySummary {
+    let me = Pid::from_u32(std::process::id());
+    let mut system = System::new();
+    let mut backend = Vec::new();
+    let mut webview = Vec::new();
+    let mut webview_processes = 0;
+    while running.load(Ordering::Relaxed) {
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing().with_memory(),
+        );
+        let Some(own) = system.process(me) else { break };
+        let started = own.start_time();
+        let web: Vec<u64> = system
+            .processes()
+            .values()
+            .filter(|p| is_webview_process(&system, p, me, started))
+            .map(|p| p.memory())
+            .collect();
+        webview_processes = webview_processes.max(web.len());
+        backend.push(own.memory());
+        webview.push(web.iter().sum());
+        std::thread::sleep(SAMPLE_EVERY);
+    }
+    let (backend_peak, backend_q2, backend_q4) = quarters(&backend);
+    let (webview_peak, webview_q2, webview_q4) = quarters(&webview);
+    MemorySummary {
+        samples: backend.len(),
+        webview_processes,
+        backend_peak,
+        backend_q2,
+        backend_q4,
+        webview_peak,
+        webview_q2,
+        webview_q4,
+    }
+}
+
+/// Windows (WebView2) and Linux (WebKitGTK) web processes descend from the app.
+/// On macOS WKWebView content runs in an XPC service owned by launchd, so a
+/// `WebContent` process started after the app is attributed to it (approximate).
+fn is_webview_process(system: &System, p: &sysinfo::Process, me: Pid, started: u64) -> bool {
+    if p.pid() == me {
+        return false;
+    }
+    if cfg!(target_os = "macos") {
+        return p.name().to_string_lossy().contains("WebContent") && p.start_time() >= started;
+    }
+    let mut parent = p.parent();
+    while let Some(pid) = parent {
+        if pid == me {
+            return true;
+        }
+        parent = system.process(pid).and_then(|q| q.parent());
+    }
+    false
+}
+
+fn quarters(samples: &[u64]) -> (f64, f64, f64) {
+    let mib = |b: f64| (b / 1024.0 / 1024.0 * 10.0).round() / 10.0;
+    let avg = |s: &[u64]| {
+        if s.is_empty() {
+            0.0
+        } else {
+            s.iter().sum::<u64>() as f64 / s.len() as f64
+        }
+    };
+    let n = samples.len();
+    let peak = samples.iter().copied().max().unwrap_or(0) as f64;
+    (
+        mib(peak),
+        mib(avg(&samples[n / 4..n / 2])),
+        mib(avg(&samples[n * 3 / 4..])),
+    )
+}

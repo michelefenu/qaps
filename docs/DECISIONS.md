@@ -71,3 +71,21 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - A user can kill their own threads without extra privileges. Killing another user's thread needs `CONNECTION_ADMIN`, so using the session's own credentials for the control connection is the normal case.
   - Locally on loopback, Stop → confirmed took about 2–4 ms (BENCHMARKS).
 - **Risk for B13/B14:** `KILL QUERY` targets a *connection*, not a statement. If the statement finishes and the session starts another one before the KILL arrives, the new statement could be killed. B13 must serialise each session (no new statement while a cancel is in flight) and treat a cancel arriving after `succeeded` as a no-op in the UI.
+
+## 2026-10-21 · D009 · IPC row batching and backpressure (B05)
+- **Decision:**
+  - New module `src-tauri/src/streaming/` (an addition to the TECHNICAL_ARCHITECTURE §3 layout). It holds `Batcher`, `CreditGate`, `StreamRegistry` (Tauri state) and `ChannelSink`, which implements `RowSink`. Commands live in `commands/stream.rs`: `stream_ack(streamId, seq)` and `stream_cancel(streamId)`. The frontend client is `core/ipc/row-stream.ts` (`RowStreamConsumer`, `RowStreamIpc`) and its types are in `core/ipc/cell-value.ts`.
+  - The channel protocol is, in order: `started{streamId}`, then for each result set `columns`, `batch{seq, rows}`*, `resultEnd`, and finally `finished{rows,batches,bytes,elapsedMs}` or `failed`. Rows are serialised once per row (`RawValue`), so the batch byte size is exact.
+  - **Defaults:** batches hold at most **100 rows** and close once they reach **64 KiB**. A row is never added to a non-empty batch if it would push the batch past 64 KiB, so only a single oversized row can exceed it. Each stream gets **4 credits**, i.e. at most 4 unacked batches in flight. Text and JSON cells over **8 KiB** become `truncated{bytes, preview}` in the IPC layer; the codec itself stays lossless.
+  - Acks for unknown or repeated `seq` values are ignored, so the WebView can't inflate its credits. `stream_cancel` closes the gate, which ends a producer waiting for credits. WebView values are clamped (`StreamLimits::sanitized`).
+  - `RowSink` is now async (native async fn in traits). `stream_result` returns `StreamError::{Mysql, SinkClosed}`, and on `SinkClosed` the caller must cancel the statement (B13/B14).
+  - The bench tooling sits behind the `ipc-bench` cargo feature: the synthetic generator, `ipc_bench_*` commands, a `sysinfo` RSS sampler, `CAIRN_IPC_BENCH` autorun and `CAIRN_IPC_BENCH_OUT`. Release bundles don't enable it. The Angular page lives at the lazy route `/dev/ipc-bench`. CI clippy and tests now use `--all-features`. `.github/workflows/ipc-bench.yml` is manual (`workflow_dispatch`) and covers all three OSes.
+- **Reason (macOS, BENCHMARKS):**
+  - The defaults reach ~316k rows/s (141 MiB/s), so 50k rows arrive in ~0.18 s. IPC won't be the bottleneck next to grid rendering (B06).
+  - More credits than 2 add nothing on loopback, and 1 credit costs 35%. 4 leaves headroom for a renderer with uneven frame times, and WebView memory grows slightly with each extra credit.
+  - Bigger batches are faster (250 rows / 256 KiB gives 511k rows/s), but the WebView peaks higher and each batch is a larger per-frame chunk. The spec's 100 rows / 64 KiB stay until the B06 grid measurement shows the per-frame cost. That's an open tuning point.
+  - Memory is bounded. Backend RSS is flat (~102 MiB) from 50k to 2M rows, and the WebView's Q2 and Q4 averages stay close. With a slow consumer, throughput drops to 1 batch per ack and memory stays flat.
+- **Open:**
+  - Linux (WebKitGTK) and Windows (WebView2) numbers still have to come from the manual workflow.
+  - A time-based flush, so a slow DB query that trickles rows doesn't sit in a part-filled batch, belongs with the real executor (B13).
+  - A stream whose WebView stops acking (reload, crash) waits forever; B13/B14 tie the stream to the tab lifecycle and cancel it.

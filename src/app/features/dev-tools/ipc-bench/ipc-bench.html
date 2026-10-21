@@ -1,0 +1,40 @@
+<section class="bench" aria-labelledby="bench-title">
+  <h2 id="bench-title">IPC batch benchmark</h2>
+  <form class="params" (ngSubmit)="run()">
+    @for (
+      field of ['rows', 'columns', 'maxText', 'batchRows', 'batchBytes', 'credits', 'ackDelayMs'];
+      track field
+    ) {
+      <label>
+        {{ field }}
+        <input type="number" min="0" [name]="field" [(ngModel)]="$any(params)[field]" />
+      </label>
+    }
+    <button type="submit" [disabled]="running()">Run</button>
+  </form>
+
+  @if (running()) {
+    <p aria-live="polite">Received {{ progress() }} / {{ params.rows }} rows…</p>
+  }
+  @if (error(); as e) {
+    <p role="alert">{{ e }}</p>
+  }
+  @if (result(); as r) {
+    <dl class="result" data-testid="bench-result">
+      <dt>Rows</dt>
+      <dd>{{ r.rows }} in {{ r.batches }} batches</dd>
+      <dt>Wall time</dt>
+      <dd>{{ r.wallMs }} ms (backend {{ r.backendMs }} ms)</dd>
+      <dt>Throughput</dt>
+      <dd>{{ r.rowsPerSec }} rows/s, {{ r.mibPerSec }} MiB/s</dd>
+      <dt>Payload</dt>
+      <dd>{{ r.bytes }} bytes of row JSON</dd>
+      @if (r.memory; as m) {
+        <dt>Backend RSS</dt>
+        <dd>peak {{ m['backendPeak'] }} MiB (Q2 {{ m['backendQ2'] }}, Q4 {{ m['backendQ4'] }})</dd>
+        <dt>WebView RSS</dt>
+        <dd>peak {{ m['webviewPeak'] }} MiB (Q2 {{ m['webviewQ2'] }}, Q4 {{ m['webviewQ4'] }})</dd>
+      }
+    </dl>
+  }
+</section>

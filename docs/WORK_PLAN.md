@@ -75,13 +75,14 @@ Rules for every batch:
 
 ## B05 — IPC batching + backpressure spike
 **Depends on:** B03, B01
-- [ ] Tauri `Channel` streaming of batches (≤100 rows or ~64 KiB, whichever first)
-- [ ] Credit/ack scheme: frontend acks batches; backend pauses when in-flight credits are exhausted
-- [ ] Synthetic generator (no DB) for 50k/500k rows of mixed width
-- [ ] Measure throughput + memory on WebKitGTK, WKWebView, WebView2; record in BENCHMARKS
-- [ ] Decide batch size / credit defaults → DECISIONS
+- [x] Tauri `Channel` streaming of batches (≤100 rows or ~64 KiB, whichever first)
+- [x] Credit/ack scheme: frontend acks batches; backend pauses when in-flight credits are exhausted
+- [x] Synthetic generator (no DB) for 50k/500k rows of mixed width
+- [ ] Measure throughput + memory on WebKitGTK, WKWebView, WebView2; record in BENCHMARKS (WKWebView done; WebKitGTK/WebView2 via the manual `IPC bench` workflow)
+- [x] Decide batch size / credit defaults → DECISIONS
 
 **Verify:** 500k-row stream completes on each OS without unbounded memory growth; numbers recorded.
+**Result (2026-10-21):** macOS passes. The 500k-row stream completes in ~1.6 s at ~316k rows/s, and 2M rows show no growth (backend flat at 102 MiB; WebView Q2 252 / Q4 263 MiB). There are 6 streaming unit tests plus 1 for the generator in Rust, and 3 Vitest tests for ack ordering. Linux and Windows are **pending**: `.github/workflows/ipc-bench.yml` (manual) is ready but hasn't run yet.
 
 ## B06 — Editor + grid in webviews spike
 **Depends on:** B05

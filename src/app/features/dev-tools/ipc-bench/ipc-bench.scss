@@ -1,0 +1,27 @@
+.bench {
+  padding: 0 24px 24px;
+  font-family: system-ui, sans-serif;
+}
+
+.params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.85rem;
+  }
+
+  input {
+    width: 8rem;
+  }
+}
+
+.result {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+}

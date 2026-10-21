@@ -19,9 +19,10 @@ tauri-build = { version = "2.7.4", features = [] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 mysql_async = { version = "0.37.1", default-features = false, features = ["default-rustls-ring"] }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["raw_value"] }
+sysinfo = { version = "0.38.4", default-features = false, features = ["system"], optional = true }
 tauri = { version = "2.12.5", features = [] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["sync", "time"] }
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -31,3 +32,7 @@ all = { level = "warn", priority = -1 }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[features]
+# Synthetic row generator and IPC benchmark commands (B05). Never enabled in release bundles.
+ipc-bench = ["dep:sysinfo"]

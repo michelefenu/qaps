@@ -4,7 +4,7 @@
 //! Needs the compose database and `CAIRN_TEST_MYSQL_URL`; it is skipped when the variable
 //! is unset (see dev/docker-compose.yml).
 
-use cairn_lib::db::query_executor::{RowSink, stream_result, stream_text_query};
+use cairn_lib::db::query_executor::{RowSink, SinkClosed, stream_result, stream_text_query};
 use cairn_lib::db::value_codec::{CellValue, ColumnInfo, ColumnKind};
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Opts};
@@ -18,14 +18,17 @@ struct Recorder {
 }
 
 impl RowSink for Recorder {
-    fn columns(&mut self, columns: &[ColumnInfo]) {
+    async fn columns(&mut self, columns: &[ColumnInfo]) -> Result<(), SinkClosed> {
         self.columns.push(columns.to_vec());
+        Ok(())
     }
-    fn row(&mut self, row: Vec<CellValue>) {
+    async fn row(&mut self, row: Vec<CellValue>) -> Result<(), SinkClosed> {
         self.rows.push(row);
+        Ok(())
     }
-    fn result_end(&mut self, affected_rows: u64, _warnings: u16) {
+    async fn result_end(&mut self, affected_rows: u64, _warnings: u16) -> Result<(), SinkClosed> {
         self.ends.push(affected_rows);
+        Ok(())
     }
 }
 
