@@ -64,13 +64,14 @@ Rules for every batch:
 
 ## B04 — Cancellation spike
 **Depends on:** B03
-- [ ] `db/cancellation.rs`: separate control connection, `KILL QUERY <id>`
-- [ ] Model `requested` vs `confirmed` vs `unconfirmed` (5 s grace)
-- [ ] Test: `SELECT SLEEP(30)` cancelled, target session reports interruption, session still usable (or discarded if desynced)
-- [ ] Test: control user lacking privilege → `unconfirmed`/permission error, not silent
-- [ ] Record cancel latency in BENCHMARKS
+- [x] `db/cancellation.rs`: separate control connection, `KILL QUERY <id>`
+- [x] Model `requested` vs `confirmed` vs `unconfirmed` (5 s grace)
+- [x] Test: `SELECT SLEEP(30)` cancelled, target session reports interruption, session still usable (or discarded if desynced)
+- [x] Test: control user lacking privilege → `unconfirmed`/permission error, not silent
+- [x] Record cancel latency in BENCHMARKS
 
 **Verify:** tests pass; cancel confirmed < 5 s locally.
+**Result (2026-10-21):** passed locally (macOS 26.6.2, MySQL 8.4 in Colima). There are 3 unit tests (confirmed, unconfirmed after the grace period, KILL error classification) and 4 integration tests: SLEEP(30) is cancelled and the session stays usable; a cross join reports 1317 and the session stays usable; a low-privilege control user gets `Permission` 1095 and the query keeps running; an unknown target gives `TargetGone` 1094. 3 runs out of 3 were green, with Stop → confirmed at 2–4 ms (BENCHMARKS). The Linux CI job runs them against the compose DB.
 
 ## B05 — IPC batching + backpressure spike
 **Depends on:** B03, B01

@@ -59,3 +59,15 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - `mysql_async` enables `CLIENT_MULTI_STATEMENTS` by default, so `query_iter` accepts several statements. That's what an SQL editor needs, but B13/B14 must account for it, for example when reporting partial success.
 - **Open for later batches:** `RowSink` is synchronous; B05 makes it async to support credits and backpressure. Long TEXT values are currently sent in full, so bounding large cells within the ~64 KiB batch budget is B05. Binary cells carry only a preview, so getting the full value for copy and export is B15.
 - **Reason:** It is exact by construction, because the server's own text is the source of truth, and the frontend never needs a lossy JS `number` or `Date`.
+
+## 2026-10-21 · D008 · Cancellation model (B04)
+- **Decision:**
+  - `db/cancellation.rs` handles each Stop with a new short-lived control connection. It sends `KILL QUERY <id>`, then disconnects. It never retries. The control connection selects no default schema, so the profile's database and its permissions can't block a cancel.
+  - Cancellation is modelled as two separate facts. `request_cancel` returns a `CancelRequest` once the server has *accepted* the KILL. `confirm(request, running, grace)` reports `Confirmed{output, latency}` only when the target session's own statement ends within the grace period (default 5 s). Otherwise it reports `Unconfirmed{waited}`, the caller must discard that session, and the running future is dropped.
+  - KILL failures are typed rather than swallowed: `Permission` (1095), `TargetGone` (1094), `Server`, `Connection`, or `Timeout` (default control timeout 10 s). B09 maps these onto the app error contract.
+- **Findings:**
+  - A killed statement doesn't always fail. A killed `SLEEP()` returns `1`, and a killed `BENCHMARK()` returns `0`, which is the same as a completed one. Large scans and joins fail with `ER_QUERY_INTERRUPTED` (1317), which `is_interrupted` detects. So the UI's "cancelled" state must come from the cancel timeline (requested, then confirmed), not from the shape of the statement's result. A statement that ends normally after a confirmed cancel is still reported as stopped by the user.
+  - After an interrupted statement the session stays usable (`SELECT 1` succeeds), so B14 keeps confirmed sessions and only resets unconfirmed ones.
+  - A user can kill their own threads without extra privileges. Killing another user's thread needs `CONNECTION_ADMIN`, so using the session's own credentials for the control connection is the normal case.
+  - Locally on loopback, Stop → confirmed took about 2–4 ms (BENCHMARKS).
+- **Risk for B13/B14:** `KILL QUERY` targets a *connection*, not a statement. If the statement finishes and the session starts another one before the KILL arrives, the new statement could be killed. B13 must serialise each session (no new statement while a cancel is in flight) and treat a cancel arriving after `succeeded` as a no-op in the UI.

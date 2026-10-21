@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B04 — Cancellation spike
-**Next step:** B04, first task: `db/cancellation.rs` with a separate control connection issuing `KILL QUERY <id>`
+**Current batch:** B05 — IPC batching + backpressure spike
+**Next step:** B05, first task: Tauri `Channel` streaming of row batches (≤100 rows or ~64 KiB, whichever first)
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -11,8 +11,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B00 | Repo setup | — | done | 8aac013 |
 | B01 | Scaffold Tauri 2 + Angular | M0 | done | b7a9566 |
 | B02 | CI skeleton (3-OS matrix) | M0 | done | b7277fe, b8ed877 |
-| B03 | Driver + value codec spike | M0 | done | |
-| B04 | Cancellation spike | M0 | todo | |
+| B03 | Driver + value codec spike | M0 | done | 00ee962 |
+| B04 | Cancellation spike | M0 | done | |
 | B05 | IPC batching + backpressure spike | M0 | todo | |
 | B06 | Editor + grid in webviews spike | M0 | todo | |
 | B07 | Keyring spike + M0 exit review | M0 | todo | |
@@ -37,6 +37,12 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-21 — B04
+- Added `db/cancellation.rs`: `request_cancel` over a short-lived control connection, `confirm` with a 5 s grace period, and typed `CancelError` (D008). Added the low-privilege user `cairn_low` in `dev/seed/02_users.sql`. After a seed change, recreate the DB with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`.
+- Finding: a killed `SLEEP` or `BENCHMARK` ends *normally*, so the cancelled state must come from the cancel timeline (D008).
+- Verify passed locally, with Stop → confirmed at 2–4 ms (BENCHMARKS).
+- Left for the next session: start B05. It needs the Tauri app running in all three webviews; Linux and Windows measurements need access to those machines.
+
 ### 2026-10-21 — B03
 - Installed Colima, Docker CLI and Compose with Homebrew (`colima start --cpu 2 --memory 4`). The compose plugin is symlinked into `~/.docker/cli-plugins`.
 - Added `dev/docker-compose.yml` (MySQL 8.4 on `127.0.0.1:33306`, UTC) and the `dev/seed/01_codec_values.sql` fixture. Added `db/value_codec.rs` (`CellValue`, `ColumnInfo`) and the streaming core in `db/query_executor.rs` (`RowSink`, `stream_text_query`, `stream_result`). `db` is now `pub`, so the integration tests in `src-tauri/tests/` can reach it (D007).
