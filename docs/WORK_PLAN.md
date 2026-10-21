@@ -41,12 +41,12 @@ Rules for every batch:
 
 ## B02 — CI skeleton (3-OS matrix)
 **Depends on:** B01
-- [ ] GitHub Actions workflow: matrix `ubuntu-22.04`, `macos-latest`, `windows-latest`
-- [ ] Frontend job: install, lint, typecheck, unit tests (headless)
-- [ ] Rust job: `fmt --check`, `clippy -D warnings`, `test`
-- [ ] Linux system deps install step (WebKitGTK 4.1, libsoup, etc. per Tauri docs)
-- [ ] Unsigned `tauri build` per OS, upload artefacts
-- [ ] Cache cargo and node modules
+- [x] GitHub Actions workflow: matrix `ubuntu-22.04`, `macos-latest`, `windows-latest`
+- [x] Frontend job: install, lint, typecheck, unit tests (headless)
+- [x] Rust job: `fmt --check`, `clippy -D warnings`, `test`
+- [x] Linux system deps install step (WebKitGTK 4.1, libsoup, etc. per Tauri docs)
+- [x] Unsigned `tauri build` per OS, upload artefacts
+- [x] Cache cargo and node modules
 
 **Verify:** a push runs green on all three OSes and produces three artefacts.
 

@@ -1,7 +1,7 @@
 # Progress
 
 **Current batch:** B02 — CI skeleton (3-OS matrix)
-**Next step:** B02, first task: add a GitHub Actions workflow with an ubuntu-22.04 / macos-latest / windows-latest matrix (this needs a GitHub remote, and none is configured yet)
+**Next step:** B02 Verify: push `main` to `origin` (empty GitHub repo `michelefenu/cairn`) and confirm the CI run is green on all three OSes with three artefacts
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -9,8 +9,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | Batch | Title | Milestone | Status | Commit |
 |---|---|---|---|---|
 | B00 | Repo setup | — | done | 8aac013 |
-| B01 | Scaffold Tauri 2 + Angular | M0 | done | (B01 commit) |
-| B02 | CI skeleton (3-OS matrix) | M0 | todo | |
+| B01 | Scaffold Tauri 2 + Angular | M0 | done | b7a9566 |
+| B02 | CI skeleton (3-OS matrix) | M0 | in-progress | |
 | B03 | Driver + value codec spike | M0 | todo | |
 | B04 | Cancellation spike | M0 | todo | |
 | B05 | IPC batching + backpressure spike | M0 | todo | |
@@ -33,7 +33,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
-- There is no git remote yet. B02's Verify step (a green CI run on 3 OSes) needs a GitHub repository.
+- B02 Verify needs the first push to `origin`; the GitHub repo exists but is empty.
 - Is the name "Cairn" free to use? A trademark/name check is needed before any public release (README).
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 

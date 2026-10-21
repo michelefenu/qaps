@@ -34,3 +34,14 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - The `tauri-plugin-log` dependency from the template was removed. Logging is designed in B17.
   - `unsafe_code = "forbid"` is set for the crate.
 - **Consequences:** Any new plugin permission or CSP relaxation needs a D-entry.
+
+## 2026-10-21 · D006 · CI layout (B02)
+- **Decision:** One GitHub Actions workflow, `.github/workflows/ci.yml`, runs on pushes to `main`, on pull requests and by hand. It has three jobs, each on `ubuntu-22.04`, `macos-latest` and `windows-latest`:
+  - `frontend`: `npm ci`, lint, typecheck, Prettier check, Vitest (jsdom, headless).
+  - `rust`: `cargo fmt --check`, `clippy --all-targets --locked -D warnings`, `cargo test --locked`. It builds the frontend first because `tauri::generate_context!` needs `frontendDist` to exist.
+  - `build`: runs after the other two and does an unsigned `tauri build --ci`. It uploads `cairn-linux` (deb, AppImage, rpm), `cairn-macos` (dmg) and `cairn-windows` (msi, NSIS) with 14-day retention.
+- Node comes from `actions/setup-node` with the npm cache. Rust comes from `rustup toolchain install`, which reads `src-tauri/rust-toolchain.toml`. `Swatinem/rust-cache` caches `src-tauri/target`, with separate keys for check and bundle builds.
+- The Linux job installs the Tauri 2 prerequisites: WebKitGTK 4.1, libsoup 3, GTK 3, ayatana-appindicator, librsvg, libxdo, OpenSSL.
+- Workflow permissions are `contents: read`. A newer push to the same ref cancels the run in progress.
+- **Reason:** It covers the B02 checklist with the fewest moving parts. Each OS fails on its own (`fail-fast: false`), so one platform's breakage doesn't hide another's.
+- **Consequences:** Signing and notarisation stay out of CI until B20. `macos-latest` is arm64, so the CI dmg is aarch64 only.
