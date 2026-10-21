@@ -45,3 +45,4 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - Workflow permissions are `contents: read`. A newer push to the same ref cancels the run in progress.
 - **Reason:** It covers the B02 checklist with the fewest moving parts. Each OS fails on its own (`fail-fast: false`), so one platform's breakage doesn't hide another's.
 - **Consequences:** Signing and notarisation stay out of CI until B20. `macos-latest` is arm64, so the CI dmg is aarch64 only.
+- **Amendment (first CI run):** Windows checked files out with CRLF and `format:check` failed. `.gitattributes` now sets `* text=auto eol=lf`, and icons are marked binary.

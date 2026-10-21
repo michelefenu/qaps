@@ -1,0 +1,6 @@
+# Check out text files with LF on every OS (Prettier and rustfmt expect LF; CI runs on Windows).
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
