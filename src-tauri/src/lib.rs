@@ -1,5 +1,5 @@
 mod commands;
-mod db;
+pub mod db;
 mod errors;
 mod persistence;
 mod secrets;

@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B03 — Driver + value codec spike
-**Next step:** B03, first task: `dev/docker-compose.yml` with MySQL 8.x and seed SQL containing the mixed-type table
+**Current batch:** B04 — Cancellation spike
+**Next step:** B04, first task: `db/cancellation.rs` with a separate control connection issuing `KILL QUERY <id>`
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -11,7 +11,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B00 | Repo setup | — | done | 8aac013 |
 | B01 | Scaffold Tauri 2 + Angular | M0 | done | b7a9566 |
 | B02 | CI skeleton (3-OS matrix) | M0 | done | b7277fe, b8ed877 |
-| B03 | Driver + value codec spike | M0 | todo | |
+| B03 | Driver + value codec spike | M0 | done | |
 | B04 | Cancellation spike | M0 | todo | |
 | B05 | IPC batching + backpressure spike | M0 | todo | |
 | B06 | Editor + grid in webviews spike | M0 | todo | |
@@ -37,6 +37,12 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-21 — B03
+- Installed Colima, Docker CLI and Compose with Homebrew (`colima start --cpu 2 --memory 4`). The compose plugin is symlinked into `~/.docker/cli-plugins`.
+- Added `dev/docker-compose.yml` (MySQL 8.4 on `127.0.0.1:33306`, UTC) and the `dev/seed/01_codec_values.sql` fixture. Added `db/value_codec.rs` (`CellValue`, `ColumnInfo`) and the streaming core in `db/query_executor.rs` (`RowSink`, `stream_text_query`, `stream_result`). `db` is now `pub`, so the integration tests in `src-tauri/tests/` can reach it (D007).
+- Verify passed locally. The integration tests need `CAIRN_TEST_MYSQL_URL=mysql://cairn:cairn@127.0.0.1:33306/cairn_test`; without it they skip. CI starts the compose DB on the Linux Rust job.
+- Left for the next session: start B04. The compose DB doubles as its target; B04 will need a second, low-privilege user for the permission test.
+
 ### 2026-10-21 — B02
 - Added `.github/workflows/ci.yml`: frontend, Rust and bundle jobs on a 3-OS matrix (D006). Pushed `main` to `origin` for the first time.
 - The first run failed `format:check` on Windows because files were checked out with CRLF. Added `.gitattributes` (`eol=lf`). Run 39625141217 then passed all 9 jobs and uploaded the three artefacts.

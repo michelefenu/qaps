@@ -46,3 +46,16 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Reason:** It covers the B02 checklist with the fewest moving parts. Each OS fails on its own (`fail-fast: false`), so one platform's breakage doesn't hide another's.
 - **Consequences:** Signing and notarisation stay out of CI until B20. `macos-latest` is arm64, so the CI dmg is aarch64 only.
 - **Amendment (first CI run):** Windows checked files out with CRLF and `format:check` failed. `.gitattributes` now sets `* text=auto eol=lf`, and icons are marked binary.
+
+## 2026-10-21 · D007 · Driver and value codec (B03)
+- **Decision:**
+  - `mysql_async` 0.37.1 is built with `default-features = false` and `default-rustls-ring`, which gives rustls with the *ring* provider, TLS 1.2+, webpki roots and pure-Rust zlib. `aws-lc-rs` was avoided because it needs CMake and NASM on Windows. Whether to use the OS trust store or a custom CA is decided in B10.
+  - Values decode into the tagged `CellValue` enum (`db/value_codec.rs`), serialised as `{"t": tag, "v": payload}`. The variants are `null`, `int` (within ±2^53−1), `bigIntStr`, `decimal`, `float`, `text`, `date`, `dateTime{raw,precision}`, `time{raw,precision}`, `bit` (a string of n binary digits), `json` (the server's text) and `binary{len,preview}`. A binary preview is hex of the first 32 bytes. YEAR becomes `int`; ENUM and SET become `text`; GEOMETRY and VECTOR become `binary`. Bytes that aren't valid UTF-8 in a text column become `binary`, so nothing is lost.
+  - Column metadata (`ColumnInfo`) has the name, table, schema, `dbType`, kind, unsigned, nullable, decimals (scale or fsp) and length.
+  - Streaming (`db/query_executor.rs`) uses `QueryResult::stream::<Row>()` with `TryStreamExt::try_next` and hands each decoded row to a `RowSink`. It handles multiple result sets and statements that return no rows. Nothing collects a result set.
+- **Driver notes and limitations:**
+  - `QueryResult::next()` is `#[doc(hidden)]`; the supported streaming path is `stream()`, and it needs the protocol type to be `Unpin`.
+  - In the text protocol every value arrives as server text, so the codec keeps it unchanged. In the binary protocol (prepared statements) temporal and float values arrive typed and the codec re-renders them. Temporal values match the server's text exactly, with fsp taken from the column. Floats use Rust's shortest round-trip form, so text can differ from the server's formatting at extreme magnitudes (for example, the server prints `1e15` and we print `1000000000000000`). The parsed value is always identical.
+  - `mysql_async` enables `CLIENT_MULTI_STATEMENTS` by default, so `query_iter` accepts several statements. That's what an SQL editor needs, but B13/B14 must account for it, for example when reporting partial success.
+- **Open for later batches:** `RowSink` is synchronous; B05 makes it async to support credits and backpressure. Long TEXT values are currently sent in full, so bounding large cells within the ~64 KiB batch budget is B05. Binary cells carry only a preview, so getting the full value for copy and export is B15.
+- **Reason:** It is exact by construction, because the server's own text is the source of truth, and the frontend never needs a lossy JS `number` or `Date`.

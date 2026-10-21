@@ -53,13 +53,14 @@ Rules for every batch:
 
 ## B03 — Driver + value codec spike
 **Depends on:** B01
-- [ ] `dev/docker-compose.yml` with MySQL 8.x; seed SQL with mixed-type table (DECIMAL(65,30), BIGINT UNSIGNED max, DATETIME(6), TIME(6), NULL vs '', JSON, BLOB, long TEXT, utf8mb4)
-- [ ] `db/value_codec.rs`: tagged value enum (`Null`, `Int`, `BigIntStr`, `Decimal`, `Text`, `DateTime{raw,precision}`, `Json`, `Binary{len,preview}` …) + serde serialisation
-- [ ] Streaming query via `mysql_async` (no `collect`/`query()` into Vec); dynamic column metadata extraction
-- [ ] Unit tests for codec; integration test (feature-gated / env var) against compose DB
-- [ ] Note any driver limitations in DECISIONS
+- [x] `dev/docker-compose.yml` with MySQL 8.x; seed SQL with mixed-type table (DECIMAL(65,30), BIGINT UNSIGNED max, DATETIME(6), TIME(6), NULL vs '', JSON, BLOB, long TEXT, utf8mb4)
+- [x] `db/value_codec.rs`: tagged value enum (`Null`, `Int`, `BigIntStr`, `Decimal`, `Text`, `DateTime{raw,precision}`, `Json`, `Binary{len,preview}` …) + serde serialisation
+- [x] Streaming query via `mysql_async` (no `collect`/`query()` into Vec); dynamic column metadata extraction
+- [x] Unit tests for codec; integration test (feature-gated / env var) against compose DB
+- [x] Note any driver limitations in DECISIONS
 
 **Verify:** integration test streams the seed table and asserts exact round-trip of each special value.
+**Result (2026-10-21):** passed locally (macOS 26.6.2, MySQL 8.4 in Colima via `dev/docker-compose.yml`). 13 unit tests (11 for the codec) and 3 integration tests pass: the text protocol round-trips all 20 columns × 3 rows exactly, the binary protocol gives identical values, and multiple result sets plus a rowless statement stream correctly. Clippy `-D warnings` and fmt are clean. CI runs the integration tests on the Linux Rust job (see PROGRESS for the run).
 
 ## B04 — Cancellation spike
 **Depends on:** B03

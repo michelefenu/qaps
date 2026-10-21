@@ -85,6 +85,14 @@ jobs:
       - name: cargo clippy
         working-directory: src-tauri
         run: cargo clippy --all-targets --locked -- -D warnings
+
+      # MySQL integration tests run on Linux only (hosted macOS/Windows runners have no Docker);
+      # elsewhere CAIRN_TEST_MYSQL_URL is unset and those tests skip themselves.
+      - name: Start MySQL (dev/docker-compose.yml)
+        if: runner.os == 'Linux'
+        run: |
+          docker compose -f dev/docker-compose.yml up -d --wait
+          echo "CAIRN_TEST_MYSQL_URL=mysql://cairn:cairn@127.0.0.1:33306/cairn_test" >> "$GITHUB_ENV"
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --locked
