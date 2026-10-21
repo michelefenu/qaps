@@ -23,7 +23,8 @@ use crate::db::value_codec::{CellValue, ColumnInfo};
 
 pub const DEFAULT_BATCH_ROWS: usize = 100;
 pub const DEFAULT_BATCH_BYTES: usize = 64 * 1024;
-pub const DEFAULT_CREDITS: usize = 4;
+/// 16 × 100 rows per frame when acks follow rendering (D010); ≤ 1 MiB in flight.
+pub const DEFAULT_CREDITS: usize = 16;
 /// Text/JSON cells longer than this travel as a [`CellValue::Truncated`] preview.
 pub const MAX_CELL_BYTES: usize = 8 * 1024;
 

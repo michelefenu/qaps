@@ -86,13 +86,14 @@ Rules for every batch:
 
 ## B06 — Editor + grid in webviews spike
 **Depends on:** B05
-- [ ] CodeMirror 6 + `@codemirror/lang-sql` component (highlighting, selection, bracket match, keyword completion)
-- [ ] AG Grid Community fed from the B05 stream, virtualised, 50k rows
-- [ ] Check Ctrl/Cmd+Enter, Ctrl/Cmd+S, Ctrl/Cmd+L, Esc on each OS; list conflicts in DECISIONS
-- [ ] Lazy-load editor/grid bundles; record bundle sizes
-- [ ] Record scroll smoothness / render time in BENCHMARKS
+- [x] CodeMirror 6 + `@codemirror/lang-sql` component (highlighting, selection, bracket match, keyword completion)
+- [x] AG Grid Community fed from the B05 stream, virtualised, 50k rows
+- [ ] Check Ctrl/Cmd+Enter, Ctrl/Cmd+S, Ctrl/Cmd+L, Esc on each OS; list conflicts in DECISIONS (CodeMirror conflicts listed in D010; the real-key check on each OS is pending)
+- [x] Lazy-load editor/grid bundles; record bundle sizes
+- [x] Record scroll smoothness / render time in BENCHMARKS (macOS; Linux/Windows via the manual workflow)
 
 **Verify:** on all three OSes editor input works and 50k rows scroll smoothly.
+**Result (2026-10-21):** macOS, automated part passes. 50k rows show first rows in 29–40 ms and are fully loaded in 0.56 s. Smooth scroll has 0 jank frames out of 300 (p99 ≤ 19 ms); fling p99 is 31–34 ms. Typing in a 5,000-line document has p99 18–19 ms. Completion becomes active and the synthetic Run/Save/Esc reach the keymap. Vitest: 10 tests. **Pending:** typing and shortcuts with real keys on macOS (manual), and Linux/Windows (manual workflow plus the manual key check).
 
 ## B07 — Keyring spike + M0 exit review
 **Depends on:** B01

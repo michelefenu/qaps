@@ -23,14 +23,18 @@ export interface RowStreamHandlers {
 export type AckFn = (streamId: number, seq: number) => Promise<unknown>;
 
 /**
- * Applies stream messages strictly in order and acks each batch after its handler
- * finished. Transport-free so it can be unit tested.
+ * Dispatches stream messages to handlers in order. A batch handler may finish later
+ * (e.g. on the next animation frame); its credit is acked when it does, while later
+ * batches are already being handed over, so throughput is bounded by the credits and
+ * not by one batch per frame. `done` resolves after `finished` and once every batch
+ * handler and ack has completed. Transport-free so it can be unit tested.
  */
 export class RowStreamConsumer {
   streamId: number | null = null;
   readonly done: Promise<StreamSummary>;
 
-  private chain: Promise<void> = Promise.resolve();
+  private readonly inFlight = new Set<Promise<void>>();
+  private settled = false;
   private resolveDone!: (summary: StreamSummary) => void;
   private rejectDone!: (error: Error) => void;
 
@@ -45,14 +49,15 @@ export class RowStreamConsumer {
   }
 
   handle(message: StreamMessage): void {
-    this.chain = this.chain
-      .then(() => this.process(message))
-      .catch((err: unknown) =>
-        this.rejectDone(err instanceof Error ? err : new Error(String(err))),
-      );
+    if (this.settled) return;
+    try {
+      this.process(message);
+    } catch (err) {
+      this.fail(err);
+    }
   }
 
-  private async process(message: StreamMessage): Promise<void> {
+  private process(message: StreamMessage): void {
     switch (message.kind) {
       case 'started':
         this.streamId = message.streamId;
@@ -60,21 +65,39 @@ export class RowStreamConsumer {
       case 'columns':
         this.handlers.onColumns?.(message.resultIndex, message.columns);
         return;
-      case 'batch':
-        await this.handlers.onBatch(message.rows, message.seq);
-        if (this.streamId === null) throw new Error('batch before started');
-        await this.ack(this.streamId, message.seq);
+      case 'batch': {
+        const streamId = this.streamId;
+        if (streamId === null) throw new Error('batch before started');
+        const task = Promise.resolve(this.handlers.onBatch(message.rows, message.seq))
+          .then(() => this.ack(streamId, message.seq))
+          .then(
+            () => void this.inFlight.delete(task),
+            (err: unknown) => this.fail(err),
+          );
+        this.inFlight.add(task);
         return;
+      }
       case 'resultEnd':
         this.handlers.onResultEnd?.(message.resultIndex, message.affectedRows, message.warnings);
         return;
       case 'finished':
-        this.resolveDone(message);
+        void Promise.all(this.inFlight).then(() => {
+          if (!this.settled) {
+            this.settled = true;
+            this.resolveDone(message);
+          }
+        });
         return;
       case 'failed':
-        this.rejectDone(new Error(message.message));
+        this.fail(new Error(message.message));
         return;
     }
+  }
+
+  private fail(err: unknown): void {
+    if (this.settled) return;
+    this.settled = true;
+    this.rejectDone(err instanceof Error ? err : new Error(String(err)));
   }
 }
 

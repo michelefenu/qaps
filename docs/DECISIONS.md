@@ -89,3 +89,23 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - Linux (WebKitGTK) and Windows (WebView2) numbers still have to come from the manual workflow.
   - A time-based flush, so a slow DB query that trickles rows doesn't sit in a part-filled batch, belongs with the real executor (B13).
   - A stream whose WebView stops acking (reload, crash) waits forever; B13/B14 tie the stream to the tab lifecycle and cancel it.
+
+## 2026-10-21 · D010 · Editor, grid and shortcuts (B06)
+- **Decision:**
+  - The editor is CodeMirror 6, composed by hand rather than with the `codemirror` meta package. It uses `@codemirror/view` 6.43.15, `state` 6.7.6, `commands` 6.11.1, `language` 6.13.1, `autocomplete` 6.20.4 and `lang-sql` 6.10.0 (MySQL dialect, upper-case keywords). Extensions: line numbers, history, bracket matching, close brackets, indent on input, default highlighting, keyword autocompletion and active line. Component: `features/query-workspace/sql-editor`.
+  - The grid is AG Grid Community 36.2.0 with `ag-grid-angular` 36.2.0 and only the `ClientSideRowModel`, `ClientSideRowModelApi` and `ScrollApi` modules, using the Quartz theme (compact). Component: `features/results-grid`. It has no sorting or filtering yet. Row data is the `CellValue[]` itself. `cellText`/`cellClasses` handle display only: NULL is italic grey, an empty string is hatched, numbers are right-aligned, and binary/truncated values are marked partial.
+  - All versions are pinned exactly (`--save-exact`). The editor and grid load only in lazy chunks, so the initial bundle doesn't change.
+- **Backpressure follows rendering:**
+  - The grid buffers incoming batches and applies them with one `applyTransaction` per animation frame. Each batch's ack follows its flush.
+  - `RowStreamConsumer` no longer waits for one batch's handler before handing over the next. Before this change, throughput was capped at one batch per frame (50k rows took 8.4 s with any credit count). Handlers still start in order, `finished` waits until every handler and ack is done, and the credit gate still bounds what is in flight.
+  - **The default is now 16 credits** (D009 said 4). With frame-coupled acks the credit count sets the rows per frame: 16 credits load 50k rows in 0.56 s and keep at most 1 MiB in flight, with no effect on scroll smoothness. 32 credits halve the load time again; keep that in mind for B15 tuning.
+  - **The grid flushes even without animation frames.** The fallback flushes after 250 ms. WKWebView stops `requestAnimationFrame` while the screen is locked (and webviews throttle it for hidden windows). Without the fallback the stream stalls and the MySQL connection goes unread, and the server then aborts the query once `net_write_timeout` (60 s by default) passes. With the fallback the stream keeps going (50k rows in 9 s while locked). B13/B15 must still make sure a paused consumer never stops reading from the socket for long.
+- **Shortcuts (UX_SPEC §6; `Mod` = Cmd on macOS, Ctrl elsewhere):**
+  - `Mod-Enter` runs the selection, or the whole document if nothing is selected. It's bound at `Prec.highest` because it overrides CodeMirror's default `Mod-Enter` (insertBlankLine). This is a deliberate override.
+  - `Mod-s` saves, with `preventDefault`.
+  - `Escape` is observed only: CodeMirror still closes completion and simplifies the selection, and Esc never stops a query.
+  - `Mod-l` focuses the editor from anywhere. It doesn't conflict, because CodeMirror binds select-line to `Alt-l` (`Ctrl-l` on macOS), not `Mod-l`.
+  - Synthetic key events confirm the keymap wiring on macOS. **Whether the OS or webview intercepts these keys has to be checked by hand on each OS** with `/dev/editor-grid` (`CAIRN_GRID_BENCH="auto=0"`): any key that never appears in the page's log is intercepted. Tauri's default macOS menu uses Cmd+Q/W/H/M/C/V/X/A/Z, so none of these collide.
+- **Findings:**
+  - With a fast async consumer the WebView's RSS settles higher, around 786 MiB at 450k rows/s with 1 ms async work per batch. It is stable from 2M to 6M rows, so it is garbage-collector headroom under a very high allocation rate, not a leak. Without async work it stays around 300 MiB. B15's memory budget should be set with this in mind.
+  - `npm audit` flags `vite` 8.3.0–8.3.2 (dev server, through `@angular/build`). It doesn't ship; tracked in PROGRESS.

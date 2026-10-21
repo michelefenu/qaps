@@ -4,7 +4,7 @@ import { RowStreamConsumer, StreamMessage } from './row-stream';
 const row = (n: number): CellValue[] => [{ t: 'int', v: n }];
 
 describe('RowStreamConsumer', () => {
-  it('acks each batch only after its handler resolves, in order', async () => {
+  it('acks each batch after its handler resolves without blocking later batches', async () => {
     const events: string[] = [];
     let release!: () => void;
     const slow = new Promise<void>((r) => (release = r));
@@ -30,11 +30,16 @@ describe('RowStreamConsumer', () => {
     messages.forEach((m) => consumer.handle(m));
 
     await new Promise((r) => setTimeout(r, 0));
-    expect(events).toEqual(['render 0']);
+    // Batch 1 was handed over and acked while batch 0 is still rendering; done waits.
+    expect(events).toEqual(['render 0', 'render 1', 'ack 7/1']);
+    let finished = false;
+    void consumer.done.then(() => (finished = true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(finished).toBe(false);
     release();
     const summary = await consumer.done;
     expect(summary.rows).toBe(2);
-    expect(events).toEqual(['render 0', 'ack 7/0', 'render 1', 'ack 7/1']);
+    expect(events).toEqual(['render 0', 'render 1', 'ack 7/1', 'ack 7/0']);
   });
 
   it('rejects done on a failed message', async () => {

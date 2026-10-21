@@ -1,0 +1,42 @@
+<section class="lab" aria-labelledby="lab-title">
+  <header class="toolbar">
+    <h2 id="lab-title">Editor + grid lab</h2>
+    <label>rows <input type="number" min="0" name="rows" [(ngModel)]="params.rows" /></label>
+    <label
+      >columns <input type="number" min="1" name="columns" [(ngModel)]="params.columns"
+    /></label>
+    <label
+      >credits <input type="number" min="1" name="credits" [(ngModel)]="params.credits"
+    /></label>
+    <button type="button" (click)="load()" [disabled]="busy()">Load rows</button>
+    <button type="button" (click)="scrollTest()" [disabled]="busy()">Scroll test</button>
+    <button type="button" (click)="editorTest()" [disabled]="busy()">Editor test</button>
+    <span class="status" aria-live="polite">{{ status() }}</span>
+  </header>
+
+  <app-sql-editor
+    class="editor"
+    [initialDoc]="sampleSql"
+    (run)="onRun($event)"
+    (shortcut)="onShortcut($event)"
+  />
+
+  <aside class="keys" aria-label="Shortcut log">
+    <p>
+      Press {{ modLabel }}+Enter, {{ modLabel }}+S, {{ modLabel }}+L (outside and inside the editor)
+      and Esc. Keys that never appear here were taken by the OS or webview.
+    </p>
+    @if (lastRun(); as sqlText) {
+      <p class="last-run">
+        Run: <code>{{ sqlText }}</code>
+      </p>
+    }
+    <ol>
+      @for (line of keyLog(); track $index) {
+        <li>{{ line }}</li>
+      }
+    </ol>
+  </aside>
+
+  <app-results-grid class="results" />
+</section>

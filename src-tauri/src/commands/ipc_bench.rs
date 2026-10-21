@@ -1,8 +1,8 @@
 //! IPC benchmark commands (feature `ipc-bench`, B05). Not part of release bundles.
 //!
-//! `CAIRN_IPC_BENCH="rows=500000&columns=10&credits=4"` opens the bench page on start;
-//! the page runs once, prints its report to stdout via `ipc_bench_report` and the app
-//! exits. `CAIRN_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
+//! `CAIRN_IPC_BENCH="rows=500000&columns=10&credits=4"` opens the IPC bench page on start
+//! (`CAIRN_GRID_BENCH="rows=50000"` the editor/grid lab, B06); the page runs once, prints
+//! its report to stdout via `ipc_bench_report` and the app exits. `CAIRN_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
 //! builds have no console). While a stream runs, RSS of the backend and its WebView
 //! processes is sampled.
 
@@ -20,7 +20,11 @@ use tauri::{AppHandle, Manager, State};
 use crate::streaming::synthetic::{self, SyntheticSpec};
 use crate::streaming::{ChannelSink, StreamLimits, StreamMessage, StreamRegistry};
 
-const AUTORUN_ENV: &str = "CAIRN_IPC_BENCH";
+/// Autorun variables and the dev page each one opens.
+const AUTORUN_PAGES: [(&str, &str); 2] = [
+    ("CAIRN_IPC_BENCH", "/dev/ipc-bench"),
+    ("CAIRN_GRID_BENCH", "/dev/editor-grid"),
+];
 const REPORT_FILE_ENV: &str = "CAIRN_IPC_BENCH_OUT";
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
 
@@ -108,20 +112,27 @@ pub fn ipc_bench_report(app: AppHandle, report: serde_json::Value) {
     {
         eprintln!("cannot write {}: {err}", path.to_string_lossy());
     }
-    if std::env::var_os(AUTORUN_ENV).is_some() {
+    if AUTORUN_PAGES
+        .iter()
+        .any(|(env, _)| std::env::var_os(env).is_some())
+    {
         app.exit(0);
     }
 }
 
-/// Setup hook: navigate to the bench page when the autorun variable is set.
+/// Setup hook: navigate to a bench page when its autorun variable is set.
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(BenchSamplers::default());
-    if let Ok(query) = std::env::var(AUTORUN_ENV)
+    let autorun = AUTORUN_PAGES
+        .iter()
+        .find_map(|(env, path)| std::env::var(env).ok().map(|query| (*path, query)));
+    if let Some((path, query)) = autorun
         && let Some(window) = app.get_webview_window("main")
     {
         let mut url = window.url()?;
-        url.set_path("/dev/ipc-bench");
-        url.set_query(Some(&format!("auto=1&{query}")));
+        url.set_path(path);
+        // `auto=0` in the variable wins: the first value of a query key is used.
+        url.set_query(Some(&format!("{query}&auto=1")));
         window.navigate(url)?;
     }
     Ok(())

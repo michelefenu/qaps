@@ -41,7 +41,7 @@ const DEFAULTS: BenchParams = {
   maxText: 200,
   batchRows: 100,
   batchBytes: 64 * 1024,
-  credits: 4,
+  credits: 16,
   ackDelayMs: 0,
 };
 

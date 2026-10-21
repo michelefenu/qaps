@@ -1,11 +1,17 @@
 name: IPC bench
 
-# Manual only (B05): measures row-batch IPC throughput and memory in each platform webview.
+# Manual only (B05/B06): row-batch IPC throughput and memory, or editor/grid frame
+# timings, in each platform webview.
 on:
   workflow_dispatch:
     inputs:
+      page:
+        description: Bench page
+        type: choice
+        options: [CAIRN_IPC_BENCH, CAIRN_GRID_BENCH]
+        default: CAIRN_IPC_BENCH
       query:
-        description: CAIRN_IPC_BENCH query (rows, columns, maxText, batchRows, batchBytes, credits, ackDelayMs)
+        description: Query for the page (e.g. rows, columns, credits; see the page's params)
         default: rows=500000
         required: true
 
@@ -60,6 +66,7 @@ jobs:
       - name: Run bench (3 runs)
         timeout-minutes: 10
         env:
+          PAGE: ${{ inputs.page }}
           QUERY: ${{ inputs.query }}
         run: |
           bin=src-tauri/target/release/cairn
@@ -68,7 +75,7 @@ jobs:
           [[ "$RUNNER_OS" == Linux ]] && run=(xvfb-run -a)
           for i in 1 2 3; do
             out="$RUNNER_TEMP/bench-$i.json"
-            CAIRN_IPC_BENCH="$QUERY" CAIRN_IPC_BENCH_OUT="$out" "${run[@]}" "$bin"
+            env "$PAGE=$QUERY" CAIRN_IPC_BENCH_OUT="$out" "${run[@]}" "$bin"
             cat "$out"
             { echo '```json'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done

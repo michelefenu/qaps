@@ -33,6 +33,38 @@ Method: release build with `--features ipc-bench`, run as `CAIRN_IPC_BENCH="<que
 ## Grid render and scroll, 50k rows (B06, B15)
 | Machine | Rows × cols | Time to first rows | Scroll smoothness | Memory | Date · commit |
 |---|---|---|---|---|---|
+| mac-m5 | 50k × 10, credits 4 | 34–38 ms | 2.1 s to all rows. Smooth p95 18 / p99 18 / max 25 ms, 0 jank frames out of 300 | — | 2026-10-21 · B06 |
+| mac-m5 | 50k × 10, credits 8 | 30–35 ms | 1.08 s to all rows. Smooth 0 jank | — | 2026-10-21 · B06 |
+| mac-m5 | 50k × 10, **credits 16 (default)** | 29–40 ms | 0.56 s to all rows. Smooth p95 17–19 / p99 18–19 / max 20 ms, 0 jank. Fling p99 31–34 / max 49 ms, 2–4 jank out of 200. Jumps p95 18–19 / max 42–50 ms, 1–2 jank out of 100 | — | 2026-10-21 · B06 |
+| mac-m5 | 50k × 10, credits 32 | 34–41 ms | 0.30 s to all rows. Smooth 0 jank | — | 2026-10-21 · B06 |
+| mac-m5 | 50k × **40**, credits 16 | 32–39 ms | 1.48 s to all rows. Smooth 0 jank, fling p99 35 ms | — | 2026-10-21 · B06 |
+| mac-m5 | **200k** × 10, credits 16 | 32–40 ms | 2.14 s to all rows. Smooth 0–1 jank, fling p99 32 ms | — | 2026-10-21 · B06 |
+| mac-m5, screen locked (no rAF) | 50k × 10, credits 4 / 16 | 525 ms | 30.1 s / 9.0 s to all rows, via the 250 ms flush fallback. No stall | — | 2026-10-21 · B06 |
+| _Linux / WebKitGTK_ | | | pending: manual `IPC bench` workflow, page `CAIRN_GRID_BENCH` | | |
+| _Windows / WebView2_ | | | pending: same workflow | | |
+
+Method: `CAIRN_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/cairn` (release, `--features ipc-bench`), window 1280×768 at DPR 2. The rows come from the synthetic stream. "First rows" runs from `ipc_bench_start` to the first painted frame. Timings are `requestAnimationFrame` intervals; WKWebView runs at 60 Hz here, so the median is 16.7 ms. A jank frame is one longer than 1.5× the median. The three scroll scenarios: *smooth* is 60 px/frame for 300 frames (wheel/trackpad); *fling* is 2,000 px/frame for 200 frames; *jumps* is `ensureIndexVisible` to scattered rows, 100 frames. Each row shows 3 runs.
+
+## Editor (B06)
+| Machine | Scenario | Result | Date · commit |
+|---|---|---|---|
+| mac-m5 | Replace the document with 5,000 lines of SQL, until the next frame | 29–36 ms | 2026-10-21 · B06 |
+| mac-m5 | Type 1 char/frame at the end of the 5,000-line document, 200 frames | p99 18–19 ms, max 23–66 ms, 0 jank (median of runs) | 2026-10-21 · B06 |
+| mac-m5 | Keyword completion after `SEL` (`startCompletion`) | active within the frame budget | 2026-10-21 · B06 |
+
+## Bundle sizes (B06)
+| Build | Chunk | Raw | Transfer (est.) | Notes |
+|---|---|---|---|---|
+| `ng build` production, 2026-10-21 | initial (`main`) | 229.3 kB | 63.0 kB | Unchanged by the editor/grid: both are lazy |
+| | lazy `editor-grid-lab` | 1.11 MB | 273.4 kB | By package (esbuild metafile, approx.): ag-grid-community ~707 KiB, @codemirror/view ~210 KiB, ag-stack ~82 KiB, @codemirror/state ~56 KiB, ag-grid-angular ~54 KiB, lang-sql ~38 KiB, autocomplete ~37 KiB, @lezer/* ~65 KiB |
+
+## IPC batch throughput after B06 changes
+| Machine | Scenario | Rows/s | Memory (backend / webview peak, Q2 → Q4) | Date · commit |
+|---|---|---|---|---|
+| mac-m5 | 500k × 10, credits 16, concurrent consumer | 393k | 104 / 308 MiB | 2026-10-21 · B06 |
+| mac-m5 | 2M × 10, credits 16 | 404k | 104 / 307 MiB (287 → 300) | 2026-10-21 · B06 |
+| mac-m5 | 2M × 10, credits 16, 1 ms async render per batch | 440k | 103 / 786 MiB (690 → 785) | 2026-10-21 · B06 |
+| mac-m5 | **6M** × 10, credits 16, 1 ms async render | 451k | 104 / 786 MiB (780 → 786): levels off, no leak | 2026-10-21 · B06 |
 
 ## Cancellation latency (B04)
 | Machine | Scenario | Stop → UI | Stop → confirmed | Date · commit |
