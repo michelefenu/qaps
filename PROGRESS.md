@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B02 — CI skeleton (3-OS matrix)
-**Next step:** B02 Verify: push `main` to `origin` (empty GitHub repo `michelefenu/cairn`) and confirm the CI run is green on all three OSes with three artefacts
+**Current batch:** B03 — Driver + value codec spike
+**Next step:** B03, first task: `dev/docker-compose.yml` with MySQL 8.x and seed SQL containing the mixed-type table
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -10,7 +10,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 |---|---|---|---|---|
 | B00 | Repo setup | — | done | 8aac013 |
 | B01 | Scaffold Tauri 2 + Angular | M0 | done | b7a9566 |
-| B02 | CI skeleton (3-OS matrix) | M0 | in-progress | |
+| B02 | CI skeleton (3-OS matrix) | M0 | done | b7277fe, b8ed877 |
 | B03 | Driver + value codec spike | M0 | todo | |
 | B04 | Cancellation spike | M0 | todo | |
 | B05 | IPC batching + backpressure spike | M0 | todo | |
@@ -33,11 +33,17 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
-- B02 Verify needs the first push to `origin`; the GitHub repo exists but is empty.
 - Is the name "Cairn" free to use? A trademark/name check is needed before any public release (README).
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-21 — B02
+- Added `.github/workflows/ci.yml`: frontend, Rust and bundle jobs on a 3-OS matrix (D006). Pushed `main` to `origin` for the first time.
+- The first run failed `format:check` on Windows because files were checked out with CRLF. Added `.gitattributes` (`eol=lf`). Run 39625141217 then passed all 9 jobs and uploaded the three artefacts.
+- Installed `gh` 2.102.1 (Homebrew) and logged in, so CI can now be checked from the terminal (`gh run list`, `gh run watch`).
+- Follow-ups: Rust on Windows took about 11 minutes even on the second run, so check whether `rust-cache` is being hit there. `actions/upload-artifact@v4` gives a Node 20 deprecation warning, so bump it to v5.
+- Left for the next session: start B03.
+
 ### 2026-10-21 — B01
 - Installed Rust 1.99.1 with rustup (`~/.cargo/bin`). Generated Angular 22 and added Tauri 2.12. Layout, CSP, capabilities and the `app_version` IPC command are in place (D004, D005).
 - Verify passed (details in WORK_PLAN B01). The dev window was checked by hand because the terminal has no macOS screen-recording permission, so screenshots aren't possible.

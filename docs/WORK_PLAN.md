@@ -49,6 +49,7 @@ Rules for every batch:
 - [x] Cache cargo and node modules
 
 **Verify:** a push runs green on all three OSes and produces three artefacts.
+**Result (2026-10-21):** passed. CI run 39625141217 on commit `b8ed877`: all 9 jobs green (frontend, Rust and bundle on ubuntu-22.04, macos-latest and windows-latest). Three artefacts were uploaded: `cairn-linux` 86.7 MB (deb, AppImage, rpm), `cairn-macos` 3.3 MB (aarch64 dmg) and `cairn-windows` 4.7 MB (msi, NSIS). The first run (39623372225) failed `format:check` on Windows because of CRLF checkouts; `.gitattributes` fixed it.
 
 ## B03 — Driver + value codec spike
 **Depends on:** B01
