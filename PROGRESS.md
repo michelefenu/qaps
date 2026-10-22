@@ -34,7 +34,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
-- GitHub repo is still `michelefenu/cairn`. Renaming it is the owner's action (GitHub keeps a redirect); afterwards run `git remote set-url origin git@github.com:michelefenu/<new>.git`. The local folder `~/GIT/cairn` can stay or be renamed (Claude Code's project memory is tied to the folder path).
+- GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
 - Logo and app icon: the default Tauri icons are still in use. Concepts come next (BRAND §5).
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
