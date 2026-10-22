@@ -35,6 +35,8 @@ const TIMEOUT_ENV: &str = "CAIRN_BENCH_TIMEOUT_SECS";
 static STAGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static REPORTED: AtomicBool = AtomicBool::new(false);
 static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+/// Bench page (path + query) to open once the app's start page has loaded.
+static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
 
 /// Records a milestone (also on stderr).
 pub fn stage(name: impl Into<String>) {
@@ -50,12 +52,32 @@ pub fn ipc_bench_stage(name: String) {
     stage(format!("page: {name}"));
 }
 
-/// Builder hook: records WebView page loads.
+/// Builder hook: records page loads and, after the start page finished loading,
+/// redirects to the pending bench page. Navigating from `setup` is not portable: on
+/// Windows the WebView2 URL is still `about:blank` there.
 pub fn on_page_load<R: tauri::Runtime>(
-    _webview: &tauri::Webview<R>,
+    webview: &tauri::Webview<R>,
     payload: &tauri::webview::PageLoadPayload<'_>,
 ) {
     stage(format!("page load {:?} {}", payload.event(), payload.url()));
+    if payload.event() != tauri::webview::PageLoadEvent::Finished {
+        return;
+    }
+    let pending = PENDING_PAGE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    if let Some(target) = pending {
+        // A relative URL keeps the app's own scheme and host on every platform.
+        let script = format!(
+            "location.replace({})",
+            serde_json::Value::from(target.as_str())
+        );
+        stage(format!("redirect {target}"));
+        if let Err(err) = webview.eval(script) {
+            stage(format!("redirect failed: {err}"));
+        }
+    }
 }
 
 /// Memory samplers of running or finished bench streams.
@@ -167,15 +189,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     };
     stage("setup");
     start_watchdog();
-    let window = app
-        .get_webview_window("main")
-        .ok_or("main window missing")?;
-    let mut url = window.url()?;
-    url.set_path(path);
     // `auto=0` in the variable wins: the first value of a query key is used.
-    url.set_query(Some(&format!("{query}&auto=1")));
-    stage(format!("navigate {url}"));
-    window.navigate(url)?;
+    *PENDING_PAGE.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(format!("{path}?{query}&auto=1"));
     Ok(())
 }
 
