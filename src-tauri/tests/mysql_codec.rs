@@ -26,7 +26,12 @@ impl RowSink for Recorder {
         self.rows.push(row);
         Ok(())
     }
-    async fn result_end(&mut self, affected_rows: u64, _warnings: u16) -> Result<(), SinkClosed> {
+    async fn result_end(
+        &mut self,
+        affected_rows: u64,
+        _warnings: u16,
+        _last_insert_id: Option<u64>,
+    ) -> Result<(), SinkClosed> {
         self.ends.push(affected_rows);
         Ok(())
     }

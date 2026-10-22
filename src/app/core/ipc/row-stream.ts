@@ -1,22 +1,70 @@
 import { Injectable } from '@angular/core';
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { AppError } from '../errors/app-error';
 import { CellValue, ColumnInfo } from './cell-value';
 
-/** Mirrors `streaming::StreamMessage` in src-tauri. */
-export type StreamMessage =
-  | { kind: 'started'; streamId: number }
-  | { kind: 'columns'; resultIndex: number; columns: ColumnInfo[] }
-  | { kind: 'batch'; seq: number; rows: CellValue[][] }
-  | { kind: 'resultEnd'; resultIndex: number; affectedRows: number; warnings: number }
-  | { kind: 'finished'; rows: number; batches: number; bytes: number; elapsedMs: number }
-  | { kind: 'failed'; message: string };
+/** Mirrors `streaming::Outcome` (UX_SPEC §3 terminal states, D022). */
+export type Outcome =
+  'succeeded' | 'failed' | 'cancelled' | 'timed_out' | 'disconnected' | 'outcome_unknown';
 
-export type StreamSummary = Extract<StreamMessage, { kind: 'finished' }>;
+export type CancelReason = 'stop' | 'deadline';
+
+export interface CancelSummary {
+  reason: CancelReason;
+  status: 'confirmed' | 'unconfirmed' | 'failed';
+  latencyMs?: number;
+  error?: AppError;
+}
+
+export interface ServerWarning {
+  level: string;
+  code: number;
+  message: string;
+}
+
+/** Mirrors `streaming::StreamMessage` in src-tauri (D009, D022). */
+export type StreamMessage =
+  | { kind: 'started'; streamId: number; queryId?: string }
+  | { kind: 'columns'; resultIndex: number; columns: ColumnInfo[]; elapsedMs: number }
+  | { kind: 'batch'; seq: number; rows: CellValue[][]; rowsTotal: number }
+  | {
+      kind: 'resultEnd';
+      resultIndex: number;
+      affectedRows: number;
+      warnings: number;
+      lastInsertId?: number;
+      elapsedMs: number;
+    }
+  | { kind: 'warnings'; items: ServerWarning[]; truncated: boolean }
+  | { kind: 'cancelRequested'; reason: CancelReason; elapsedMs: number }
+  | { kind: 'cancelFailed'; reason: CancelReason; error: AppError }
+  | {
+      kind: 'ended';
+      outcome: Outcome;
+      rows: number;
+      batches: number;
+      bytes: number;
+      elapsedMs: number;
+      error?: AppError;
+      cancel?: CancelSummary;
+    };
+
+export type StreamEnd = Extract<StreamMessage, { kind: 'ended' }>;
+
+/** For streams that must succeed (benchmarks): throws on any other outcome. */
+export function expectSucceeded(end: StreamEnd): StreamEnd {
+  if (end.outcome !== 'succeeded') {
+    throw new Error(`stream ended ${end.outcome}: ${end.error?.summary ?? ''}`);
+  }
+  return end;
+}
 
 export interface RowStreamHandlers {
+  /** Every message except batches, in order (state machines listen here). */
+  onMessage?(message: Exclude<StreamMessage, { kind: 'batch' }>): void;
   onColumns?(resultIndex: number, columns: ColumnInfo[]): void;
   /** The batch's credit is returned once this resolves, so slow rendering pauses the backend. */
-  onBatch(rows: CellValue[][], seq: number): void | Promise<void>;
+  onBatch(rows: CellValue[][], seq: number, rowsTotal: number): void | Promise<void>;
   onResultEnd?(resultIndex: number, affectedRows: number, warnings: number): void;
 }
 
@@ -26,16 +74,17 @@ export type AckFn = (streamId: number, seq: number) => Promise<unknown>;
  * Dispatches stream messages to handlers in order. A batch handler may finish later
  * (e.g. on the next animation frame); its credit is acked when it does, while later
  * batches are already being handed over, so throughput is bounded by the credits and
- * not by one batch per frame. `done` resolves after `finished` and once every batch
- * handler and ack has completed. Transport-free so it can be unit tested.
+ * not by one batch per frame. `done` resolves with the `ended` message, whatever its
+ * outcome, once every batch handler and ack has completed; it rejects only when the
+ * stream itself breaks (a handler throws). Transport-free so it can be unit tested.
  */
 export class RowStreamConsumer {
   streamId: number | null = null;
-  readonly done: Promise<StreamSummary>;
+  readonly done: Promise<StreamEnd>;
 
   private readonly inFlight = new Set<Promise<void>>();
   private settled = false;
-  private resolveDone!: (summary: StreamSummary) => void;
+  private resolveDone!: (end: StreamEnd) => void;
   private rejectDone!: (error: Error) => void;
 
   constructor(
@@ -58,6 +107,7 @@ export class RowStreamConsumer {
   }
 
   private process(message: StreamMessage): void {
+    if (message.kind !== 'batch' && message.kind !== 'ended') this.handlers.onMessage?.(message);
     switch (message.kind) {
       case 'started':
         this.streamId = message.streamId;
@@ -68,7 +118,9 @@ export class RowStreamConsumer {
       case 'batch': {
         const streamId = this.streamId;
         if (streamId === null) throw new Error('batch before started');
-        const task = Promise.resolve(this.handlers.onBatch(message.rows, message.seq))
+        const task = Promise.resolve(
+          this.handlers.onBatch(message.rows, message.seq, message.rowsTotal),
+        )
           .then(() => this.ack(streamId, message.seq))
           .then(
             () => void this.inFlight.delete(task),
@@ -80,16 +132,16 @@ export class RowStreamConsumer {
       case 'resultEnd':
         this.handlers.onResultEnd?.(message.resultIndex, message.affectedRows, message.warnings);
         return;
-      case 'finished':
+      case 'ended':
+        // Deliver `ended` only after every row before it was rendered and acked.
         void Promise.all(this.inFlight).then(() => {
-          if (!this.settled) {
-            this.settled = true;
-            this.resolveDone(message);
-          }
+          if (this.settled) return;
+          this.settled = true;
+          this.handlers.onMessage?.(message);
+          this.resolveDone(message);
         });
         return;
-      case 'failed':
-        this.fail(new Error(message.message));
+      default:
         return;
     }
   }

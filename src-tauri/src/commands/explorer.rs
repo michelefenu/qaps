@@ -10,7 +10,7 @@ use serde::Serialize;
 use tauri::State;
 
 use super::profiles::{account, blocking, resolve_password};
-use crate::db::connection_manager::{self, ServerFacts, Session, Sessions};
+use crate::db::connection_manager::{self, ControlTarget, ServerFacts, Session, Sessions};
 use crate::db::metadata::{self, ColumnMeta, Explorer, Listing, SchemaInfo, TableInfo};
 use crate::errors::AppError;
 use crate::persistence::AppDb;
@@ -139,7 +139,8 @@ pub async fn session_open(
     let typed = password.is_some();
     let (profile, password) = prepare(&db, &secrets, &profile_id, password).await?;
     let (conn, facts, _) = connection_manager::connect(&profile, password.as_ref()).await?;
-    let session = sessions.insert(Session::new(&profile_id, conn, facts));
+    let control = ControlTarget::new(profile.clone(), password.clone());
+    let session = sessions.insert(Session::new(&profile_id, conn, facts).with_control(control));
     if typed && let Some(p) = password {
         remember(&secrets, &profile_id, profile.password_storage, p).await;
     }

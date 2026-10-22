@@ -22,7 +22,8 @@ pub const SERVICE: &str = "it.associazioneproxy.thresholdsql";
 
 const MAX_ACCOUNT_LEN: usize = 200;
 
-/// A secret held in memory: zeroed on drop, never printed.
+/// A secret held in memory: zeroed on drop (every clone too), never printed.
+#[derive(Clone)]
 pub struct Secret(Zeroizing<String>);
 
 impl Secret {

@@ -15,6 +15,7 @@ pub fn run() {
         .manage(streaming::StreamRegistry::default())
         .manage(db::connection_manager::Sessions::default())
         .manage(db::metadata::Explorer::default())
+        .manage(commands::query::Queries::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             app.manage(persistence::AppDb::open_in(&data_dir));
@@ -43,6 +44,8 @@ pub fn run() {
         commands::profiles::profile_update,
         commands::profiles::profile_delete,
         commands::profiles::profile_test,
+        commands::query::query_start,
+        commands::query::query_cancel,
         commands::settings::settings_get_all,
         commands::settings::settings_set,
         commands::stream::stream_ack,
@@ -69,6 +72,8 @@ pub fn run() {
             commands::profiles::profile_update,
             commands::profiles::profile_delete,
             commands::profiles::profile_test,
+            commands::query::query_start,
+            commands::query::query_cancel,
             commands::settings::settings_get_all,
             commands::settings::settings_set,
             commands::stream::stream_ack,

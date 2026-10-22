@@ -9,7 +9,7 @@
 pub mod synthetic;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -20,6 +20,7 @@ use tokio::sync::Semaphore;
 
 use crate::db::query_executor::{RowSink, SinkClosed};
 use crate::db::value_codec::{CellValue, ColumnInfo};
+use crate::errors::AppError;
 
 pub const DEFAULT_BATCH_ROWS: usize = 100;
 pub const DEFAULT_BATCH_BYTES: usize = 64 * 1024;
@@ -58,8 +59,72 @@ impl StreamLimits {
     }
 }
 
-/// Messages on a stream channel, in order:
-/// `started`, then per result set `columns`, `batch`*, `resultEnd`, then `finished` or `failed`.
+/// Why a cancellation was requested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CancelReason {
+    /// The user pressed Stop.
+    Stop,
+    /// The profile's execution deadline expired.
+    Deadline,
+}
+
+/// How a query ended (UX_SPEC §3 terminal states).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// The final server response arrived without error.
+    Succeeded,
+    /// The server or driver reported an authoritative failure.
+    Failed,
+    /// Stop was confirmed: the statement ended after KILL QUERY.
+    Cancelled,
+    /// The deadline expired; see `cancel` for whether the statement was stopped.
+    TimedOut,
+    /// The connection failed; the session cannot be used again.
+    Disconnected,
+    /// The connection was lost (or the cancel unconfirmed) after the statement was
+    /// sent: it may or may not have run.
+    OutcomeUnknown,
+}
+
+/// What happened to a cancellation request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CancelStatus {
+    /// The statement ended within the grace period after KILL QUERY.
+    Confirmed,
+    /// KILL QUERY was accepted but the statement had not ended after the grace period.
+    Unconfirmed,
+    /// KILL QUERY could not be delivered; the statement ran on.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelSummary {
+    pub reason: CancelReason,
+    pub status: CancelStatus,
+    /// From the KILL request to the statement's end (confirmed only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latency_ms: Option<u64>,
+    /// Why KILL QUERY could not be delivered (failed only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<AppError>,
+}
+
+/// One row of `SHOW WARNINGS`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerWarning {
+    pub level: String,
+    pub code: u32,
+    pub message: String,
+}
+
+/// Messages on a stream channel, in order: `started`; per result set `columns`,
+/// `batch`*, `resultEnd`; then `warnings` (if any) and exactly one `ended`.
+/// `cancelRequested`/`cancelFailed` may arrive at any point before `ended`.
 #[derive(Debug, Serialize)]
 #[serde(
     tag = "kind",
@@ -67,34 +132,65 @@ impl StreamLimits {
     rename_all_fields = "camelCase"
 )]
 pub enum StreamMessage {
+    /// The statement is being sent (`running`). `query_id` is unset for the IPC bench.
     Started {
         stream_id: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        query_id: Option<String>,
     },
     Columns {
         result_index: u32,
         columns: Vec<ColumnInfo>,
+        elapsed_ms: u64,
     },
-    /// `rows` are pre-serialised `CellValue[]` arrays.
+    /// `rows` are pre-serialised `CellValue[]` arrays; `rows_total` counts every row
+    /// of the query so far, this batch included.
     Batch {
         seq: u64,
         rows: Vec<Box<RawValue>>,
+        rows_total: u64,
     },
     ResultEnd {
         result_index: u32,
         affected_rows: u64,
         warnings: u16,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        last_insert_id: Option<u64>,
+        elapsed_ms: u64,
     },
-    Finished {
+    /// Up to [`MAX_WARNINGS`] rows of `SHOW WARNINGS` after the statement.
+    Warnings {
+        items: Vec<ServerWarning>,
+        /// The server reported more warnings than listed.
+        truncated: bool,
+    },
+    /// KILL QUERY was accepted; the statement may still be running.
+    CancelRequested {
+        reason: CancelReason,
+        elapsed_ms: u64,
+    },
+    /// KILL QUERY could not be delivered; the statement is still running.
+    CancelFailed {
+        reason: CancelReason,
+        error: AppError,
+    },
+    /// Terminal: sent once, only after the server's result (or the connection's
+    /// failure) is known.
+    Ended {
+        outcome: Outcome,
         rows: u64,
         batches: u64,
         bytes: u64,
         elapsed_ms: u64,
-    },
-    /// Placeholder until the app error contract lands (B09).
-    Failed {
-        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<AppError>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cancel: Option<CancelSummary>,
     },
 }
+
+/// Most `SHOW WARNINGS` rows forwarded per statement.
+pub const MAX_WARNINGS: usize = 50;
 
 /// Accumulates serialised rows into batches of at most `batch_rows` rows and, unless a
 /// single row is larger, at most `batch_bytes` bytes.
@@ -242,8 +338,9 @@ impl StreamRegistry {
     }
 }
 
-/// Where batches go: a Tauri channel in the app, a recorder in tests.
-pub trait BatchOutput: Send {
+/// Where batches go: a Tauri channel in the app, a recorder in tests. Clones share
+/// the destination, so control messages can be sent while rows are streaming.
+pub trait BatchOutput: Send + Clone {
     fn send(&self, message: StreamMessage) -> Result<(), SinkClosed>;
 }
 
@@ -253,60 +350,136 @@ impl BatchOutput for Channel<StreamMessage> {
     }
 }
 
+/// Switches a [`ChannelSink`] to drain mode from outside: after Stop or a deadline the
+/// remaining rows are read from the server and dropped instead of sent, so the
+/// statement's own end can still be observed (and a paused renderer cannot block it).
+#[derive(Clone)]
+pub struct Drain {
+    flag: Arc<AtomicBool>,
+    gate: Arc<CreditGate>,
+}
+
+impl Drain {
+    pub fn start(&self) {
+        self.flag.store(true, Ordering::SeqCst);
+        // Wakes a producer waiting for a credit; it then drops the batch.
+        self.gate.close();
+    }
+
+    pub fn is_draining(&self) -> bool {
+        self.flag.load(Ordering::SeqCst)
+    }
+}
+
 /// [`RowSink`] that batches rows and sends them under credit control.
 pub struct ChannelSink<O: BatchOutput> {
     output: O,
     gate: Arc<CreditGate>,
+    drain: Drain,
     batcher: Batcher,
     next_seq: u64,
     result_index: u32,
     rows: u64,
     bytes: u64,
+    warnings: u64,
     started_at: Instant,
+    finished_ms: Option<u64>,
 }
 
 impl<O: BatchOutput> ChannelSink<O> {
-    /// Sends `started` and returns the sink.
+    /// Sends `started` and returns the sink. Elapsed times count from here.
     pub fn start(
         stream_id: u64,
+        query_id: Option<String>,
         output: O,
         gate: Arc<CreditGate>,
         limits: StreamLimits,
     ) -> Result<Self, SinkClosed> {
-        output.send(StreamMessage::Started { stream_id })?;
+        output.send(StreamMessage::Started {
+            stream_id,
+            query_id,
+        })?;
+        let drain = Drain {
+            flag: Arc::new(AtomicBool::new(false)),
+            gate: Arc::clone(&gate),
+        };
         Ok(Self {
             output,
             gate,
+            drain,
             batcher: Batcher::new(limits),
             next_seq: 0,
             result_index: 0,
             rows: 0,
             bytes: 0,
+            warnings: 0,
             started_at: Instant::now(),
+            finished_ms: None,
         })
     }
 
-    /// Sends `finished` with the totals.
-    pub fn finish(self) -> Result<(), SinkClosed> {
-        self.output.send(StreamMessage::Finished {
+    pub fn drain_handle(&self) -> Drain {
+        self.drain.clone()
+    }
+
+    /// Monotonic time since `started`.
+    pub fn elapsed_ms(&self) -> u64 {
+        u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Rows sent to the WebView so far.
+    pub fn rows(&self) -> u64 {
+        self.rows
+    }
+
+    /// Warnings reported by the server across all result sets.
+    pub fn warnings(&self) -> u64 {
+        self.warnings
+    }
+
+    /// Fixes the `ended` elapsed time now (the statement's end), so follow-up work such
+    /// as reading warnings is not counted as query time.
+    pub fn mark_finished(&mut self) {
+        self.finished_ms.get_or_insert(self.elapsed_ms());
+    }
+
+    /// A handle on the same channel, for control messages (cancellation) sent while
+    /// the sink itself is busy streaming.
+    pub fn output(&self) -> O {
+        self.output.clone()
+    }
+
+    /// Sends the terminal `ended` message with this stream's totals. A closed channel
+    /// has nobody left to tell, so the send result is ignored.
+    pub fn end(self, outcome: Outcome, error: Option<AppError>, cancel: Option<CancelSummary>) {
+        let _ = self.output.send(StreamMessage::Ended {
+            outcome,
             rows: self.rows,
             batches: self.next_seq,
             bytes: self.bytes,
-            elapsed_ms: u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX),
-        })
-    }
-
-    pub fn fail(self, message: String) {
-        // The stream is over either way; a closed channel has nobody left to tell.
-        let _ = self.output.send(StreamMessage::Failed { message });
+            elapsed_ms: self.finished_ms.unwrap_or_else(|| self.elapsed_ms()),
+            error,
+            cancel,
+        });
     }
 
     async fn send_ready(&mut self) -> Result<(), SinkClosed> {
         while let Some(rows) = self.batcher.pop_ready() {
             let seq = self.next_seq;
+            match self.gate.acquire(seq).await {
+                Ok(()) => {}
+                Err(_) if self.drain.is_draining() => continue,
+                Err(e) => return Err(e),
+            }
             self.next_seq += 1;
-            self.gate.acquire(seq).await?;
-            self.output.send(StreamMessage::Batch { seq, rows })?;
+            // Counted when sent, so totals match what the WebView received.
+            self.rows += rows.len() as u64;
+            self.bytes += rows.iter().map(|r| r.get().len() as u64).sum::<u64>();
+            self.output.send(StreamMessage::Batch {
+                seq,
+                rows,
+                rows_total: self.rows,
+            })?;
         }
         Ok(())
     }
@@ -317,26 +490,36 @@ impl<O: BatchOutput> RowSink for ChannelSink<O> {
         self.output.send(StreamMessage::Columns {
             result_index: self.result_index,
             columns: columns.to_vec(),
+            elapsed_ms: self.elapsed_ms(),
         })
     }
 
     async fn row(&mut self, row: Vec<CellValue>) -> Result<(), SinkClosed> {
+        if self.drain.is_draining() {
+            return Ok(());
+        }
         let row: Vec<CellValue> = row.into_iter().map(bound_cell).collect();
         // Serialising plain data into a string cannot fail.
         let raw = serde_json::value::to_raw_value(&row).map_err(|_| SinkClosed)?;
-        self.rows += 1;
-        self.bytes += raw.get().len() as u64;
         self.batcher.push(raw);
         self.send_ready().await
     }
 
-    async fn result_end(&mut self, affected_rows: u64, warnings: u16) -> Result<(), SinkClosed> {
+    async fn result_end(
+        &mut self,
+        affected_rows: u64,
+        warnings: u16,
+        last_insert_id: Option<u64>,
+    ) -> Result<(), SinkClosed> {
         self.batcher.flush();
         self.send_ready().await?;
+        self.warnings += u64::from(warnings);
         self.output.send(StreamMessage::ResultEnd {
             result_index: self.result_index,
             affected_rows,
             warnings,
+            last_insert_id,
+            elapsed_ms: self.elapsed_ms(),
         })?;
         self.result_index += 1;
         Ok(())
@@ -452,38 +635,99 @@ mod tests {
         }
     }
 
+    /// Recorded messages as JSON, with timing fields removed.
+    fn recorded(out: &Recorder) -> Vec<serde_json::Value> {
+        out.0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                let mut v: serde_json::Value = serde_json::from_str(m).unwrap();
+                v.as_object_mut().unwrap().remove("elapsedMs");
+                v
+            })
+            .collect()
+    }
+
     #[tokio::test]
     async fn sink_emits_ordered_protocol_messages() {
+        use serde_json::json;
         let out = Recorder::default();
         let gate = Arc::new(CreditGate::new(8));
-        let mut sink =
-            ChannelSink::start(9, out.clone(), Arc::clone(&gate), limits(2, 1 << 20)).unwrap();
+        let mut sink = ChannelSink::start(
+            9,
+            Some("q-1".into()),
+            out.clone(),
+            Arc::clone(&gate),
+            limits(2, 1 << 20),
+        )
+        .unwrap();
         sink.columns(&[]).await.unwrap();
         for i in 0..3 {
             sink.row(vec![CellValue::Int(i)]).await.unwrap();
         }
-        sink.result_end(0, 0).await.unwrap();
-        sink.finish().unwrap();
+        sink.result_end(0, 1, Some(42)).await.unwrap();
+        sink.end(Outcome::Succeeded, None, None);
 
-        let messages = out.0.lock().unwrap().clone();
-        assert_eq!(messages[0], r#"{"kind":"started","streamId":9}"#);
+        let messages = recorded(&out);
+        assert_eq!(
+            messages[0],
+            json!({"kind": "started", "streamId": 9, "queryId": "q-1"})
+        );
         assert_eq!(
             messages[1],
-            r#"{"kind":"columns","resultIndex":0,"columns":[]}"#
+            json!({"kind": "columns", "resultIndex": 0, "columns": []})
         );
         assert_eq!(
             messages[2],
-            r#"{"kind":"batch","seq":0,"rows":[[{"t":"int","v":0}],[{"t":"int","v":1}]]}"#
+            json!({"kind": "batch", "seq": 0, "rowsTotal": 2,
+                   "rows": [[{"t": "int", "v": 0}], [{"t": "int", "v": 1}]]})
         );
         assert_eq!(
             messages[3],
-            r#"{"kind":"batch","seq":1,"rows":[[{"t":"int","v":2}]]}"#
+            json!({"kind": "batch", "seq": 1, "rowsTotal": 3, "rows": [[{"t": "int", "v": 2}]]})
         );
         assert_eq!(
             messages[4],
-            r#"{"kind":"resultEnd","resultIndex":0,"affectedRows":0,"warnings":0}"#
+            json!({"kind": "resultEnd", "resultIndex": 0, "affectedRows": 0, "warnings": 1,
+                   "lastInsertId": 42})
         );
-        assert!(messages[5].starts_with(r#"{"kind":"finished","rows":3,"batches":2,"bytes":"#));
+        assert_eq!(messages[5]["kind"], "ended");
+        assert_eq!(messages[5]["outcome"], "succeeded");
+        assert_eq!(
+            (
+                messages[5]["rows"].as_u64(),
+                messages[5]["batches"].as_u64()
+            ),
+            (Some(3), Some(2))
+        );
+        assert!(messages[5].get("error").is_none());
         assert_eq!(gate.in_flight(), 2, "no acks were sent");
+    }
+
+    #[tokio::test]
+    async fn drain_drops_rows_and_frees_a_blocked_producer() {
+        let out = Recorder::default();
+        let gate = Arc::new(CreditGate::new(1));
+        let mut sink =
+            ChannelSink::start(1, None, out.clone(), Arc::clone(&gate), limits(1, 1 << 20))
+                .unwrap();
+        let drain = sink.drain_handle();
+        sink.row(vec![CellValue::Int(0)]).await.unwrap();
+        // The second batch waits for a credit that never comes...
+        let blocked = tokio::spawn(async move {
+            sink.row(vec![CellValue::Int(1)]).await.unwrap();
+            sink.row(vec![CellValue::Int(2)]).await.unwrap();
+            sink
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!blocked.is_finished());
+        // ...until draining starts: it is dropped, and later rows are not sent.
+        drain.start();
+        let sink = blocked.await.unwrap();
+        assert_eq!(sink.rows(), 1, "only the sent row counts");
+        sink.end(Outcome::Cancelled, None, None);
+        let kinds: Vec<_> = recorded(&out).iter().map(|m| m["kind"].clone()).collect();
+        assert_eq!(kinds, ["started", "batch", "ended"]);
     }
 }

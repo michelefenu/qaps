@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
 import { CellValue } from '../../../core/ipc/cell-value';
-import { RowStreamIpc } from '../../../core/ipc/row-stream';
+import { expectSucceeded, RowStreamIpc } from '../../../core/ipc/row-stream';
 
 /** Benchmark parameters; names match the `THRESHOLD_IPC_BENCH` query string. */
 interface BenchParams {
@@ -117,7 +117,7 @@ export class IpcBench implements OnInit {
         limits: { batchRows: p.batchRows, batchBytes: p.batchBytes, credits: p.credits },
         onEvent: channel,
       });
-      const summary = await consumer.done;
+      const summary = expectSucceeded(await consumer.done);
       const wallMs = performance.now() - started;
       const memory = await invoke<Record<string, number>>('ipc_bench_memory', { streamId });
       const result: BenchResult = {

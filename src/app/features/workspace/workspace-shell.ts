@@ -37,6 +37,9 @@ import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
 import { Profile } from '../../core/ipc/profiles.ipc';
 import { QueryTabsStore } from '../query-workspace/query-tabs.store';
+import { QueryResults } from '../query-workspace/query-results';
+import { QueryRunsStore } from '../query-workspace/query-runs.store';
+import { describeRun, formatElapsed, isActive, PHASE_LABELS } from '../query-workspace/query-state';
 import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
@@ -52,7 +55,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
 /**
  * Main workspace layout (UX_SPEC §2): header, connection sidebar, query tabs, editor
  * toolbar, editor/results split and status bar. F6 / Shift+F6 move between regions.
- * Query tabs are bound to a profile and own a session (B12); execution is B13.
+ * Query tabs are bound to a profile and own a session (B12) and run statements (B13).
  */
 @Component({
   selector: 'app-workspace-shell',
@@ -67,6 +70,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     TabStrip,
     ConnectionSidebar,
     SqlEditor,
+    QueryResults,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workspace-shell.html',
@@ -80,6 +84,7 @@ export class WorkspaceShell implements OnInit {
   protected readonly explorer = inject(ExplorerStore);
   protected readonly connections = inject(ConnectionsStore);
   protected readonly queryTabs = inject(QueryTabsStore);
+  protected readonly runs = inject(QueryRunsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly split = viewChild.required<ElementRef<HTMLElement>>('split');
   private readonly editor = viewChild(SqlEditor);
@@ -125,9 +130,34 @@ export class WorkspaceShell implements OnInit {
       label: t.title,
       closable: true,
       dirty: this.queryTabs.isDirty(t),
-      badge: t.session.status === 'opening' ? 'connecting' : undefined,
+      badge: isActive(this.runs.get(t.id).phase) ? 'running' : undefined,
     })),
   );
+  /** The current tab's execution state (UX_SPEC §3). */
+  protected readonly currentRun = computed(() => {
+    const id = this.queryTabs.selectedId();
+    return id ? this.runs.get(id) : null;
+  });
+  protected readonly running = computed(() => {
+    const run = this.currentRun();
+    return run !== null && isActive(run.phase);
+  });
+  protected readonly elapsed = computed(() => {
+    const id = this.queryTabs.selectedId();
+    return formatElapsed(id ? this.runs.elapsedMs(id) : 0);
+  });
+  /** Status bar text for the current tab's statement, e.g. "Receiving rows… · 1,200 rows". */
+  protected readonly queryStatus = computed(() => {
+    const run = this.currentRun();
+    if (!run || run.phase === 'idle') return null;
+    const parts = [PHASE_LABELS[run.phase]];
+    if (run.results.some((r) => r.columns.length > 0)) {
+      parts.push(`${run.rows.toLocaleString('en-US')} ${run.rows === 1 ? 'row' : 'rows'}`);
+    }
+    if (run.startedAt !== null) parts.push(this.elapsed());
+    return parts.join(' · ');
+  });
+  protected readonly phaseLabels = PHASE_LABELS;
   protected readonly currentTab = this.queryTabs.current;
   /** The current tab's bound profile, if it still exists. */
   protected readonly tabProfile = computed(() => {
@@ -201,6 +231,7 @@ export class WorkspaceShell implements OnInit {
       if (!(await firstValueFrom(ref.closed))) return;
     }
     this.editor()?.forget(id);
+    this.runs.forget(id);
     await this.queryTabs.close(id);
   }
 
@@ -235,12 +266,13 @@ export class WorkspaceShell implements OnInit {
   }
 
   /**
-   * Run: the selection, else the whole editor, as exactly one statement. Anything else
-   * is rejected here and nothing reaches the backend. Execution itself is B13.
+   * Run: the selection, else the whole editor, as exactly one statement (checked here,
+   * and again in Rust). Opens the tab's session if needed, then follows the statement
+   * through the UX_SPEC §3 states to its end. Nothing is ever retried.
    */
   protected async run(request: RunRequest): Promise<void> {
     const tab = this.currentTab();
-    if (!tab) return;
+    if (!tab || isActive(this.runs.get(tab.id).phase)) return;
     const check = checkStatement(request.sql, request.firstLine);
     if (check.kind !== 'single') {
       this.queryTabs.setMessage(tab.id, { severity: 'error', ...describeStatementCheck(check) });
@@ -257,12 +289,15 @@ export class WorkspaceShell implements OnInit {
       this.selectedResultTab.set('messages');
       return;
     }
+    if (!this.runs.begin(tab.id)) return;
+    this.queryTabs.setMessage(tab.id, null);
     let session = await this.queryTabs.ensureSession(tab.id);
     if (isAuthFailure(session, profile)) {
       const password = await askPassword(this.dialog, profile);
       if (password) session = await this.queryTabs.ensureSession(tab.id, password);
     }
     if ('category' in session) {
+      this.runs.reject(tab.id, session);
       const target = {
         host: profile.host,
         port: profile.port,
@@ -272,17 +307,32 @@ export class WorkspaceShell implements OnInit {
       this.queryTabs.setMessage(tab.id, {
         severity: 'error',
         title: message.title,
-        detail: message.detail ?? '',
+        detail: [message.detail, message.hint].filter(Boolean).join('\n'),
       });
-      this.selectedResultTab.set('messages');
+      this.showResultView(tab.id, 'messages');
       return;
     }
-    this.queryTabs.setMessage(tab.id, {
-      severity: 'info',
-      title: 'Statement accepted',
-      detail: `One statement is ready on ${profile.name} (connection ${session.connectionId}). Running it arrives with the query executor (B13); nothing was sent yet.`,
-    });
-    this.selectedResultTab.set('messages');
+    const result = await this.runs.start(tab.id, session, check.sql);
+    const message = describeRun(result, profile.queryTimeoutMs);
+    this.queryTabs.setMessage(tab.id, message);
+    const hasRows = result.results.some((r) => r.columns.length > 0);
+    this.showResultView(
+      tab.id,
+      result.phase === 'succeeded' && message?.severity !== 'error' && hasRows
+        ? 'results'
+        : 'messages',
+    );
+  }
+
+  /** Stop: requests KILL QUERY; Esc never stops a query (UX_SPEC §6). */
+  protected stop(): void {
+    const tab = this.currentTab();
+    if (tab) void this.runs.stop(tab.id);
+  }
+
+  /** Switches the result view only if the user is still looking at that tab. */
+  private showResultView(tabId: string, view: 'results' | 'messages'): void {
+    if (this.queryTabs.selectedId() === tabId) this.selectedResultTab.set(view);
   }
 
   /** F6 / Shift+F6 cycle focus through the landmark regions; Ctrl/Cmd+L focuses the editor. */

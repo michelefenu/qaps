@@ -26,7 +26,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
 sysinfo = { version = "0.38.4", default-features = false, features = ["system"], optional = true }
 tauri = { version = "2.12.5", features = [] }
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["sync", "time", "macros"] }
 uuid = { version = "1.28.0", features = ["v4"] }
 
 # OS credential stores (B07, D011): Keychain, Credential Manager, Secret Service (pure-Rust D-Bus).

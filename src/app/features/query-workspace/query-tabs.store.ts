@@ -214,6 +214,17 @@ export class QueryTabsStore {
     }
   }
 
+  /**
+   * The session broke (connection lost, desynchronised or a cancel unconfirmed): it is
+   * closed and never reused (D020). The next Run opens a new one.
+   */
+  discardSession(id: string, error: AppError): void {
+    const tab = this.find(id);
+    if (!tab) return;
+    this.closeSession(tab);
+    this.patch(id, { session: { status: 'error', error } });
+  }
+
   private closeSession(tab: QueryTab): void {
     if (tab.session.status === 'open') {
       void this.sessions.sessionClose(tab.session.info.sessionId).catch(() => false);

@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { completionStatus, startCompletion } from '@codemirror/autocomplete';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { CellValue, ColumnInfo } from '../../../core/ipc/cell-value';
-import { RowStreamIpc } from '../../../core/ipc/row-stream';
+import { expectSucceeded, RowStreamIpc } from '../../../core/ipc/row-stream';
 import { EditorShortcut, RunRequest, SqlEditor } from '../../query-workspace/sql-editor/sql-editor';
 import { ResultsGrid } from '../../results-grid/results-grid';
 import { frameOrTimeout, FrameStats, measureFrames, nextFrame } from './frame-stats';
@@ -312,7 +312,7 @@ export class EditorGridLab implements OnInit {
       limits: { credits: p.credits },
       onEvent: channel,
     });
-    await consumer.done;
+    expectSucceeded(await consumer.done);
     await frameOrTimeout();
     return {
       source: 'tauri',

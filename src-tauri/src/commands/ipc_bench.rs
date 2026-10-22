@@ -19,8 +19,9 @@ use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
+use crate::errors::AppError;
 use crate::streaming::synthetic::{self, SyntheticSpec};
-use crate::streaming::{ChannelSink, StreamLimits, StreamMessage, StreamRegistry};
+use crate::streaming::{ChannelSink, Outcome, StreamLimits, StreamMessage, StreamRegistry};
 
 /// Autorun variables and the dev page each one opens.
 const AUTORUN_PAGES: [(&str, &str); 3] = [
@@ -135,12 +136,14 @@ pub fn ipc_bench_start(
         .insert(stream_id, sampler);
 
     tauri::async_runtime::spawn(async move {
-        if let Ok(mut sink) = ChannelSink::start(stream_id, on_event, gate, limits) {
+        if let Ok(mut sink) = ChannelSink::start(stream_id, None, on_event, gate, limits) {
             match synthetic::run(spec, &mut sink).await {
-                Ok(()) => {
-                    let _ = sink.finish();
-                }
-                Err(_) => sink.fail("stream closed".into()),
+                Ok(()) => sink.end(Outcome::Succeeded, None, None),
+                Err(_) => sink.end(
+                    Outcome::Failed,
+                    Some(AppError::internal("stream closed")),
+                    None,
+                ),
             }
         }
         running.store(false, Ordering::Relaxed);

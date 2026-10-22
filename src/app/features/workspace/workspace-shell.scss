@@ -97,6 +97,23 @@
   }
 }
 
+.run-toggle {
+  min-width: 112px;
+  justify-content: center;
+}
+
+.phase {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+
+  &[data-phase='failed'],
+  &[data-phase='timed_out'],
+  &[data-phase='disconnected'],
+  &[data-phase='outcome_unknown'] {
+    color: var(--danger);
+  }
+}
+
 .elapsed {
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -117,9 +134,45 @@
 }
 
 .result-panel {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   overflow: auto;
+}
+
+.tab-results {
+  flex: 1;
+  min-height: 0;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.info {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-3) var(--space-4);
+  font-size: var(--font-size-sm);
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.query-status {
+  margin-left: var(--space-4);
+  font-variant-numeric: tabular-nums;
 }
 
 .message {
@@ -142,6 +195,7 @@
 
 .message-detail {
   margin-top: var(--space-1) !important;
+  white-space: pre-line;
   color: var(--text-muted);
   max-width: 80ch;
 }

@@ -4,6 +4,13 @@ import { DEFAULT_PROFILE, ProfilesIpc } from '../../core/ipc/profiles.ipc';
 import { By } from '@angular/platform-browser';
 import { DraftsIpc } from '../../core/ipc/drafts.ipc';
 import { ExplorerIpc } from '../../core/ipc/explorer.ipc';
+import { QueryIpc } from '../../core/ipc/query.ipc';
+import {
+  Outcome,
+  RowStreamConsumer,
+  RowStreamHandlers,
+  StreamMessage,
+} from '../../core/ipc/row-stream';
 import { ExplorerStore } from '../connections/explorer.store';
 import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 
@@ -139,7 +146,8 @@ describe('WorkspaceShell', () => {
     );
   });
 
-  it('rejects a multi-statement run without calling the backend', async () => {
+  /** A tab bound to `local`, with helpers to type, press the run toggle and read panels. */
+  async function workspace() {
     const sessionOpen = vi.fn(async () => ({
       sessionId: 's1',
       profileId: 'p1',
@@ -149,36 +157,130 @@ describe('WorkspaceShell', () => {
       tlsMode: 'required' as const,
       tlsCipher: 'X',
     }));
-    sessionIpc = { sessionOpen };
+    sessionIpc = { sessionOpen, sessionClose: vi.fn(async () => true) };
+    let emit!: (m: StreamMessage) => void;
+    const start = vi.fn(
+      async (_session: string, _profile: string, _sql: string, handlers: RowStreamHandlers) => {
+        const consumer = new RowStreamConsumer(handlers, async () => true);
+        emit = (m) => consumer.handle(m);
+        emit({ kind: 'started', streamId: 1, queryId: 'q1' });
+        return { started: { queryId: 'q1', streamId: 1 }, consumer };
+      },
+    );
+    const cancel = vi.fn(async () => true);
+    TestBed.overrideProvider(QueryIpc, { useValue: { start, cancel } });
     TestBed.overrideProvider(ProfilesIpc, { useValue: { list: async () => [local] } });
     const { fixture, el } = await render(ok);
     TestBed.inject(ExplorerStore).activeProfileId.set('p1');
     el.querySelector<HTMLButtonElement>('[aria-label="New query tab"]')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    const select = el.querySelector<HTMLSelectElement>('[aria-label="Connection for this tab"]')!;
-    expect(select.value).toBe('p1');
 
     const view = fixture.debugElement.query(By.directive(SqlEditor)).componentInstance.editorView!;
-    const type = (text: string) =>
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
-    const run = async () => {
-      el.querySelector<HTMLButtonElement>('[role="toolbar"] button')!.click();
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
       await fixture.whenStable();
       fixture.detectChanges();
-      return el.querySelector('.result-panel')!.textContent ?? '';
     };
+    return {
+      el,
+      sessionOpen,
+      start,
+      cancel,
+      settle,
+      emit: async (m: StreamMessage) => {
+        emit(m);
+        await settle();
+      },
+      type: (text: string) =>
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }),
+      toggle: () => el.querySelector<HTMLButtonElement>('.run-toggle')!,
+      panel: () => el.querySelector('.result-panel')!.textContent ?? '',
+      status: () => el.querySelector('.query-status')?.textContent?.trim() ?? '',
+    };
+  }
 
-    type("SELECT 'a;b';\n-- next\nDELETE FROM t");
-    const rejected = await run();
-    expect(rejected).toContain('2 statements found');
-    expect(rejected).toContain('line 3');
-    expect(sessionOpen).not.toHaveBeenCalled();
+  const ended = (outcome: Outcome, extra = {}): StreamMessage => ({
+    kind: 'ended',
+    outcome,
+    rows: 0,
+    batches: 0,
+    bytes: 0,
+    elapsedMs: 1250,
+    ...extra,
+  });
 
-    type('SELECT 1;');
-    expect(await run()).toContain('Statement accepted');
-    expect(sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null);
-    const tab = el.querySelector('[aria-label="Query tabs"] [aria-selected="true"]');
+  it('rejects a multi-statement run without calling the backend', async () => {
+    const w = await workspace();
+    expect(
+      w.el.querySelector<HTMLSelectElement>('[aria-label="Connection for this tab"]')!.value,
+    ).toBe('p1');
+    w.type("SELECT 'a;b';\n-- next\nDELETE FROM t");
+    w.toggle().click();
+    await w.settle();
+    expect(w.panel()).toContain('2 statements found');
+    expect(w.panel()).toContain('line 3');
+    expect(w.sessionOpen).not.toHaveBeenCalled();
+    expect(w.start).not.toHaveBeenCalled();
+    const tab = w.el.querySelector('[aria-label="Query tabs"] [aria-selected="true"]');
     expect(tab?.textContent).toContain('(unsaved)');
+  });
+
+  it('runs a statement through running, receiving and succeeded', async () => {
+    const w = await workspace();
+    w.type('SELECT id FROM t;');
+    w.toggle().click();
+    await w.settle();
+    expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null);
+    expect(w.start).toHaveBeenCalledWith('s1', 'p1', 'SELECT id FROM t', expect.anything());
+    expect(w.toggle().textContent).toContain('Stop');
+    expect(w.status()).toMatch(/^Running…/);
+    const id = { name: 'id', table: 't', schema: 'app', dbType: 'INT', kind: 'integer' };
+    await w.emit({ kind: 'columns', resultIndex: 0, columns: [id as never], elapsedMs: 2 });
+    await w.emit({ kind: 'batch', seq: 0, rows: [[{ t: 'int', v: 1 }]], rowsTotal: 1200 });
+    expect(w.status()).toMatch(/^Receiving rows… · 1,200 rows/);
+    await w.emit(ended('succeeded', { rows: 1200 }));
+    // `ended` is applied only after the grid rendered the batch (250 ms fallback in jsdom).
+    await new Promise((r) => setTimeout(r, 300));
+    await w.settle();
+    expect(w.toggle().textContent).toContain('Run');
+    expect(w.status()).toBe('Succeeded · 1,200 rows · 00:01.25');
+    expect(w.el.querySelector('.elapsed')?.textContent).toBe('00:01.25');
+  });
+
+  it('stops a running statement and reports the confirmed cancellation', async () => {
+    const w = await workspace();
+    w.type('SELECT SLEEP(30)');
+    w.toggle().click();
+    await w.settle();
+    w.toggle().click();
+    await w.settle();
+    expect(w.cancel).toHaveBeenCalledExactlyOnceWith('q1');
+    expect(w.toggle().textContent).toContain('Stopping…');
+    expect(w.toggle().disabled).toBe(true);
+    await w.emit({ kind: 'cancelRequested', reason: 'stop', elapsedMs: 300 });
+    await w.emit(
+      ended('cancelled', { cancel: { reason: 'stop', status: 'confirmed', latencyMs: 11 } }),
+    );
+    expect(w.panel()).toContain('Query cancelled by MySQL');
+    expect(w.panel()).toContain('MySQL confirmed the cancellation');
+    expect(w.toggle().textContent).toContain('Run');
+  });
+
+  it('shows a backend rejection without leaving the tab running', async () => {
+    const w = await workspace();
+    w.start.mockRejectedValueOnce({
+      category: 'validation',
+      summary: 'A statement is already running in this tab',
+      phase: 'persist',
+      reason: 'session_busy',
+      retrySafety: 'safe',
+    });
+    w.type('SELECT 1');
+    w.toggle().click();
+    await w.settle();
+    expect(w.panel()).toContain('A statement is already running in this tab');
+    expect(w.status()).toBe('Failed');
+    expect(w.toggle().textContent).toContain('Run');
   });
 });

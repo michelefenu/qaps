@@ -69,25 +69,44 @@
             [style.flex-basis.%]="prefs().editorFraction * 100"
           >
             <div class="toolbar" role="toolbar" aria-label="Query actions">
-              <button
-                appButton
-                variant="primary"
-                [disabled]="!tabProfile() || tab.session.status === 'opening'"
-                [title]="
-                  tabProfile()
-                    ? 'Run the selection, or the whole editor'
-                    : 'Choose a connection first'
-                "
-                (click)="runFromToolbar()"
-              >
-                <app-icon name="play" [size]="12" /> Run <span class="kbd">{{ modKey }}+Enter</span>
-              </button>
-              <button appButton disabled><app-icon name="stop" [size]="12" /> Stop</button>
+              @if (running()) {
+                <!-- Run becomes Stop while a statement is in flight (PRODUCT_SPEC §5). -->
+                <button
+                  appButton
+                  variant="danger"
+                  class="run-toggle"
+                  [disabled]="
+                    currentRun()?.phase === 'connecting' ||
+                    currentRun()?.phase === 'cancellation_requested'
+                  "
+                  (click)="stop()"
+                >
+                  <app-icon name="stop" [size]="12" />
+                  {{ currentRun()?.phase === 'cancellation_requested' ? 'Stopping…' : 'Stop' }}
+                </button>
+              } @else {
+                <button
+                  appButton
+                  variant="primary"
+                  class="run-toggle"
+                  [disabled]="!tabProfile()"
+                  [title]="
+                    tabProfile()
+                      ? 'Run the selection, or the whole editor'
+                      : 'Choose a connection first'
+                  "
+                  (click)="runFromToolbar()"
+                >
+                  <app-icon name="play" [size]="12" /> Run
+                  <span class="kbd">{{ modKey }}+Enter</span>
+                </button>
+              }
               <label class="schema">
                 <span class="label">Connection</span>
                 <select
                   appSelect
                   aria-label="Connection for this tab"
+                  [disabled]="running()"
                   [value]="tab.profileId ?? ''"
                   (change)="bindProfile($any($event.target).value)"
                 >
@@ -107,7 +126,14 @@
                 </select>
               </label>
               <span class="spacer"></span>
-              <span class="elapsed" aria-label="Elapsed time">00:00.00</span>
+              @if (currentRun(); as run) {
+                @if (run.phase !== 'idle') {
+                  <span class="phase" [attr.data-phase]="run.phase" role="status">
+                    {{ phaseLabels[run.phase] }}
+                  </span>
+                }
+              }
+              <span class="elapsed" aria-label="Elapsed time">{{ elapsed() }}</span>
             </div>
             <app-sql-editor
               class="editor"
@@ -144,10 +170,15 @@
               [id]="'result-panel-' + selectedResultTab()"
               [attr.aria-labelledby]="'result-tab-' + selectedResultTab()"
             >
+              <!-- One results view per tab, kept alive so a stream never waits on a hidden tab. -->
+              @for (t of queryTabs.tabs(); track t.id) {
+                <app-query-results
+                  class="tab-results"
+                  [tabId]="t.id"
+                  [hidden]="t.id !== tab.id || selectedResultTab() !== 'results'"
+                />
+              }
               @switch (selectedResultTab()) {
-                @case ('results') {
-                  <p class="empty">Run a query to see results here.</p>
-                }
                 @case ('messages') {
                   @if (tab.message; as m) {
                     <div
@@ -165,7 +196,53 @@
                   }
                 }
                 @case ('info') {
-                  <p class="empty">No query has run in this tab.</p>
+                  @if (currentRun(); as run) {
+                    @if (run.phase === 'idle') {
+                      <p class="empty">No query has run in this tab.</p>
+                    } @else {
+                      <dl class="info">
+                        <dt>State</dt>
+                        <dd>{{ phaseLabels[run.phase] }}</dd>
+                        <dt>Query id</dt>
+                        <dd class="mono">{{ run.queryId ?? '—' }}</dd>
+                        <dt>Elapsed</dt>
+                        <dd class="mono">{{ elapsed() }}</dd>
+                        <dt>Rows received</dt>
+                        <dd>{{ run.rows.toLocaleString('en-US') }}</dd>
+                        @for (r of run.results; track $index) {
+                          <dt>Result {{ $index + 1 }}</dt>
+                          <dd>
+                            {{ r.columns.length }} columns
+                            @if (r.affectedRows !== undefined) {
+                              · {{ r.affectedRows }} affected · {{ r.warnings }} warnings
+                            }
+                            @if (r.lastInsertId !== undefined) {
+                              · last insert id {{ r.lastInsertId }}
+                            }
+                          </dd>
+                        }
+                        @if (run.cancel; as c) {
+                          <dt>Cancellation</dt>
+                          <dd>
+                            {{ c.reason === 'deadline' ? 'Execution deadline' : 'Stop' }} ·
+                            {{ c.status }}
+                            @if (c.latencyMs !== undefined) {
+                              · confirmed after {{ c.latencyMs }} ms
+                            }
+                          </dd>
+                        }
+                        @if (run.error; as e) {
+                          <dt>Error</dt>
+                          <dd>
+                            {{ e.category }} · {{ e.phase }}
+                            @if (e.mysqlCode) {
+                              · MySQL {{ e.mysqlCode }} ({{ e.sqlState }})
+                            }
+                          </dd>
+                        }
+                      </dl>
+                    }
+                  }
                 }
               }
             </div>
@@ -184,6 +261,9 @@
 
   <footer class="status" data-region tabindex="-1" aria-label="Status">
     <span>{{ statusText() }}</span>
+    @if (queryStatus(); as q) {
+      <span class="query-status" aria-live="polite">{{ q }}</span>
+    }
     <span class="spacer"></span>
     @if (browserPreview) {
       <span>Browser preview — no backend</span>

@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B13 — Query executor + state machine
-**Next step:** B13, first task: `query_executor.rs`: `start_query` with Channel; started → metadata → batches → terminal event (replace B12's "Statement accepted" placeholder in `WorkspaceShell.run`)
+**Current batch:** B14 — Stop, timeouts, failure modes
+**Next step:** B14, first task: Stop → `cancellation_requested` → `cancelled` / unconfirmed (separate certainty field). Much of the backend and state already exists (D022, see the B14 note in WORK_PLAN), so start by verifying it in the UI.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -21,8 +21,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B09 | Persistence + error contract | M1 | done | 713c84a |
 | B10 | Connection profiles | M1 | done | 914c814 |
 | B11 | Sessions + schema explorer | M1 | done | 23dcb55 |
-| B12 | Query tabs + editor | M2 | done | |
-| B13 | Query executor + state machine | M2 | todo | |
+| B12 | Query tabs + editor | M2 | done | 25acf13 |
+| B13 | Query executor + state machine | M2 | done | |
 | B14 | Stop, timeouts, failure modes | M2 | todo | |
 | B15 | Results grid + export | M2 | todo | |
 | B16 | Query history | M3 | todo | |
@@ -45,6 +45,12 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B13
+- Added `query_start`/`query_cancel` with a per-session busy check, a Rust single-statement guard, the extended stream protocol (one terminal `ended` with outcome, counters and cancel summary), and the executor. The deadline and Stop share the KILL QUERY → confirm → drain path, and `Session::exclusive` lets the executor discard a broken session (D022).
+- Frontend: the UX §3 reducer, `QueryRunsStore` (signals, live clock), a per-tab results grid, the Run↔Stop toggle, status bar, Messages and Query info.
+- Verify passed: `/dev/e2e` 36/36 in the release app (worst lag 5 ms during a statement, Stop confirmed in 6 ms, deadline in 7 ms), and `tests/mysql_query.rs` 8/8. Real runs found stale affected-row counts on SELECT and a frozen row counter; both fixed.
+- Pulled from B14 into B13: the Stop/deadline backend and session discarding. B14 keeps the UI verification, Reconnect, protected-profile confirmation and the no-retry assertions.
+
 ### 2026-10-22 — B12
 - Added the `drafts` table (schema v2) with its commands, the `QueryTabsStore` (tab ↔ profile binding, one session per tab opened on first Run, dirty tracking, Ctrl/Cmd+S saves, drafts restored at startup), per-tab editor state, a Connection select in the toolbar, and the single-statement validator with actionable messages (D021).
 - Verify passed: 11 validator tests; the shell test rejects a two-statement run without any IPC; `/dev/e2e` 27/27 in the real app. Chrome found an open completion popup coming back on tab switch; fixed.

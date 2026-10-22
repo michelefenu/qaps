@@ -1,0 +1,201 @@
+//! Query execution commands (B13, D022): `query_start` runs one statement on a tab's
+//! session and streams it over a Channel; `query_cancel` asks for Stop. SQL text is
+//! never logged.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::mpsc;
+
+use crate::db::cancellation::DEFAULT_CONFIRM_GRACE;
+use crate::db::connection_manager::Sessions;
+use crate::db::query_executor::{self, QueryRequest};
+use crate::db::statement::single_statement;
+use crate::errors::AppError;
+use crate::persistence::{AppDb, profiles};
+use crate::streaming::{ChannelSink, StreamLimits, StreamMessage, StreamRegistry};
+
+/// Largest statement accepted, in UTF-8 bytes (same cap as drafts).
+pub const MAX_SQL_BYTES: usize = 1024 * 1024;
+
+struct Running {
+    session_id: String,
+    stop: mpsc::Sender<()>,
+}
+
+/// Queries in progress by query id (Tauri state). One per session at a time.
+#[derive(Default)]
+pub struct Queries {
+    map: Mutex<HashMap<String, Running>>,
+}
+
+impl Queries {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Running>> {
+        self.map.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Registers a query unless its session already runs one.
+    fn insert(&self, query_id: &str, running: Running) -> Result<(), AppError> {
+        let mut map = self.lock();
+        if map.values().any(|r| r.session_id == running.session_id) {
+            return Err(AppError::validation(
+                "session_busy",
+                "A statement is already running in this tab",
+            ));
+        }
+        map.insert(query_id.to_owned(), running);
+        Ok(())
+    }
+
+    fn remove(&self, query_id: &str) {
+        self.lock().remove(query_id);
+    }
+
+    /// Requests Stop. `false` when the query is unknown or already finished.
+    pub fn stop(&self, query_id: &str) -> bool {
+        // A full buffer means Stop requests are already pending; that is enough.
+        self.lock()
+            .get(query_id)
+            .is_some_and(|r| r.stop.try_send(()).is_ok() || r.stop.capacity() == 0)
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartedQuery {
+    pub query_id: String,
+    pub stream_id: u64,
+}
+
+/// Starts one statement on `session_id` (which must belong to `profile_id`) and returns
+/// at once; progress and the terminal `ended` message arrive on `on_event`. Rejects
+/// anything but a single statement before touching the session.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn query_start(
+    app: AppHandle,
+    db: State<'_, AppDb>,
+    sessions: State<'_, Sessions>,
+    queries: State<'_, Queries>,
+    registry: State<'_, StreamRegistry>,
+    session_id: String,
+    profile_id: String,
+    sql: String,
+    limits: Option<StreamLimits>,
+    on_event: Channel<StreamMessage>,
+) -> Result<StartedQuery, AppError> {
+    if sql.len() > MAX_SQL_BYTES {
+        return Err(AppError::validation(
+            "sql",
+            "The statement is larger than 1 MiB",
+        ));
+    }
+    let statement = single_statement(&sql)?.to_owned();
+    let session = sessions.get(&session_id, Some(&profile_id))?;
+    let deadline = {
+        let id = profile_id.clone();
+        db.get()?
+            .run(move |conn| profiles::get(conn, &id))
+            .await?
+            .ok_or_else(|| {
+                AppError::validation("profile", "This connection profile no longer exists")
+            })?
+            .fields
+            .query_timeout_ms
+            .map(|ms| Duration::from_millis(u64::from(ms)))
+    };
+
+    let query_id = uuid::Uuid::new_v4().to_string();
+    let (stop_tx, stop_rx) = mpsc::channel(4);
+    queries.insert(
+        &query_id,
+        Running {
+            session_id,
+            stop: stop_tx,
+        },
+    )?;
+    let limits = limits.unwrap_or_default().sanitized();
+    let (stream_id, gate) = registry.register(limits.credits);
+    let sink = match ChannelSink::start(stream_id, Some(query_id.clone()), on_event, gate, limits) {
+        Ok(sink) => sink,
+        Err(_) => {
+            queries.remove(&query_id);
+            registry.remove(stream_id);
+            return Err(AppError::internal("the result channel is closed"));
+        }
+    };
+
+    let request = QueryRequest {
+        query_id: query_id.clone(),
+        sql: statement,
+        deadline,
+        grace: DEFAULT_CONFIRM_GRACE,
+    };
+    let task_query_id = query_id.clone();
+    tauri::async_runtime::spawn(async move {
+        let control = std::sync::Arc::clone(&session);
+        query_executor::execute(&session, request, sink, stop_rx, move || {
+            let session = std::sync::Arc::clone(&control);
+            async move { query_executor::kill_query(&session).await }
+        })
+        .await;
+        app.state::<Queries>().remove(&task_query_id);
+        app.state::<StreamRegistry>().remove(stream_id);
+    });
+    Ok(StartedQuery {
+        query_id,
+        stream_id,
+    })
+}
+
+/// Asks the running query to stop (KILL QUERY on a control connection). The outcome
+/// arrives on the query's channel; `false` means there was nothing to stop.
+#[tauri::command]
+pub fn query_cancel(queries: State<'_, Queries>, query_id: String) -> bool {
+    queries.stop(&query_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn running(session_id: &str) -> (Running, mpsc::Receiver<()>) {
+        let (stop, rx) = mpsc::channel(4);
+        (
+            Running {
+                session_id: session_id.into(),
+                stop,
+            },
+            rx,
+        )
+    }
+
+    #[test]
+    fn one_query_per_session_and_stop_reaches_it() {
+        let queries = Queries::default();
+        let (a, mut rx) = running("s1");
+        queries.insert("q1", a).unwrap();
+        let (b, _) = running("s1");
+        assert_eq!(
+            queries.insert("q2", b).unwrap_err().reason,
+            Some("session_busy")
+        );
+        let (c, _) = running("s2");
+        queries.insert("q3", c).unwrap();
+
+        assert!(queries.stop("q1"));
+        assert!(rx.try_recv().is_ok());
+        for _ in 0..10 {
+            assert!(queries.stop("q1"), "repeated Stop is fine");
+        }
+        assert!(!queries.stop("nope"));
+        queries.remove("q1");
+        assert!(!queries.stop("q1"));
+        let (d, _) = running("s1");
+        queries.insert("q4", d).unwrap();
+    }
+}

@@ -185,17 +185,19 @@ Rules for every batch:
 
 ## B13 — Query executor + state machine
 **Depends on:** B12, B04, B05
-- [ ] `query_executor.rs`: `start_query` with Channel; started → metadata → batches → terminal event
-- [ ] Rust-side counters and monotonic elapsed time
-- [ ] Execution deadline (default 60 s, per profile, `Never` allowed)
-- [ ] Angular query-state store with Signals covering every UX §3 state; Run↔Stop toggle; status bar bindings
-- [ ] Affected rows + warnings for non-result statements
-- [ ] Tests: Rust state transitions; frontend state-store transitions
+- [x] `query_executor.rs`: `start_query` with Channel; started → metadata → batches → terminal event
+- [x] Rust-side counters and monotonic elapsed time
+- [x] Execution deadline (default 60 s, per profile, `Never` allowed)
+- [x] Angular query-state store with Signals covering every UX §3 state; Run↔Stop toggle; status bar bindings
+- [x] Affected rows + warnings for non-result statements
+- [x] Tests: Rust state transitions; frontend state-store transitions
 
 **Verify:** editor stays responsive during `SELECT SLEEP(20)`; state labels progress correctly; terminal event only after server result.
+**Result (2026-10-22):** passed. In the release app (`/dev/e2e`, 36/36 steps) a CodeMirror view took 152 edits during `SELECT SLEEP(3)` with a worst event-loop lag of 5 ms. The phases went `running → receiving → succeeded`, and `ended` arrived 3,006 ms after Run for a 3,002 ms statement. Stop on `SLEEP(20)` went `running → cancellation_requested → cancelled` (confirmed in 6 ms), the 4 s deadline gave `timed_out` (confirmed) at 4,012 ms, an SQL error kept the session, and the backend refused a two-statement string. A 3 s sleep stands in for the 20 s one: the responsiveness measure doesn't depend on the duration, and the Stop step does run `SLEEP(20)`. `tests/mysql_query.rs` (8 tests) covers streaming, DML counts, warnings, errors, deadline, Stop, Stop with a stalled renderer, a KILL that can't be delivered, and an unconfirmed cancel discarding the session. Real runs found two bugs, both fixed: a SELECT reported the previous INSERT's affected rows (the OK packet was read from the wrong place), and the frontend row counter never moved. The Run/Stop toggle and status bar are covered by shell tests (DOM); the Tauri window can't be screenshotted from the terminal, and the browser preview has no backend. Tests: 67 Rust unit (14 new), 27 Rust integration (8 new), 82 Vitest (19 new).
 
 ## B14 — Stop, timeouts, failure modes
 **Depends on:** B13
+*Note (D022):* B13 already built the shared Stop/deadline path in Rust (KILL QUERY, confirmation, drain, `cancel` summary on `ended`), the Stop button, `outcome_unknown` on a lost connection and session discarding. B14 still owns verifying each item below in the UI, the Reconnect action, protected-profile confirmation and the no-retry assertions.
 - [ ] Stop → `cancellation_requested` → `cancelled` / unconfirmed (separate certainty field)
 - [ ] Deadline → `timed_out` + cancellation outcome
 - [ ] Connection loss mid-statement → `outcome_unknown` (unless proven); no Retry button

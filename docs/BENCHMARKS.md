@@ -76,5 +76,16 @@ Method: `THRESHOLD_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/t
 |---|---|---|---|---|
 | mac-m5 | `SELECT SLEEP(30)`, debug build, 3 runs | n/a (no UI yet) | 2.1 / 3.0 / 3.8 ms | 2026-10-21 · B04 |
 | mac-m5 | 3-way `information_schema.COLUMNS` cross join, debug build, 3 runs | n/a (no UI yet) | 2.6 / 3.0 / 3.5 ms | 2026-10-21 · B04 |
+| mac-m5 | `SELECT SLEEP(20)`, Stop after 500 ms, release app via `query_cancel` (`/dev/e2e`) | immediate (`cancellation_requested` on press) | 6 ms; Stop → `ended` 11 ms (wall 511 ms) | 2026-10-22 · B13 |
+| mac-m5 | `SELECT SLEEP(10)`, 4 s profile deadline, release app | n/a | 7 ms; `ended` at 4,012 ms | 2026-10-22 · B13 |
+| mac-m5 | `SELECT SLEEP(10)`, Stop / deadline, debug build (`tests/mysql_query.rs`) | n/a | 11–12 ms | 2026-10-22 · B13 |
 
 "Stop → confirmed" runs from the start of `request_cancel` (opening the control connection, then KILL) to the end of the target statement.
+
+## Query execution (B13)
+| Machine | Scenario | Result | Date · commit |
+|---|---|---|---|
+| mac-m5 | `SELECT SLEEP(3)` in the release app while typing into a CodeMirror view every 16 ms | 152 edits, worst event-loop lag 5 ms, worst edit 2 ms; `ended` 3,006 ms after Run (server elapsed 3,002 ms) | 2026-10-22 · B13 |
+| mac-m5 | 2,500 rows × 2 columns through `query_start` with real `stream_ack` | 16 ms wall | 2026-10-22 · B13 |
+| mac-m5 | IPC bench 200k × 10 after the protocol change (`ended` replaces `finished`) | 392k rows/s, 106 / 269 MiB peak: unchanged | 2026-10-22 · B13 |
+

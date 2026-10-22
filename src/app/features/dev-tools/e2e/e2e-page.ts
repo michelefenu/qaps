@@ -3,7 +3,10 @@ import { ActivatedRoute } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
 import { AppError } from '../../../core/errors/app-error';
 import { DEFAULT_PROFILE, ProfileInput, ProfilesIpc } from '../../../core/ipc/profiles.ipc';
+import { EditorView } from '@codemirror/view';
 import { DraftsIpc } from '../../../core/ipc/drafts.ipc';
+import { QueryIpc } from '../../../core/ipc/query.ipc';
+import { IDLE, QueryEvent, QueryPhase, QueryRun, reduce } from '../../query-workspace/query-state';
 import { ExplorerIpc } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
 
@@ -32,6 +35,7 @@ export class E2ePage implements OnInit {
   private readonly settings = inject(SettingsIpc);
   private readonly explorer = inject(ExplorerIpc);
   private readonly drafts = inject(DraftsIpc);
+  private readonly queries = inject(QueryIpc);
   private readonly route = inject(ActivatedRoute);
   protected readonly steps = signal<Step[]>([]);
 
@@ -44,6 +48,137 @@ export class E2ePage implements OnInit {
       report = { page: 'e2e', steps: this.steps(), error: err };
     }
     await invoke('ipc_bench_report', { report });
+  }
+
+  /** Runs `sql` through `query_start`, recording every phase; `stopAfterMs` presses Stop. */
+  private async query(
+    profileId: string,
+    sessionId: string,
+    sql: string,
+    stopAfterMs?: number,
+  ): Promise<{ run: QueryRun; phases: QueryPhase[]; wallMs: number; endedAfterMs: number }> {
+    let run = reduce(reduce(IDLE, { type: 'connect' }), { type: 'ready' });
+    const phases: QueryPhase[] = [];
+    const step = (event: QueryEvent) => {
+      run = reduce(run, event);
+      if (phases[phases.length - 1] !== run.phase) phases.push(run.phase);
+    };
+    const t0 = performance.now();
+    let endedAt = 0;
+    const { started, consumer } = await this.queries.start(sessionId, profileId, sql, {
+      onMessage: (message) => {
+        if (message.kind === 'ended') endedAt = performance.now();
+        step({ type: 'message', message, at: performance.now() });
+      },
+      onBatch: (_rows, seq, rowsTotal) =>
+        step({ type: 'message', message: { kind: 'batch', seq, rows: [], rowsTotal }, at: 0 }),
+    });
+    if (stopAfterMs !== undefined) {
+      await new Promise((r) => setTimeout(r, stopAfterMs));
+      step({ type: 'stop' });
+      await this.queries.cancel(started.queryId);
+    }
+    await consumer.done;
+    return { run, phases, wallMs: performance.now() - t0, endedAfterMs: endedAt - t0 };
+  }
+
+  /** B13: the executor end to end in the real app, on the e2e profile's session. */
+  private async queryChecks(profileId: string, sessionId: string): Promise<void> {
+    // Responsiveness while a statement runs: event-loop lag and typing into CodeMirror.
+    const editor = new EditorView({ parent: document.body, doc: '' });
+    let maxLagMs = 0;
+    let typed = 0;
+    let maxKeyMs = 0;
+    let probing = true;
+    const probe = async () => {
+      while (probing) {
+        const t = performance.now();
+        await new Promise((r) => setTimeout(r, 16));
+        maxLagMs = Math.max(maxLagMs, performance.now() - t - 16);
+        const k = performance.now();
+        editor.dispatch({ changes: { from: editor.state.doc.length, insert: 'x' } });
+        maxKeyMs = Math.max(maxKeyMs, performance.now() - k);
+        typed++;
+      }
+    };
+    const probing$ = probe();
+    const sleep = await this.query(profileId, sessionId, 'SELECT SLEEP(3)');
+    probing = false;
+    await probing$;
+    editor.destroy();
+    this.record(
+      'SLEEP(3) succeeds; ended only after the server result',
+      sleep.run.phase === 'succeeded' &&
+        (sleep.run.elapsedMs ?? 0) >= 3000 &&
+        sleep.endedAfterMs >= 3000,
+      { elapsedMs: sleep.run.elapsedMs, endedAfterMs: Math.round(sleep.endedAfterMs) },
+    );
+    this.record(
+      'phases running → receiving → succeeded',
+      sleep.phases.join(' ') === 'running receiving succeeded',
+      sleep.phases,
+    );
+    this.record('UI responsive during the statement', maxLagMs < 100 && typed > 100, {
+      maxLagMs: Math.round(maxLagMs),
+      maxKeyMs: Math.round(maxKeyMs * 10) / 10,
+      typed,
+    });
+
+    const rows = await this.query(
+      profileId,
+      sessionId,
+      'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) ' +
+        "SELECT /*+ SET_VAR(cte_max_recursion_depth = 10000) */ i, REPEAT('x', 40) FROM n",
+    );
+    this.record(
+      '2,500 rows streamed with acks',
+      rows.run.phase === 'succeeded' && rows.run.rows === 2500,
+      {
+        rows: rows.run.rows,
+        wallMs: Math.round(rows.wallMs),
+      },
+    );
+
+    const stopped = await this.query(profileId, sessionId, 'SELECT SLEEP(20)', 500);
+    this.record(
+      'Stop on SLEEP(20) → cancelled, confirmed',
+      stopped.run.phase === 'cancelled' &&
+        stopped.run.cancel?.status === 'confirmed' &&
+        stopped.wallMs < 2000 &&
+        stopped.phases.includes('cancellation_requested'),
+      {
+        phases: stopped.phases,
+        latencyMs: stopped.run.cancel?.latencyMs,
+        wallMs: Math.round(stopped.wallMs),
+      },
+    );
+
+    const timedOut = await this.query(profileId, sessionId, 'SELECT SLEEP(10)');
+    this.record(
+      '4 s deadline on SLEEP(10) → timed_out, confirmed',
+      timedOut.run.phase === 'timed_out' &&
+        timedOut.run.cancel?.status === 'confirmed' &&
+        timedOut.wallMs >= 4000 &&
+        timedOut.wallMs < 6000,
+      { wallMs: Math.round(timedOut.wallMs), latencyMs: timedOut.run.cancel?.latencyMs },
+    );
+
+    const failed = await this.query(
+      profileId,
+      sessionId,
+      'SELECT * FROM threshold_test.no_such_table_e2e',
+    );
+    this.record(
+      'SQL error → failed, session still usable',
+      failed.run.phase === 'failed' && failed.run.error?.mysqlCode === 1146,
+    );
+    await this.expectError(
+      'backend refuses two statements',
+      this.queries.start(sessionId, profileId, 'SELECT 1; SELECT 2', { onBatch: () => undefined }),
+      (e) => e.category === 'validation' && e.reason === 'multiple_statements',
+    );
+    const after = await this.query(profileId, sessionId, 'SELECT 1');
+    this.record('session usable after cancel, timeout and error', after.run.phase === 'succeeded');
   }
 
   private record(name: string, ok: boolean, detail?: unknown): void {
@@ -146,7 +281,13 @@ export class E2ePage implements OnInit {
 
     const moved = await this.profiles.update(
       created.id,
-      { ...input, name: `${input.name} (session)`, passwordStorage: 'session' },
+      // A 4 s execution deadline for the B13 query checks.
+      {
+        ...input,
+        name: `${input.name} (session)`,
+        passwordStorage: 'session',
+        queryTimeoutMs: 4_000,
+      },
       null,
     );
     this.record('update moves password to session', moved.passwordStorage === 'session');
@@ -185,6 +326,7 @@ export class E2ePage implements OnInit {
       session.sessionId.length === 36 && session.connectionId !== facts.connectionId,
       session.sessionId,
     );
+    await this.queryChecks(id, session.sessionId);
     this.record('session close', await this.explorer.sessionClose(session.sessionId));
     this.record(
       'closed session id is gone',

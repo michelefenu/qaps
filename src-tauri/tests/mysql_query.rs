@@ -1,0 +1,379 @@
+//! B13: the query executor against the compose MySQL (D022): streaming, DML results,
+//! warnings, SQL errors, the execution deadline, Stop and unconfirmed cancellation.
+//! Needs `THRESHOLD_TEST_MYSQL_URL`; skipped when unset.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use mysql_async::Opts;
+use serde_json::Value;
+use threshold_lib::db::cancellation::{CancelError, CancelRequest, DEFAULT_CONFIRM_GRACE};
+use threshold_lib::db::connection_manager::{self, ControlTarget, Session};
+use threshold_lib::db::query_executor::{self, QueryRequest, SinkClosed};
+use threshold_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
+use threshold_lib::secrets::Secret;
+use threshold_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
+use tokio::sync::mpsc;
+
+fn target() -> Option<(ProfileInput, Secret)> {
+    let Ok(url) = std::env::var("THRESHOLD_TEST_MYSQL_URL") else {
+        eprintln!("THRESHOLD_TEST_MYSQL_URL not set; skipping MySQL integration test");
+        return None;
+    };
+    let o = Opts::from_url(&url).expect("valid THRESHOLD_TEST_MYSQL_URL");
+    let profile = ProfileInput {
+        name: "query".into(),
+        environment: Environment::Local,
+        host: o.ip_or_hostname().to_owned(),
+        port: o.tcp_port(),
+        username: o.user().unwrap_or_default().to_owned(),
+        default_schema: o.db_name().map(str::to_owned),
+        tls_mode: TlsMode::Required,
+        protected: false,
+        password_storage: PasswordStorage::Session,
+        connect_timeout_ms: 5_000,
+        query_timeout_ms: None,
+    };
+    let pw = Secret::new(o.pass().unwrap_or_default().to_owned());
+    Some((profile, pw))
+}
+
+async fn open() -> Option<Arc<Session>> {
+    let (profile, pw) = target()?;
+    let (conn, facts, _) = connection_manager::connect(&profile, Some(&pw))
+        .await
+        .expect("connect");
+    let control = ControlTarget::new(profile, Some(pw));
+    Some(Arc::new(
+        Session::new("p1", conn, facts).with_control(control),
+    ))
+}
+
+/// Records messages as JSON; acks batches at once unless the "renderer" is stalled.
+#[derive(Clone)]
+struct Recorder {
+    messages: Arc<Mutex<Vec<Value>>>,
+    gate: Arc<CreditGate>,
+    ack: bool,
+}
+
+impl BatchOutput for Recorder {
+    fn send(&self, message: StreamMessage) -> Result<(), SinkClosed> {
+        let value = serde_json::to_value(&message).unwrap();
+        if self.ack && value["kind"] == "batch" {
+            self.gate.ack(value["seq"].as_u64().unwrap());
+        }
+        self.messages.lock().unwrap().push(value);
+        Ok(())
+    }
+}
+
+struct Run {
+    sql: &'static str,
+    deadline: Option<Duration>,
+    grace: Duration,
+    ack: bool,
+    limits: StreamLimits,
+}
+
+impl Run {
+    fn new(sql: &'static str) -> Self {
+        Self {
+            sql,
+            deadline: None,
+            grace: DEFAULT_CONFIRM_GRACE,
+            ack: true,
+            limits: StreamLimits::default(),
+        }
+    }
+}
+
+type Canceller = Box<
+    dyn FnMut()
+            -> std::pin::Pin<Box<dyn Future<Output = Result<CancelRequest, CancelError>> + Send>>
+        + Send,
+>;
+
+fn real_kill(session: &Arc<Session>) -> Canceller {
+    let session = Arc::clone(session);
+    Box::new(move || {
+        let session = Arc::clone(&session);
+        Box::pin(async move { query_executor::kill_query(&session).await })
+    })
+}
+
+/// Executes `run`, sending Stop after `stop_after` if given. Returns the messages.
+async fn execute(
+    session: &Arc<Session>,
+    run: Run,
+    stop_after: Option<Duration>,
+    cancel: Canceller,
+) -> Vec<Value> {
+    let gate = Arc::new(CreditGate::new(run.limits.credits));
+    let out = Recorder {
+        messages: Arc::default(),
+        gate: Arc::clone(&gate),
+        ack: run.ack,
+    };
+    let sink = ChannelSink::start(1, Some("q".into()), out.clone(), gate, run.limits).unwrap();
+    let (stop_tx, stop_rx) = mpsc::channel(4);
+    let request = QueryRequest {
+        query_id: "q".into(),
+        sql: run.sql.into(),
+        deadline: run.deadline,
+        grace: run.grace,
+    };
+    let task = tokio::spawn({
+        let session = Arc::clone(session);
+        async move { query_executor::execute(&session, request, sink, stop_rx, cancel).await }
+    });
+    if let Some(after) = stop_after {
+        tokio::time::sleep(after).await;
+        stop_tx.send(()).await.unwrap();
+    }
+    tokio::time::timeout(Duration::from_secs(30), task)
+        .await
+        .expect("query ended")
+        .unwrap();
+    out.messages.lock().unwrap().clone()
+}
+
+fn kinds(messages: &[Value]) -> Vec<&str> {
+    messages
+        .iter()
+        .map(|m| m["kind"].as_str().unwrap())
+        .collect()
+}
+
+fn ended(messages: &[Value]) -> &Value {
+    let last = messages.last().unwrap();
+    assert_eq!(
+        last["kind"],
+        "ended",
+        "ended comes last: {:?}",
+        kinds(messages)
+    );
+    assert_eq!(
+        messages.iter().filter(|m| m["kind"] == "ended").count(),
+        1,
+        "exactly one ended"
+    );
+    last
+}
+
+async fn assert_usable(session: &Arc<Session>) {
+    let m = execute(session, Run::new("SELECT 1"), None, real_kill(session)).await;
+    assert_eq!(ended(&m)["outcome"], "succeeded");
+}
+
+const ROWS_2500: &str = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) \
+     SELECT /*+ SET_VAR(cte_max_recursion_depth = 10000) */ i, CONCAT('row-', i) AS label FROM n";
+
+#[tokio::test]
+async fn select_streams_metadata_then_batches_then_ends() {
+    let Some(session) = open().await else { return };
+    let m = execute(&session, Run::new(ROWS_2500), None, real_kill(&session)).await;
+    let k = kinds(&m);
+    assert_eq!(&k[..2], ["started", "columns"]);
+    assert_eq!(m[0]["queryId"], "q");
+    assert_eq!(m[1]["columns"][1]["name"], "label");
+    let batches: Vec<&Value> = m.iter().filter(|x| x["kind"] == "batch").collect();
+    assert_eq!(batches.len(), 25, "100-row batches");
+    assert_eq!(batches[24]["rowsTotal"], 2500);
+    assert_eq!(k[k.len() - 2], "resultEnd");
+    let end = ended(&m);
+    assert_eq!(
+        (&end["outcome"], &end["rows"], &end["batches"]),
+        (
+            &Value::from("succeeded"),
+            &Value::from(2500),
+            &Value::from(25)
+        )
+    );
+    assert!(end.get("error").is_none());
+}
+
+#[tokio::test]
+async fn dml_reports_affected_rows_last_insert_id_and_warnings() {
+    let Some(session) = open().await else { return };
+    let kill = || real_kill(&session);
+    let create = "CREATE TEMPORARY TABLE b13_t (id INT AUTO_INCREMENT PRIMARY KEY, v INT)";
+    assert_eq!(
+        ended(&execute(&session, Run::new(create), None, kill()).await)["outcome"],
+        "succeeded"
+    );
+    let m = execute(
+        &session,
+        Run::new("INSERT INTO b13_t (v) VALUES (1), (2), (3)"),
+        None,
+        kill(),
+    )
+    .await;
+    let result = m.iter().find(|x| x["kind"] == "resultEnd").unwrap();
+    assert_eq!(result["affectedRows"], 3);
+    assert_eq!(result["lastInsertId"], 1);
+    assert_eq!(ended(&m)["rows"], 0);
+
+    let m = execute(
+        &session,
+        Run::new("SELECT CAST('12abc' AS SIGNED) AS n"),
+        None,
+        kill(),
+    )
+    .await;
+    let warnings = m
+        .iter()
+        .find(|x| x["kind"] == "warnings")
+        .unwrap_or_else(|| panic!("warnings: {m:?}"));
+    assert_eq!(warnings["items"][0]["code"], 1292);
+    assert_eq!(warnings["truncated"], false);
+    assert_eq!(
+        kinds(&m)[kinds(&m).len() - 2],
+        "warnings",
+        "warnings precede ended"
+    );
+    // Regression: a SELECT must not report the previous INSERT's counts.
+    let result = m.iter().find(|x| x["kind"] == "resultEnd").unwrap();
+    assert_eq!(result["affectedRows"], 0);
+    assert!(result.get("lastInsertId").is_none());
+    assert_eq!(result["warnings"], 1);
+}
+
+#[tokio::test]
+async fn sql_error_fails_and_keeps_the_session() {
+    let Some(session) = open().await else { return };
+    let m = execute(
+        &session,
+        Run::new("SELECT * FROM no_such_table_b13"),
+        None,
+        real_kill(&session),
+    )
+    .await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "failed");
+    assert_eq!(end["error"]["mysqlCode"], 1146);
+    assert_eq!(end["error"]["queryId"], "q");
+    assert_usable(&session).await;
+}
+
+#[tokio::test]
+async fn deadline_times_out_with_a_confirmed_cancel() {
+    let Some(session) = open().await else { return };
+    let started = Instant::now();
+    let run = Run {
+        deadline: Some(Duration::from_millis(500)),
+        ..Run::new("SELECT SLEEP(10)")
+    };
+    let m = execute(&session, run, None, real_kill(&session)).await;
+    let requested = m.iter().find(|x| x["kind"] == "cancelRequested").unwrap();
+    assert_eq!(requested["reason"], "deadline");
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "timed_out");
+    assert_eq!(end["cancel"]["status"], "confirmed");
+    assert_eq!(end["error"]["reason"], "execution_deadline");
+    eprintln!("deadline cancel latency: {}", end["cancel"]["latencyMs"]);
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_usable(&session).await;
+}
+
+#[tokio::test]
+async fn stop_cancels_and_keeps_the_session() {
+    let Some(session) = open().await else { return };
+    let started = Instant::now();
+    let m = execute(
+        &session,
+        Run::new("SELECT SLEEP(10)"),
+        Some(Duration::from_millis(300)),
+        real_kill(&session),
+    )
+    .await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "cancelled");
+    assert_eq!(end["cancel"]["reason"], "stop");
+    assert_eq!(end["cancel"]["status"], "confirmed");
+    assert!(end.get("error").is_none());
+    eprintln!("stop latency: {}", end["cancel"]["latencyMs"]);
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_usable(&session).await;
+}
+
+#[tokio::test]
+async fn stop_while_the_renderer_is_stalled_drains_and_ends() {
+    let Some(session) = open().await else { return };
+    let run = Run {
+        ack: false,
+        limits: StreamLimits {
+            batch_rows: 10,
+            batch_bytes: 64 * 1024,
+            credits: 1,
+        },
+        ..Run::new(ROWS_2500)
+    };
+    let m = execute(
+        &session,
+        run,
+        Some(Duration::from_millis(300)),
+        real_kill(&session),
+    )
+    .await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "cancelled");
+    assert_eq!(end["rows"], 10, "only the one unacked batch was sent");
+    assert_usable(&session).await;
+}
+
+#[tokio::test]
+async fn a_kill_that_cannot_be_delivered_lets_the_statement_finish() {
+    let Some(session) = open().await else { return };
+    let denied: Canceller = Box::new(|| {
+        Box::pin(async {
+            Err(CancelError::Permission {
+                mysql_code: 1095,
+                message: "denied".into(),
+            })
+        })
+    });
+    let m = execute(
+        &session,
+        Run::new("SELECT SLEEP(1)"),
+        Some(Duration::from_millis(100)),
+        denied,
+    )
+    .await;
+    let failed = m.iter().find(|x| x["kind"] == "cancelFailed").unwrap();
+    assert_eq!(failed["error"]["category"], "permission");
+    let end = ended(&m);
+    assert_eq!(
+        end["outcome"], "succeeded",
+        "the statement's own result stands"
+    );
+    assert_eq!(end["cancel"]["status"], "failed");
+    assert_usable(&session).await;
+}
+
+#[tokio::test]
+async fn an_unconfirmed_cancel_abandons_and_discards_the_session() {
+    let Some(session) = open().await else { return };
+    // KILL "accepted" but never actually sent: the statement keeps running.
+    let fake: Canceller = Box::new(|| {
+        Box::pin(async {
+            Ok(CancelRequest {
+                target_connection_id: 0,
+                requested_at: Instant::now(),
+            })
+        })
+    });
+    let run = Run {
+        grace: Duration::from_millis(200),
+        ..Run::new("SELECT SLEEP(3)")
+    };
+    let m = execute(&session, run, Some(Duration::from_millis(100)), fake).await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "outcome_unknown");
+    assert_eq!(end["cancel"]["status"], "unconfirmed");
+    assert!(!session.is_usable().await);
+    let m = execute(&session, Run::new("SELECT 1"), None, real_kill(&session)).await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "disconnected");
+    assert_eq!(end["error"]["reason"], "session_unusable");
+}

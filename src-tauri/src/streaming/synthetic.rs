@@ -117,7 +117,7 @@ pub async fn run(spec: SyntheticSpec, sink: &mut impl RowSink) -> Result<(), Sin
     for index in 0..spec.rows {
         sink.row(row(&spec, index)).await?;
     }
-    sink.result_end(0, 0).await
+    sink.result_end(0, 0, None).await
 }
 
 #[cfg(test)]

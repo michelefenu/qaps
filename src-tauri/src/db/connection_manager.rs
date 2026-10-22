@@ -155,11 +155,47 @@ enum Slot {
     Closed,
 }
 
+/// What a control connection needs to reach the server a session runs on (KILL QUERY,
+/// D008). Captured when the session opens, so Stop works even if the keyring locks
+/// meanwhile or the password is never stored (`none`). Lives as long as the session.
+pub struct ControlTarget {
+    profile: ProfileInput,
+    password: Option<Secret>,
+}
+
+impl ControlTarget {
+    pub fn new(profile: ProfileInput, password: Option<Secret>) -> Self {
+        Self { profile, password }
+    }
+
+    /// Driver options for a short-lived control connection.
+    pub fn opts(&self) -> Opts {
+        opts(&self.profile, self.password.as_ref())
+    }
+
+    /// Upper bound for connecting plus KILL: the profile's connect timeout.
+    pub fn timeout(&self) -> Duration {
+        Duration::from_millis(u64::from(self.profile.connect_timeout_ms))
+    }
+}
+
+/// Whether the connection can still be trusted after an exclusive operation.
+#[derive(Debug)]
+pub enum Health {
+    Usable,
+    /// Discard the session (connection lost, desynchronised or cancellation unconfirmed).
+    Broken(AppError),
+}
+
+/// An exclusive operation: borrows the connection and reports its health with the result.
+pub type ExclusiveOp<'c, T> = Pin<Box<dyn Future<Output = (T, Health)> + Send + 'c>>;
+
 /// One MySQL connection with serialised access.
 pub struct Session {
     pub id: String,
     pub profile_id: String,
     pub facts: ServerFacts,
+    control: Option<ControlTarget>,
     slot: tokio::sync::Mutex<Slot>,
 }
 
@@ -190,8 +226,39 @@ impl Session {
             id: uuid::Uuid::new_v4().to_string(),
             profile_id: profile_id.into(),
             facts,
+            control: None,
             slot: tokio::sync::Mutex::new(Slot::Ready(conn)),
         }
+    }
+
+    /// Attaches what Stop and the execution deadline need for KILL QUERY.
+    pub fn with_control(mut self, control: ControlTarget) -> Self {
+        self.control = Some(control);
+        self
+    }
+
+    pub fn control(&self) -> Option<&ControlTarget> {
+        self.control.as_ref()
+    }
+
+    /// Runs `op` with the connection after any operation already running on this
+    /// session. Unlike [`Session::run`], `op` owns timing, cancellation and error
+    /// mapping; when it reports [`Health::Broken`] the session becomes unusable.
+    pub async fn exclusive<T>(
+        &self,
+        op: impl for<'c> FnOnce(&'c mut Conn) -> ExclusiveOp<'c, T>,
+    ) -> Result<T, AppError> {
+        let mut slot = self.slot.lock().await;
+        let conn = match &mut *slot {
+            Slot::Ready(conn) => conn,
+            Slot::Unusable(err) => return Err(unusable(err)),
+            Slot::Closed => return Err(stale()),
+        };
+        let (value, health) = op(conn).await;
+        if let Health::Broken(err) = health {
+            *slot = Slot::Unusable(err);
+        }
+        Ok(value)
     }
 
     /// Runs `op` on the connection, after any operation already running on this
