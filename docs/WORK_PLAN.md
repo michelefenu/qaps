@@ -325,3 +325,12 @@ Rules for every batch:
 
 **Verify:** a statement returning two result sets shows both, each exportable, in the real app.
 
+## B25 — Visual tour of the real window
+**Depends on:** B24
+- [x] Dev-only `/dev/tour` page (`THRESHOLD_UI_TOUR`, `ipc-bench` builds) that hosts the real shell and walks 13 states: workspace, results, schema tree, error details, diagnostics, truncation, result sets, running, cancelled, history, protected confirmation, settings, light theme
+- [x] `dev/tour/run-tour.sh` screenshots the app window at each state (handshake through `tour_shot`), with hard time limits, and refuses a locked screen
+- [x] The tour cleans up its profile and history and restores the theme and limits
+- [ ] One run on an unlocked screen, then review the screenshots and fix what they show
+
+**Verify:** 13 screenshots of the real window, reviewed; visual bugs fixed or listed.
+

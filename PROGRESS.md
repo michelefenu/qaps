@@ -33,11 +33,13 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B21 | Schema context per tab | post-MVP | done | 93e95ca |
 | B22 | Schema-aware autocomplete | post-MVP | done | 7014eb9 |
 | B23 | MariaDB compatibility tests | post-MVP | done | a60d151 |
-| B24 | Multiple result sets | post-MVP | done | |
+| B24 | Multiple result sets | post-MVP | done | 4371606 |
+| B25 | Visual tour of the real window | post-MVP | in-progress | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
+- B25: the visual tour needs an unlocked screen (`dev/tour/run-tour.sh` exits 3 when locked). Run it once while the owner is at the machine, then review the 13 screenshots.
 - B18 (deferred by the owner, do it later): the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
 - B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
 - GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
@@ -50,6 +52,9 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-23 — B25 (tooling)
+- Added the `/dev/tour` visual tour and `dev/tour/run-tour.sh`, which screenshots the real app window in 13 states (D036). The tour ran end to end (all steps acknowledged, cleanup done), but the screen was locked, so no screenshots yet. The script now detects that.
+
 ### 2026-10-22 — B24
 - Each result set now gets its own grid, with an ARIA "Result 1 · 2" switcher; copy and export act on the shown set, and OK-only sets add nothing. Added a seed procedure `two_sets()` (D035).
 - Verify: shell spec (two sets, switcher, keyboard, export) and `/dev/e2e` 58 of 59 on both MySQL and MariaDB with the new CALL step (the guard skip as before). Frontend 170/170. Not checked by eye in the window: the terminal can't click.

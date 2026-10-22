@@ -1,0 +1,222 @@
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { invoke } from '@tauri-apps/api/core';
+import { EditorView } from '@codemirror/view';
+import { DEFAULT_PROFILE, ProfileInput, ProfilesIpc } from '../../../core/ipc/profiles.ipc';
+import { HistoryIpc } from '../../../core/ipc/history.ipc';
+import { ThemeService } from '../../../core/theme/theme.service';
+import { ConnectionsStore } from '../../connections/connections.store';
+import { ExplorerStore } from '../../connections/explorer.store';
+import { QueryRunsStore } from '../../query-workspace/query-runs.store';
+import { isActive, QueryPhase } from '../../query-workspace/query-state';
+import { QueryTabsStore } from '../../query-workspace/query-tabs.store';
+import { ResultLimitsStore } from '../../results-grid/result-limits';
+import { WorkspaceShell } from '../../workspace/workspace-shell';
+
+/** Ten rows 0–9, for portable row counts (D033). */
+const DIGITS = `(${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `SELECT ${d} d`).join(' UNION ALL ')})`;
+
+/**
+ * Visual tour (B25, D036), dev-only (`THRESHOLD_UI_TOUR=1`, `ipc-bench` builds). Hosts
+ * the real workspace shell and walks it through its main states against the compose
+ * database, pausing at each for `dev/tour/run-tour.sh` to screenshot the app window.
+ * Setup goes through the stores; actions click the real buttons. Everything it creates
+ * (a "tour …" profile and its history) is removed at the end, and the theme and result
+ * limits are restored.
+ */
+@Component({
+  selector: 'app-tour-page',
+  imports: [WorkspaceShell],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<app-workspace-shell />`,
+  styles: `
+    :host {
+      display: block;
+      height: 100vh;
+    }
+  `,
+})
+export class TourPage implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly profiles = inject(ProfilesIpc);
+  private readonly history = inject(HistoryIpc);
+  private readonly connections = inject(ConnectionsStore);
+  private readonly explorer = inject(ExplorerStore);
+  private readonly tabs = inject(QueryTabsStore);
+  private readonly runs = inject(QueryRunsStore);
+  private readonly limits = inject(ResultLimitsStore);
+  private readonly theme = inject(ThemeService);
+  private readonly shots: { name: string; taken: boolean }[] = [];
+
+  async ngOnInit(): Promise<void> {
+    if (this.route.snapshot.queryParamMap.get('auto') !== '1') return;
+    let error: unknown = null;
+    try {
+      await this.tour();
+    } catch (err) {
+      error = err instanceof Error ? err.message : err;
+    }
+    await invoke('ipc_bench_report', { report: { page: 'tour', shots: this.shots, error } });
+  }
+
+  private async tour(): Promise<void> {
+    const env = (name: string) => invoke<string | null>('ipc_bench_env', { name });
+    const input: ProfileInput = {
+      ...DEFAULT_PROFILE,
+      name: `tour ${Date.now()}`,
+      environment: 'staging',
+      host: (await env('THRESHOLD_E2E_HOST')) ?? '127.0.0.1',
+      port: Number((await env('THRESHOLD_E2E_PORT')) ?? 33306),
+      username: (await env('THRESHOLD_E2E_USER')) ?? 'threshold_e2e',
+      defaultSchema: 'threshold_test',
+      tlsMode: 'required',
+      passwordStorage: 'session',
+      queryTimeoutMs: 60_000,
+    };
+    const theme = this.theme.mode();
+    const maxRows = this.limits.maxRows();
+    const profile = await this.profiles.create(input, await env('THRESHOLD_E2E_PASSWORD'));
+    try {
+      await this.connections.load();
+      await this.until(() => this.tabs.current() !== null);
+      const tab = this.tabs.add(profile.id);
+      await this.pause();
+      await this.shot('workspace');
+
+      await this.run(tab.id, 'SELECT * FROM codec_values ORDER BY id');
+      await this.shot('results-codec');
+
+      await this.explorer.connect(profile.id);
+      await this.explorer.toggleSchema(profile.id, 'threshold_test');
+      await this.explorer.toggleTable(profile.id, 'threshold_test', 'codec_values');
+      await this.pause();
+      await this.shot('schema-tree');
+
+      await this.run(tab.id, 'SELECT * FROM no_such_table_tour');
+      this.click('[aria-label="Result views"] [role="tab"]', 'Messages');
+      await this.pause();
+      document.querySelector<HTMLElement>('.log details summary')?.click();
+      await this.pause();
+      await this.shot('messages-error');
+      this.click('.message-actions button', 'Copy diagnostics');
+      await this.until(() => document.querySelector('app-diagnostics-dialog') !== null);
+      await this.shot('diagnostics');
+      this.click('app-diagnostics-dialog [dialog-actions] button', 'Close');
+      await this.pause();
+
+      this.limits.setMaxRows(10_000);
+      await this.run(
+        tab.id,
+        `SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 10000 * f.d AS i, REPEAT('x', 20) AS pad ` +
+          `FROM ${DIGITS} a, ${DIGITS} b, ${DIGITS} c, ${DIGITS} e, ${DIGITS} f LIMIT 12000`,
+      );
+      this.click('[aria-label="Result views"] [role="tab"]', 'Results');
+      await this.pause();
+      await this.shot('results-truncated');
+      this.limits.setMaxRows(maxRows);
+
+      await this.run(tab.id, 'CALL two_sets()');
+      this.click('[aria-label="Result views"] [role="tab"]', 'Results');
+      await this.pause();
+      await this.shot('result-sets');
+
+      this.type('SELECT SLEEP(20)');
+      this.click('.run-toggle');
+      await this.until(() => this.runs.get(tab.id).phase === 'running');
+      await this.pause(800);
+      await this.shot('running');
+      this.click('.run-toggle');
+      await this.until(() => !isActive(this.runs.get(tab.id).phase), 10_000);
+      await this.pause();
+      await this.shot('cancelled');
+
+      this.click('[aria-label="Sidebar views"] [role="tab"]', 'History');
+      await this.pause(600);
+      await this.shot('history');
+      this.click('[aria-label="Sidebar views"] [role="tab"]', 'Connections');
+
+      await this.profiles.update(
+        profile.id,
+        { ...input, environment: 'production', protected: true },
+        null,
+      );
+      await this.connections.load();
+      await this.pause();
+      this.type('UPDATE codec_values SET vc = vc WHERE id = 0');
+      this.click('.run-toggle');
+      await this.until(() => document.querySelector('app-run-confirm-dialog') !== null);
+      await this.pause();
+      await this.shot('protected-confirm');
+      this.click('app-run-confirm-dialog [dialog-actions] button', 'Cancel');
+      await this.pause();
+
+      this.click('[aria-label="Settings"]');
+      await this.until(() => document.querySelector('app-settings-dialog') !== null);
+      await this.pause();
+      await this.shot('settings');
+      document.querySelector<HTMLElement>('app-dialog-frame [aria-label="Close dialog"]')?.click();
+      await this.pause();
+
+      this.theme.set('light');
+      await this.run(tab.id, 'SELECT * FROM codec_values ORDER BY id', true);
+      this.click('[aria-label="Result views"] [role="tab"]', 'Results');
+      await this.pause();
+      await this.shot('results-light');
+    } finally {
+      this.theme.set(theme);
+      this.limits.setMaxRows(maxRows);
+      await this.profiles.delete(profile.id).catch(() => undefined);
+      const left = await this.history.list({ search: 'tour ', limit: 500 }).catch(() => []);
+      for (const e of left) {
+        if (/^tour \d{13}$/.test(e.profileName)) await this.history.delete(e.id).catch(() => false);
+      }
+    }
+  }
+
+  /** Types `sql` into the editor and presses Run; confirms a protected run if asked. */
+  private async run(tabId: string, sql: string, confirm = false): Promise<QueryPhase> {
+    this.type(sql);
+    this.click('.run-toggle');
+    if (confirm || document.querySelector('app-run-confirm-dialog')) {
+      await this.pause();
+      this.click('app-run-confirm-dialog [dialog-actions] button', 'Run on');
+    }
+    await this.until(() => this.runs.get(tabId).phase !== 'idle');
+    await this.until(() => !isActive(this.runs.get(tabId).phase), 30_000);
+    await this.pause(400);
+    return this.runs.get(tabId).phase;
+  }
+
+  private type(sql: string): void {
+    const dom = document.querySelector<HTMLElement>('.cm-editor');
+    const view = dom ? EditorView.findFromDOM(dom) : null;
+    if (!view) throw new Error('editor not found');
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: sql } });
+  }
+
+  /** Clicks the first `selector` match whose text contains `text` (any, if omitted). */
+  private click(selector: string, text?: string): void {
+    const match = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
+      (el) => !text || el.textContent?.includes(text),
+    );
+    if (!match) throw new Error(`nothing to click: ${selector} ${text ?? ''}`);
+    match.click();
+  }
+
+  private async shot(name: string): Promise<void> {
+    const taken = await invoke<boolean>('tour_shot', { name });
+    this.shots.push({ name, taken });
+  }
+
+  private pause(ms = 300): Promise<void> {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  private async until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
+    const start = performance.now();
+    while (!check()) {
+      if (performance.now() - start > timeoutMs) throw new Error('tour step timed out');
+      await this.pause(50);
+    }
+  }
+}

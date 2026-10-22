@@ -29,5 +29,10 @@ export const routes: Routes = [
     path: 'dev/e2e',
     loadComponent: () => import('./features/dev-tools/e2e/e2e-page').then((m) => m.E2ePage),
   },
+  {
+    // Dev-only visual tour of the real shell (B25); needs the `ipc-bench` cargo feature.
+    path: 'dev/tour',
+    loadComponent: () => import('./features/dev-tools/tour/tour-page').then((m) => m.TourPage),
+  },
   { path: '**', redirectTo: '' },
 ];

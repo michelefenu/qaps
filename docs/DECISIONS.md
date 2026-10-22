@@ -478,3 +478,13 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Seed:** `04_procedures.sql` adds `two_sets()` (two SELECTs) and grants `EXECUTE` to `threshold_e2e`. On an existing volume it's applied with `docker compose exec`.
 - **Tests:** a shell spec (two sets plus the OK packet → 2 grids, a switcher, arrow keys, export of the shown set) and an e2e on MySQL and MariaDB (`CALL two_sets()` → 3 column messages, 2 with columns, 3 rows).
 
+## 2026-10-23 · D036 · Visual tour for the real window (B25)
+- **Why:** visual checks had only ever been done in the browser preview (D027 got through that way), and the terminal can't click or type in the app (no Accessibility permission). The tour drives the real shell from inside instead.
+- **Page:** `/dev/tour` (dev-only, `ipc-bench` builds; autorun `THRESHOLD_UI_TOUR=1`) renders `<app-workspace-shell>` and walks it: it creates a "tour <ts>" profile (staging, then production + protected), types through the CodeMirror `EditorView` and clicks the real buttons, tabs and dialogs. Steps wait on store state (`QueryRunsStore` phases), never on fixed sleeps alone. In `finally` it deletes the profile and its history entries and restores the theme and result limits. Its report lists each shot and whether it was acknowledged.
+- **Handshake:** the `tour_shot(name)` command (ipc-bench only) prints `shot:<name>` on stderr and waits up to 20 s for `<name>.done` in `THRESHOLD_TOUR_DIR`. `dev/tour/run-tour.sh` reads the app's stderr, captures the window's screen rectangle with `screencapture -R` and acknowledges the shot.
+- **Lessons while building it:**
+  - `always_on_top` (D032) puts the window on a floating layer that `screencapture -l` can't capture; the window's rectangle works because the window is on top.
+  - A stalled reader blocks the app on its full stderr pipe, and with it the watchdog, so every capture step has a hard `alarm` limit and the window helper is compiled once (`swiftc`).
+  - A locked screen yields no pixels; the script checks `CGSSessionScreenIsLocked` and exits 3 with a message.
+- **Status:** the tour ran all 13 states with every step acknowledged and cleanup done, but the screen was locked during the session, so no screenshots exist yet. The next step is one run on an unlocked screen and a review.
+

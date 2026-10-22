@@ -21,3 +21,4 @@ src-tauri/gen/
 .env
 .env.*
 *.log
+dev/tour/shots/

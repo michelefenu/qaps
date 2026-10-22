@@ -138,6 +138,7 @@ pub fn run() {
             commands::ipc_bench::ipc_bench_report,
             commands::ipc_bench::ipc_bench_stage,
             commands::ipc_bench::ipc_bench_env,
+            commands::ipc_bench::tour_shot,
         ]);
 
     builder

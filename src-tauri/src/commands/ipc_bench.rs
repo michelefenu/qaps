@@ -24,11 +24,14 @@ use crate::streaming::synthetic::{self, SyntheticSpec};
 use crate::streaming::{ChannelSink, Outcome, StreamLimits, StreamMessage, StreamRegistry};
 
 /// Autorun variables and the dev page each one opens.
-const AUTORUN_PAGES: [(&str, &str); 3] = [
+const AUTORUN_PAGES: [(&str, &str); 4] = [
     ("THRESHOLD_IPC_BENCH", "/dev/ipc-bench"),
     ("THRESHOLD_GRID_BENCH", "/dev/editor-grid"),
     ("THRESHOLD_E2E", "/dev/e2e"),
+    ("THRESHOLD_UI_TOUR", "/dev/tour"),
 ];
+/// Folder where `dev/tour/run-tour.sh` acknowledges each screenshot (`<name>.done`).
+const TOUR_DIR_ENV: &str = "THRESHOLD_TOUR_DIR";
 const REPORT_FILE_ENV: &str = "THRESHOLD_IPC_BENCH_OUT";
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
 const TIMEOUT_ENV: &str = "THRESHOLD_BENCH_TIMEOUT_SECS";
@@ -56,6 +59,32 @@ pub fn ipc_bench_env(name: String) -> Option<String> {
         return None;
     }
     std::env::var(name).ok()
+}
+
+/// Visual tour (B25): announces screenshot `name` on stderr (`shot:<name>`) and waits up
+/// to 20 s until the driving script has taken it and created `<name>.done` in
+/// `THRESHOLD_TOUR_DIR`. `false` when nobody acknowledged it.
+#[tauri::command]
+pub async fn tour_shot(name: String) -> bool {
+    let Some(dir) = std::env::var_os(TOUR_DIR_ENV).map(std::path::PathBuf::from) else {
+        return false;
+    };
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        return false;
+    }
+    let done = dir.join(format!("{name}.done"));
+    stage(format!("shot:{name}"));
+    for _ in 0..200 {
+        if done.exists() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
 }
 
 /// Page milestones from the WebView.
