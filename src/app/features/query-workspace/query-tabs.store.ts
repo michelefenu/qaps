@@ -1,0 +1,252 @@
+import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { isTauri } from '@tauri-apps/api/core';
+import { AppError } from '../../core/errors/app-error';
+import { DraftsIpc } from '../../core/ipc/drafts.ipc';
+import { ExplorerIpc, SessionInfo } from '../../core/ipc/explorer.ipc';
+import { ConnectionsStore } from '../connections/connections.store';
+import { ExplorerStore } from '../connections/explorer.store';
+
+/** The tab's own MySQL session (D020); opened on first use, never shared. */
+export type TabSession =
+  | { status: 'none' }
+  | { status: 'opening' }
+  | { status: 'open'; info: SessionInfo }
+  | { status: 'error'; error: AppError };
+
+/** Latest notice for the tab's Messages panel. */
+export interface TabMessage {
+  severity: 'error' | 'info';
+  title: string;
+  detail: string;
+}
+
+export interface QueryTab {
+  id: string;
+  title: string;
+  /** The profile Run uses; `null` = unbound. */
+  profileId: string | null;
+  /** Current editor text, saved or not. */
+  text: string;
+  /** What the last Ctrl/Cmd+S stored; `null` = never saved. */
+  saved: { text: string; profileId: string | null } | null;
+  session: TabSession;
+  message: TabMessage | null;
+}
+
+const TITLE = /^query-(\d+)\.sql$/;
+
+/**
+ * Query tabs (B12, D021): each tab is bound to a profile and owns one query session,
+ * separate from the explorer's metadata connection. Drafts are written to the local DB
+ * only on an explicit save and restored at startup.
+ */
+@Injectable({ providedIn: 'root' })
+export class QueryTabsStore {
+  private readonly drafts = inject(DraftsIpc);
+  private readonly sessions = inject(ExplorerIpc);
+  private readonly connections = inject(ConnectionsStore);
+  private readonly explorer = inject(ExplorerStore);
+  /** `npm start` without Tauri: tabs work in memory, nothing is stored. */
+  readonly persistent = isTauri();
+
+  readonly tabs = signal<QueryTab[]>([]);
+  readonly selectedId = signal<string | null>(null);
+  readonly current = computed(() => this.tabs().find((t) => t.id === this.selectedId()) ?? null);
+  /** Last storage failure (restore, save or delete). */
+  readonly storageError = signal<AppError | null>(null);
+
+  /** In-flight opens by tab id and profile id. */
+  private readonly opening = new Map<string, Promise<SessionInfo | AppError>>();
+
+  constructor() {
+    // A deleted profile closes its sessions in the backend; unbind its tabs here.
+    effect(() => {
+      if (!this.connections.loaded()) return;
+      const ids = new Set(this.connections.profiles().map((p) => p.id));
+      const stale = this.tabs().filter((t) => t.profileId !== null && !ids.has(t.profileId));
+      for (const tab of stale) this.bind(tab.id, null);
+    });
+  }
+
+  isDirty(tab: QueryTab): boolean {
+    if (!tab.saved) return tab.text !== '';
+    return tab.text !== tab.saved.text || tab.profileId !== tab.saved.profileId;
+  }
+
+  /** Loads saved drafts, or opens one empty tab. */
+  async restore(): Promise<void> {
+    let tabs: QueryTab[] = [];
+    if (this.persistent) {
+      try {
+        tabs = (await this.drafts.list()).map((d) => ({
+          ...emptyTab(d.tabId, d.title, d.profileId),
+          text: d.sql,
+          saved: { text: d.sql, profileId: d.profileId },
+        }));
+      } catch (err) {
+        this.storageError.set(err as AppError);
+      }
+    }
+    // Tabs opened while the drafts were loading stay, after the restored ones.
+    this.tabs.update((open) => [...tabs, ...open]);
+    if (this.tabs().length === 0) this.add();
+    else if (!this.current()) this.selectedId.set(this.tabs()[0].id);
+  }
+
+  /** Opens a tab bound to `profileId` (default: the active profile) and selects it. */
+  add(profileId: string | null = this.explorer.activeProfileId()): QueryTab {
+    const numbers = this.tabs().map((t) => Number(TITLE.exec(t.title)?.[1] ?? 0));
+    const tab = emptyTab(
+      crypto.randomUUID(),
+      `query-${Math.max(0, ...numbers) + 1}.sql`,
+      profileId,
+    );
+    this.tabs.update((tabs) => [...tabs, tab]);
+    this.selectedId.set(tab.id);
+    return tab;
+  }
+
+  select(id: string): void {
+    if (this.find(id)) this.selectedId.set(id);
+  }
+
+  /** Closes the tab, its session and its saved draft. Confirming unsaved text is the caller's job. */
+  async close(id: string): Promise<void> {
+    const tabs = this.tabs();
+    const index = tabs.findIndex((t) => t.id === id);
+    if (index === -1) return;
+    const tab = tabs[index];
+    const rest = tabs.filter((t) => t.id !== id);
+    this.tabs.set(rest);
+    if (this.selectedId() === id) {
+      this.selectedId.set(rest.length > 0 ? rest[Math.min(index, rest.length - 1)].id : null);
+    }
+    this.closeSession(tab);
+    if (tab.saved && this.persistent) {
+      await this.drafts.delete(id).then(
+        () => this.storageError.set(null),
+        (err: AppError) => this.storageError.set(err),
+      );
+    }
+  }
+
+  setText(id: string, text: string): void {
+    this.patch(id, { text });
+  }
+
+  setMessage(id: string, message: TabMessage | null): void {
+    this.patch(id, { message });
+  }
+
+  /** Stores the tab's text and binding (Ctrl/Cmd+S). Returns the error, if any. */
+  async save(id: string): Promise<AppError | null> {
+    const tab = this.find(id);
+    if (!tab) return null;
+    const snapshot = { text: tab.text, profileId: tab.profileId };
+    if (!this.persistent) {
+      this.patch(id, { saved: snapshot });
+      return null;
+    }
+    try {
+      const draft = await this.drafts.save({
+        tabId: id,
+        title: tab.title,
+        profileId: snapshot.profileId,
+        sql: snapshot.text,
+        position: this.tabs().indexOf(tab),
+      });
+      this.storageError.set(null);
+      // The backend unbinds a profile deleted meanwhile; edits made since stay dirty.
+      this.patch(id, { saved: { text: draft.sql, profileId: draft.profileId } });
+      return null;
+    } catch (err) {
+      this.storageError.set(err as AppError);
+      return err as AppError;
+    }
+  }
+
+  /** Binds the tab to another profile (or none); its current session is closed. */
+  bind(id: string, profileId: string | null): void {
+    const tab = this.find(id);
+    if (!tab || tab.profileId === profileId) return;
+    this.closeSession(tab);
+    this.patch(id, { profileId, session: { status: 'none' } });
+  }
+
+  /**
+   * The tab's open session, opening one if needed. Returns an `AppError` instead of
+   * throwing; `password` is a typed password after an authentication failure.
+   */
+  async ensureSession(id: string, password: string | null = null): Promise<SessionInfo | AppError> {
+    const tab = this.find(id);
+    if (!tab) return unbound('The query tab was closed');
+    if (!tab.profileId) return unbound('Choose a connection for this tab first');
+    if (tab.session.status === 'open') return tab.session.info;
+    const profileId = tab.profileId;
+    const key = `${id} ${profileId}`;
+    const pending = this.opening.get(key);
+    if (pending) return pending;
+
+    this.patch(id, { session: { status: 'opening' } });
+    const opened = this.sessions.sessionOpen(profileId, password).then(
+      (info) => {
+        const now = this.find(id);
+        if (now?.profileId !== profileId) {
+          // Closed or rebound while connecting: this session has no owner.
+          void this.sessions.sessionClose(info.sessionId).catch(() => false);
+          return unbound('The tab changed connection while connecting');
+        }
+        this.patch(id, { session: { status: 'open', info } });
+        return info;
+      },
+      (error: AppError) => {
+        if (this.find(id)?.profileId === profileId) {
+          this.patch(id, { session: { status: 'error', error } });
+        }
+        return error;
+      },
+    );
+    this.opening.set(key, opened);
+    try {
+      return await opened;
+    } finally {
+      this.opening.delete(key);
+    }
+  }
+
+  private closeSession(tab: QueryTab): void {
+    if (tab.session.status === 'open') {
+      void this.sessions.sessionClose(tab.session.info.sessionId).catch(() => false);
+    }
+  }
+
+  private find(id: string): QueryTab | undefined {
+    return this.tabs().find((t) => t.id === id);
+  }
+
+  private patch(id: string, changes: Partial<QueryTab>): void {
+    this.tabs.update((tabs) => tabs.map((t) => (t.id === id ? { ...t, ...changes } : t)));
+  }
+}
+
+function emptyTab(id: string, title: string, profileId: string | null): QueryTab {
+  return {
+    id,
+    title,
+    profileId,
+    text: '',
+    saved: null,
+    session: { status: 'none' },
+    message: null,
+  };
+}
+
+function unbound(summary: string): AppError {
+  return {
+    category: 'validation',
+    summary,
+    phase: 'connect',
+    reason: 'session',
+    retrySafety: 'safe',
+  };
+}

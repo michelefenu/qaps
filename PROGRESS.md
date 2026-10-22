@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B12 — Query tabs + editor
-**Next step:** B12, first task: Tabs bound to a connection/session; draft text kept per tab (saved locally on Ctrl/Cmd+S)
+**Current batch:** B13 — Query executor + state machine
+**Next step:** B13, first task: `query_executor.rs`: `start_query` with Channel; started → metadata → batches → terminal event (replace B12's "Statement accepted" placeholder in `WorkspaceShell.run`)
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -20,8 +20,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B08b | Rename to Threshold SQL + brand palette/typography | M1 | in-progress | |
 | B09 | Persistence + error contract | M1 | done | 713c84a |
 | B10 | Connection profiles | M1 | done | 914c814 |
-| B11 | Sessions + schema explorer | M1 | done | |
-| B12 | Query tabs + editor | M2 | todo | |
+| B11 | Sessions + schema explorer | M1 | done | 23dcb55 |
+| B12 | Query tabs + editor | M2 | done | |
 | B13 | Query executor + state machine | M2 | todo | |
 | B14 | Stop, timeouts, failure modes | M2 | todo | |
 | B15 | Results grid + export | M2 | todo | |
@@ -45,6 +45,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B12
+- Added the `drafts` table (schema v2) with its commands, the `QueryTabsStore` (tab ↔ profile binding, one session per tab opened on first Run, dirty tracking, Ctrl/Cmd+S saves, drafts restored at startup), per-tab editor state, a Connection select in the toolbar, and the single-statement validator with actionable messages (D021).
+- Verify passed: 11 validator tests; the shell test rejects a two-statement run without any IPC; `/dev/e2e` 27/27 in the real app. Chrome found an open completion popup coming back on tab switch; fixed.
+- Run currently stops at "Statement accepted" after opening the session. B13 adds execution.
+
 ### 2026-10-22 — B11
 - Added `Session`/`Sessions` (serialised, unusable on failure, validated ids), the per-profile metadata `Explorer` with bounded `information_schema` reads, and the explorer/session commands. Added the `ExplorerStore` and the ARIA `SchemaTree` with lazy loading, refresh, states and a password prompt. The header now shows the environment label and the status bar the server facts (D020).
 - M1 is complete except the protected-run confirmation, which comes with B13. New seed `03_views.sql` (recreate the DB when updating).

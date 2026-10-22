@@ -28,6 +28,9 @@ pub fn run() {
     #[cfg(not(feature = "ipc-bench"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         commands::app::app_version,
+        commands::drafts::drafts_list,
+        commands::drafts::draft_save,
+        commands::drafts::draft_delete,
         commands::explorer::explorer_open,
         commands::explorer::explorer_close,
         commands::explorer::explorer_schemas,
@@ -51,6 +54,9 @@ pub fn run() {
         .on_page_load(commands::ipc_bench::on_page_load)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_version,
+            commands::drafts::drafts_list,
+            commands::drafts::draft_save,
+            commands::drafts::draft_delete,
             commands::explorer::explorer_open,
             commands::explorer::explorer_close,
             commands::explorer::explorer_schemas,

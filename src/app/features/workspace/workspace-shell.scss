@@ -122,6 +122,30 @@
   overflow: auto;
 }
 
+.message {
+  margin: var(--space-3) var(--space-4);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--accent);
+
+  &.error {
+    border-left-color: var(--danger);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.message-title {
+  font-weight: 600;
+}
+
+.message-detail {
+  margin-top: var(--space-1) !important;
+  color: var(--text-muted);
+  max-width: 80ch;
+}
+
 .empty,
 .no-tabs p {
   margin: var(--space-4);

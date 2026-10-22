@@ -3,12 +3,15 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { isTauri } from '@tauri-apps/api/core';
 import { AppIpc, AppVersion } from '../../core/ipc/app.ipc';
 import {
@@ -25,15 +28,18 @@ import { AppDialog } from '../../shared/ui/dialog';
 import { Icon } from '../../shared/ui/icon';
 import { Splitter } from '../../shared/ui/splitter';
 import { TabItem, TabStrip } from '../../shared/ui/tab-strip';
+import { ConfirmData, ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { ConnectionSidebar } from '../connections/connection-sidebar';
+import { ConnectionsStore } from '../connections/connections.store';
 import { ExplorerStore } from '../connections/explorer.store';
+import { askPassword } from '../connections/password-dialog';
+import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
-import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
+import { Profile } from '../../core/ipc/profiles.ipc';
+import { QueryTabsStore } from '../query-workspace/query-tabs.store';
+import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor';
+import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
-
-interface QueryTab extends TabItem {
-  draft: string;
-}
 
 const RESULT_TABS: TabItem[] = [
   { id: 'results', label: 'Results' },
@@ -46,7 +52,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
 /**
  * Main workspace layout (UX_SPEC §2): header, connection sidebar, query tabs, editor
  * toolbar, editor/results split and status bar. F6 / Shift+F6 move between regions.
- * Data and actions are wired in later batches (B10–B15).
+ * Query tabs are bound to a profile and own a session (B12); execution is B13.
  */
 @Component({
   selector: 'app-workspace-shell',
@@ -72,6 +78,8 @@ export class WorkspaceShell implements OnInit {
   private readonly dialog = inject(AppDialog);
   private readonly layout = inject(LayoutPrefsService);
   protected readonly explorer = inject(ExplorerStore);
+  protected readonly connections = inject(ConnectionsStore);
+  protected readonly queryTabs = inject(QueryTabsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly split = viewChild.required<ElementRef<HTMLElement>>('split');
   private readonly editor = viewChild(SqlEditor);
@@ -111,14 +119,23 @@ export class WorkspaceShell implements OnInit {
   /** `npm start` in a plain browser: no Tauri backend, which is expected. */
   protected readonly browserPreview = !isTauri();
 
-  protected readonly tabs = signal<QueryTab[]>([newTab(1)]);
-  protected readonly selectedTab = signal('q1');
-  protected readonly currentTab = computed(() =>
-    this.tabs().find((t) => t.id === this.selectedTab()),
+  protected readonly tabItems = computed<TabItem[]>(() =>
+    this.queryTabs.tabs().map((t) => ({
+      id: t.id,
+      label: t.title,
+      closable: true,
+      dirty: this.queryTabs.isDirty(t),
+      badge: t.session.status === 'opening' ? 'connecting' : undefined,
+    })),
   );
+  protected readonly currentTab = this.queryTabs.current;
+  /** The current tab's bound profile, if it still exists. */
+  protected readonly tabProfile = computed(() => {
+    const id = this.currentTab()?.profileId;
+    return this.connections.profiles().find((p) => p.id === id) ?? null;
+  });
   protected readonly resultTabs = RESULT_TABS;
   protected readonly selectedResultTab = signal('results');
-  private nextTab = 2;
 
   constructor() {
     const observer =
@@ -127,9 +144,18 @@ export class WorkspaceShell implements OnInit {
         : new ResizeObserver(([entry]) => this.splitHeight.set(entry.contentRect.height || 600));
     queueMicrotask(() => observer?.observe(this.split().nativeElement));
     inject(DestroyRef).onDestroy(() => observer?.disconnect());
+
+    // Show the selected tab's document; text edits don't re-run this.
+    effect(() => {
+      const editor = this.editor();
+      const id = this.queryTabs.selectedId();
+      if (!editor || !id) return;
+      untracked(() => editor.load(id, this.currentTab()?.text ?? ''));
+    });
   }
 
   async ngOnInit(): Promise<void> {
+    void this.queryTabs.restore();
     if (this.browserPreview) return;
     try {
       this.version.set(await this.ipc.appVersion());
@@ -155,29 +181,119 @@ export class WorkspaceShell implements OnInit {
   }
 
   protected addTab(): void {
-    const tab = newTab(this.nextTab++);
-    this.tabs.update((tabs) => [...tabs, tab]);
-    this.selectedTab.set(tab.id);
+    this.queryTabs.add();
   }
 
-  protected closeTab(id: string): void {
-    const tabs = this.tabs();
-    const index = tabs.findIndex((t) => t.id === id);
-    const rest = tabs.filter((t) => t.id !== id);
-    this.tabs.set(rest);
-    if (this.selectedTab() === id && rest.length > 0) {
-      this.selectedTab.set(rest[Math.min(index, rest.length - 1)].id);
+  /** Closes the tab after confirming unsaved changes; its session and draft go too. */
+  protected async closeTab(id: string): Promise<void> {
+    const tab = this.queryTabs.tabs().find((t) => t.id === id);
+    if (!tab) return;
+    if (this.queryTabs.isDirty(tab)) {
+      const ref = this.dialog.open<ConfirmDialog, ConfirmData, boolean>(ConfirmDialog, {
+        label: 'Close tab with unsaved changes',
+        data: {
+          title: 'Close tab with unsaved changes',
+          message: `${tab.title} has changes that aren't saved. Closing it discards them.`,
+          confirmLabel: 'Discard and close',
+          danger: true,
+        },
+      });
+      if (!(await firstValueFrom(ref.closed))) return;
+    }
+    this.editor()?.forget(id);
+    await this.queryTabs.close(id);
+  }
+
+  protected onTextChange(text: string): void {
+    const id = this.queryTabs.selectedId();
+    if (id) this.queryTabs.setText(id, text);
+  }
+
+  /** Ctrl/Cmd+S: stores the tab's draft and binding locally. */
+  protected async saveDraft(): Promise<void> {
+    const id = this.queryTabs.selectedId();
+    if (!id) return;
+    const error = await this.queryTabs.save(id);
+    if (error) {
+      this.queryTabs.setMessage(id, {
+        severity: 'error',
+        title: 'The draft was not saved',
+        detail: describeError(error).title,
+      });
+      this.selectedResultTab.set('messages');
     }
   }
 
-  protected saveDraft(sql: string): void {
-    const id = this.selectedTab();
-    this.tabs.update((tabs) => tabs.map((t) => (t.id === id ? { ...t, draft: sql } : t)));
+  protected bindProfile(profileId: string): void {
+    const id = this.queryTabs.selectedId();
+    if (id) this.queryTabs.bind(id, profileId || null);
+  }
+
+  protected runFromToolbar(): void {
+    const request = this.editor()?.runRequest();
+    if (request) void this.run(request);
+  }
+
+  /**
+   * Run: the selection, else the whole editor, as exactly one statement. Anything else
+   * is rejected here and nothing reaches the backend. Execution itself is B13.
+   */
+  protected async run(request: RunRequest): Promise<void> {
+    const tab = this.currentTab();
+    if (!tab) return;
+    const check = checkStatement(request.sql, request.firstLine);
+    if (check.kind !== 'single') {
+      this.queryTabs.setMessage(tab.id, { severity: 'error', ...describeStatementCheck(check) });
+      this.selectedResultTab.set('messages');
+      return;
+    }
+    const profile = this.tabProfile();
+    if (!profile) {
+      this.queryTabs.setMessage(tab.id, {
+        severity: 'error',
+        title: 'No connection for this tab',
+        detail: 'Choose a connection in the toolbar, then run again.',
+      });
+      this.selectedResultTab.set('messages');
+      return;
+    }
+    let session = await this.queryTabs.ensureSession(tab.id);
+    if (isAuthFailure(session, profile)) {
+      const password = await askPassword(this.dialog, profile);
+      if (password) session = await this.queryTabs.ensureSession(tab.id, password);
+    }
+    if ('category' in session) {
+      const target = {
+        host: profile.host,
+        port: profile.port,
+        timeoutMs: profile.connectTimeoutMs,
+      };
+      const message = describeError(session, target);
+      this.queryTabs.setMessage(tab.id, {
+        severity: 'error',
+        title: message.title,
+        detail: message.detail ?? '',
+      });
+      this.selectedResultTab.set('messages');
+      return;
+    }
+    this.queryTabs.setMessage(tab.id, {
+      severity: 'info',
+      title: 'Statement accepted',
+      detail: `One statement is ready on ${profile.name} (connection ${session.connectionId}). Running it arrives with the query executor (B13); nothing was sent yet.`,
+    });
+    this.selectedResultTab.set('messages');
   }
 
   /** F6 / Shift+F6 cycle focus through the landmark regions; Ctrl/Cmd+L focuses the editor. */
   protected onKeydown(event: KeyboardEvent): void {
     const mod = isMac() ? event.metaKey : event.ctrlKey;
+    // The editor handles Mod-s itself (and prevents the default); this covers the rest.
+    if (mod && event.key.toLowerCase() === 's' && !event.defaultPrevented) {
+      event.preventDefault();
+      void this.saveDraft();
+      return;
+    }
     if (mod && event.key.toLowerCase() === 'l') {
       event.preventDefault();
       this.editor()?.focus();
@@ -197,6 +313,6 @@ export class WorkspaceShell implements OnInit {
   }
 }
 
-function newTab(n: number): QueryTab {
-  return { id: `q${n}`, label: `query-${n}.sql`, closable: true, draft: '' };
+function isAuthFailure(result: unknown, profile: Profile): boolean {
+  return (result as AppError).category === 'authentication' && profile.passwordStorage !== 'none';
 }

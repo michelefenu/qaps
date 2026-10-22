@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
 import { AppError } from '../../../core/errors/app-error';
 import { DEFAULT_PROFILE, ProfileInput, ProfilesIpc } from '../../../core/ipc/profiles.ipc';
+import { DraftsIpc } from '../../../core/ipc/drafts.ipc';
 import { ExplorerIpc } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
 
@@ -30,6 +31,7 @@ export class E2ePage implements OnInit {
   private readonly profiles = inject(ProfilesIpc);
   private readonly settings = inject(SettingsIpc);
   private readonly explorer = inject(ExplorerIpc);
+  private readonly drafts = inject(DraftsIpc);
   private readonly route = inject(ActivatedRoute);
   protected readonly steps = signal<Step[]>([]);
 
@@ -189,6 +191,18 @@ export class E2ePage implements OnInit {
       !(await this.explorer.sessionClose(session.sessionId)),
     );
 
+    // B12: a draft bound to the profile, unbound when the profile goes.
+    const tabId = crypto.randomUUID();
+    const sql = "SELECT 'é;' -- ✓\n";
+    const draft = { tabId, title: 'query-e2e.sql', profileId: id, sql, position: 99 };
+    const saved = await this.drafts.save(draft);
+    this.record('draft save', saved.profileId === id && saved.sql === sql);
+    await this.expectError(
+      'oversized draft rejected',
+      this.drafts.save({ ...draft, sql: 'x'.repeat(1024 * 1024 + 1) }),
+      (e) => e.category === 'validation' && e.reason === 'sql',
+    );
+
     const outcome = await this.profiles.delete(created.id);
     this.record('delete', outcome.deleted && !outcome.secretError, outcome);
     await this.expectError(
@@ -201,6 +215,13 @@ export class E2ePage implements OnInit {
       this.profiles.test(input, null, created.id),
       (e) => e.category === 'authentication',
     );
+    const kept = (await this.drafts.list()).find((d) => d.tabId === tabId);
+    this.record(
+      'draft kept, unbound after profile delete',
+      kept?.sql === sql && kept.profileId === null,
+    );
+    this.record('draft delete', await this.drafts.delete(tabId));
+
     const after = await this.profiles.list();
     this.record('list back to previous size', after.length === countBefore);
 

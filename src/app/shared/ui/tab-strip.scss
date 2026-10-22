@@ -41,6 +41,13 @@
   }
 }
 
+.tab-dirty {
+  margin-left: var(--space-1);
+  color: var(--accent-fg);
+  font-size: 0.6em;
+  vertical-align: middle;
+}
+
 .tab-badge {
   margin-left: var(--space-1);
   color: var(--accent-fg);

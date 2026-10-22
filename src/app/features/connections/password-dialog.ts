@@ -1,8 +1,10 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+import { Profile } from '../../core/ipc/profiles.ipc';
 import { Button, Input } from '../../shared/ui/button';
-import { DialogFrame } from '../../shared/ui/dialog';
+import { AppDialog, DialogFrame } from '../../shared/ui/dialog';
 
 export interface PasswordDialogData {
   profileName: string;
@@ -74,4 +76,27 @@ export class PasswordDialog {
   protected submit(): void {
     this.ref.close(this.password());
   }
+}
+
+const STORAGE_LABELS = {
+  keyring: 'saved in the system keychain',
+  session: 'kept for this session only',
+  none: 'not stored',
+} as const;
+
+/** Prompts for `profile`'s password; resolves to `undefined` when cancelled or empty. */
+export async function askPassword(
+  dialog: AppDialog,
+  profile: Profile,
+): Promise<string | undefined> {
+  const ref = dialog.open<PasswordDialog, PasswordDialogData, string>(PasswordDialog, {
+    label: 'Password required',
+    data: {
+      profileName: profile.name,
+      username: profile.username,
+      host: profile.host,
+      storageLabel: STORAGE_LABELS[profile.passwordStorage],
+    },
+  });
+  return (await firstValueFrom(ref.closed)) || undefined;
 }

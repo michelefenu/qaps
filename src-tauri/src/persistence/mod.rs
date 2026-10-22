@@ -1,9 +1,10 @@
-//! Local app state in SQLite: profiles, settings, history (TECHNICAL_ARCHITECTURE §2,
+//! Local app state in SQLite: profiles, settings, drafts, history (TECHNICAL_ARCHITECTURE §2,
 //! D018). Never secrets; see `secrets/` for passwords.
 //!
 //! All access is blocking. Tauri commands must call it through `spawn_blocking`
 //! (`Db::run`), never on the UI/main thread.
 
+pub mod drafts;
 pub mod profiles;
 pub mod settings;
 
@@ -19,7 +20,10 @@ use crate::errors::{AppError, ErrorCategory, Phase};
 pub const DB_FILE: &str = "threshold.sqlite3";
 
 /// Ordered migrations; index + 1 is the schema version stored in `PRAGMA user_version`.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_initial.sql"),
+    include_str!("migrations/0002_drafts.sql"),
+];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
@@ -152,7 +156,7 @@ mod tests {
             .pragma_query_value(None, "foreign_keys", |r| r.get(0))
             .unwrap();
         assert!(fk);
-        for table in ["profiles", "settings", "query_history"] {
+        for table in ["profiles", "settings", "query_history", "drafts"] {
             assert!(!columns(&conn, table).is_empty(), "{table} exists");
         }
     }

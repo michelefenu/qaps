@@ -18,7 +18,7 @@ import { EnvBadge } from '../../shared/ui/env-badge';
 import { Icon, IconName } from '../../shared/ui/icon';
 import { ConnectionsStore } from './connections.store';
 import { ExplorerStore, Load, schemaKey, tableKey } from './explorer.store';
-import { PasswordDialog, PasswordDialogData } from './password-dialog';
+import { askPassword } from './password-dialog';
 import { ProfileDialog, ProfileDialogData } from './profile-dialog';
 
 type RowKind = 'profile' | 'schema' | 'group' | 'table' | 'column' | 'status';
@@ -47,12 +47,6 @@ interface Row {
 
 /** Host, port and connect timeout for error wording. */
 const target = (p: Profile) => ({ host: p.host, port: p.port, timeoutMs: p.connectTimeoutMs });
-
-const STORAGE_LABELS = {
-  keyring: 'saved in the system keychain',
-  session: 'kept for this session only',
-  none: 'not stored',
-} as const;
 
 /**
  * Connections and schema tree (WAI-ARIA tree, B11). One tab stop; arrows move,
@@ -322,16 +316,7 @@ export class SchemaTree {
   async connect(p: Profile): Promise<void> {
     const error = await this.explorer.connect(p.id);
     if (error?.category !== 'authentication' || p.passwordStorage === 'none') return;
-    const ref = this.dialog.open<PasswordDialog, PasswordDialogData, string>(PasswordDialog, {
-      label: 'Password required',
-      data: {
-        profileName: p.name,
-        username: p.username,
-        host: p.host,
-        storageLabel: STORAGE_LABELS[p.passwordStorage],
-      },
-    });
-    const password = await firstValueFrom(ref.closed);
+    const password = await askPassword(this.dialog, p);
     if (password) await this.explorer.connect(p.id, password);
   }
 

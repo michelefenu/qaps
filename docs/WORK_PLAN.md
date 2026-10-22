@@ -174,13 +174,14 @@ Rules for every batch:
 
 ## B12 — Query tabs + editor
 **Depends on:** B11
-- [ ] Tabs bound to a connection/session; draft text kept per tab (saved locally on Ctrl/Cmd+S)
-- [ ] Editor integration from B06 with theme
-- [ ] Run selection, else whole editor
-- [ ] Single-statement validator (respects quotes, backticks, comments, `--`/`#`/`/* */`); multi-statement → actionable MVP-limit message
-- [ ] Unit tests for the validator
+- [x] Tabs bound to a connection/session; draft text kept per tab (saved locally on Ctrl/Cmd+S)
+- [x] Editor integration from B06 with theme
+- [x] Run selection, else whole editor
+- [x] Single-statement validator (respects quotes, backticks, comments, `--`/`#`/`/* */`); multi-statement → actionable MVP-limit message
+- [x] Unit tests for the validator
 
 **Verify:** validator tests pass; multi-statement script is rejected without executing anything.
+**Result (2026-10-22):** passed. The validator has 11 tests (quotes, escapes, backticks, all comment forms, `5--1`, executable/hint comments, unterminated tokens, `DELIMITER`, CRLF). A shell test types a two-statement script, clicks Run and checks the message names line 3 and that `session_open` was never called; a single statement then opens exactly one session. The `/dev/e2e` run in the real app passes 27/27 steps (4 new draft steps, with the v1→v2 migration on the existing dev DB). Checked in Chrome: the rejection message, the unsaved dot, and text kept across tab switches. Statement execution itself is B13. Tests: 58 Rust unit (3 new), 19 Rust integration, 63 Vitest (19 new).
 
 ## B13 — Query executor + state machine
 **Depends on:** B12, B04, B05

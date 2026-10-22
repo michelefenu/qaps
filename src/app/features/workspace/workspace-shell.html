@@ -50,9 +50,9 @@
         label="Query tabs"
         idPrefix="query"
         addLabel="New query tab"
-        [tabs]="tabs()"
-        [selected]="selectedTab()"
-        (selectedChange)="selectedTab.set($event)"
+        [tabs]="tabItems()"
+        [selected]="queryTabs.selectedId() ?? ''"
+        (selectedChange)="queryTabs.select($event)"
         (closeTab)="closeTab($event)"
         (addTab)="addTab()"
       />
@@ -69,10 +69,37 @@
             [style.flex-basis.%]="prefs().editorFraction * 100"
           >
             <div class="toolbar" role="toolbar" aria-label="Query actions">
-              <button appButton variant="primary" disabled title="Connect to a database first">
+              <button
+                appButton
+                variant="primary"
+                [disabled]="!tabProfile() || tab.session.status === 'opening'"
+                [title]="
+                  tabProfile()
+                    ? 'Run the selection, or the whole editor'
+                    : 'Choose a connection first'
+                "
+                (click)="runFromToolbar()"
+              >
                 <app-icon name="play" [size]="12" /> Run <span class="kbd">{{ modKey }}+Enter</span>
               </button>
               <button appButton disabled><app-icon name="stop" [size]="12" /> Stop</button>
+              <label class="schema">
+                <span class="label">Connection</span>
+                <select
+                  appSelect
+                  aria-label="Connection for this tab"
+                  [value]="tab.profileId ?? ''"
+                  (change)="bindProfile($any($event.target).value)"
+                >
+                  <option value="">None</option>
+                  @for (p of connections.profiles(); track p.id) {
+                    <option [value]="p.id" [selected]="p.id === tab.profileId">{{ p.name }}</option>
+                  }
+                </select>
+              </label>
+              @if (tabProfile(); as p) {
+                <app-env-badge [env]="p.environment" />
+              }
               <label class="schema">
                 <span class="label">Schema</span>
                 <select appSelect disabled aria-label="Schema">
@@ -82,9 +109,13 @@
               <span class="spacer"></span>
               <span class="elapsed" aria-label="Elapsed time">00:00.00</span>
             </div>
-            @for (t of [tab]; track t.id) {
-              <app-sql-editor class="editor" [initialDoc]="t.draft" (save)="saveDraft($event)" />
-            }
+            <app-sql-editor
+              class="editor"
+              [initialDoc]="tab.text"
+              (docChange)="onTextChange($event)"
+              (save)="saveDraft()"
+              (run)="run($event)"
+            />
           </section>
 
           <app-splitter
@@ -118,7 +149,20 @@
                   <p class="empty">Run a query to see results here.</p>
                 }
                 @case ('messages') {
-                  <p class="empty">No messages.</p>
+                  @if (tab.message; as m) {
+                    <div
+                      class="message"
+                      [class.error]="m.severity === 'error'"
+                      [attr.role]="m.severity === 'error' ? 'alert' : 'status'"
+                    >
+                      <p class="message-title">{{ m.title }}</p>
+                      @if (m.detail) {
+                        <p class="message-detail">{{ m.detail }}</p>
+                      }
+                    </div>
+                  } @else {
+                    <p class="empty">No messages.</p>
+                  }
                 }
                 @case ('info') {
                   <p class="empty">No query has run in this tab.</p>

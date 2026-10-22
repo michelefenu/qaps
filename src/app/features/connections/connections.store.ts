@@ -9,6 +9,8 @@ export class ConnectionsStore {
   private readonly ipc = inject(ProfilesIpc);
   readonly profiles = signal<Profile[]>([]);
   readonly loading = signal(false);
+  /** The list has been loaded at least once, so a missing id means a deleted profile. */
+  readonly loaded = signal(false);
   readonly error = signal<AppError | null>(null);
   /** `npm start` without Tauri: profiles cannot be stored. */
   readonly available = isTauri();
@@ -18,6 +20,7 @@ export class ConnectionsStore {
     this.loading.set(true);
     try {
       this.profiles.set(await this.ipc.list());
+      this.loaded.set(true);
       this.error.set(null);
     } catch (err) {
       this.error.set(err as AppError);

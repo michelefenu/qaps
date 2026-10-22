@@ -3,6 +3,7 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
+  closeCompletion,
   completionKeymap,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -14,7 +15,7 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
-import { EditorState, Prec } from '@codemirror/state';
+import { EditorState, Extension, Prec } from '@codemirror/state';
 import {
   drawSelection,
   EditorView,
@@ -88,9 +89,19 @@ const editorTheme = EditorView.theme({
 /** Editor shortcuts reported to the host (see UX_SPEC §6, D010). */
 export type EditorShortcut = 'run' | 'save' | 'escape';
 
+/** Text to run: the selection if non-empty, otherwise the whole document. */
+export interface RunRequest {
+  sql: string;
+  /** Editor line (1-based) where `sql` starts, for messages that cite lines. */
+  firstLine: number;
+}
+
 /**
  * CodeMirror 6 SQL editor (MySQL dialect): line numbers, highlighting, bracket
  * matching, keyword completion. `Mod` is Cmd on macOS and Ctrl elsewhere.
+ *
+ * One view serves several documents: `load(key, text)` swaps in that key's editor
+ * state, so each query tab keeps its own undo history, selection and scroll position.
  */
 @Component({
   selector: 'app-sql-editor',
@@ -109,21 +120,25 @@ export class SqlEditor implements OnInit, OnDestroy {
 
   readonly initialDoc = input('');
   /** Mod-Enter: the selection if non-empty, otherwise the whole document. */
-  readonly run = output<string>();
+  readonly run = output<RunRequest>();
   readonly save = output<string>();
   readonly shortcut = output<EditorShortcut>();
+  /** Every edit of the current document (not emitted by `load`). */
+  readonly docChange = output<string>();
 
   private view: EditorView | null = null;
+  private extensions: Extension[] = [];
+  private currentKey: string | null = null;
+  private readonly states = new Map<string, EditorState>();
 
   ngOnInit(): void {
     const appKeymap = keymap.of([
       {
         key: 'Mod-Enter',
         preventDefault: true,
-        run: (view) => {
-          const { from, to } = view.state.selection.main;
+        run: () => {
           this.shortcut.emit('run');
-          this.run.emit(from === to ? view.state.doc.toString() : view.state.sliceDoc(from, to));
+          this.run.emit(this.runRequest());
           return true;
         },
       },
@@ -146,39 +161,71 @@ export class SqlEditor implements OnInit, OnDestroy {
       },
     ]);
 
+    this.extensions = [
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      history(),
+      drawSelection(),
+      indentOnInput(),
+      syntaxHighlighting(sqlHighlight),
+      bracketMatching(),
+      closeBrackets(),
+      autocompletion(),
+      highlightActiveLine(),
+      sql({ dialect: MySQL, upperCaseKeywords: true }),
+      Prec.highest(appKeymap),
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap]),
+      EditorView.contentAttributes.of({ 'aria-label': 'SQL editor' }),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) this.docChange.emit(update.state.doc.toString());
+      }),
+      editorTheme,
+    ];
     this.view = new EditorView({
       parent: this.host.nativeElement,
-      state: EditorState.create({
-        doc: this.initialDoc(),
-        extensions: [
-          lineNumbers(),
-          highlightActiveLineGutter(),
-          history(),
-          drawSelection(),
-          indentOnInput(),
-          syntaxHighlighting(sqlHighlight),
-          bracketMatching(),
-          closeBrackets(),
-          autocompletion(),
-          highlightActiveLine(),
-          sql({ dialect: MySQL, upperCaseKeywords: true }),
-          Prec.highest(appKeymap),
-          keymap.of([
-            ...closeBracketsKeymap,
-            ...defaultKeymap,
-            ...historyKeymap,
-            ...completionKeymap,
-          ]),
-          EditorView.contentAttributes.of({ 'aria-label': 'SQL editor' }),
-          editorTheme,
-        ],
-      }),
+      state: EditorState.create({ doc: this.initialDoc(), extensions: this.extensions }),
     });
   }
 
   ngOnDestroy(): void {
     this.view?.destroy();
     this.view = null;
+  }
+
+  /**
+   * Shows document `key`. Its earlier state is reused when its text still equals `text`;
+   * otherwise a fresh state starts from `text`.
+   */
+  load(key: string, text: string): void {
+    const view = this.view;
+    if (!view || key === this.currentKey) return;
+    if (this.currentKey !== null) {
+      // A completion popup belongs to the moment, not to the stored document.
+      closeCompletion(view);
+      this.states.set(this.currentKey, view.state);
+    }
+    const cached = this.states.get(key);
+    view.setState(
+      cached && cached.doc.toString() === text
+        ? cached
+        : EditorState.create({ doc: text, extensions: this.extensions }),
+    );
+    this.currentKey = key;
+  }
+
+  /** Drops a closed document's state. */
+  forget(key: string): void {
+    this.states.delete(key);
+    if (key === this.currentKey) this.currentKey = null;
+  }
+
+  /** The selection if non-empty, otherwise the whole document. */
+  runRequest(): RunRequest {
+    const state = this.view?.state;
+    if (!state) return { sql: '', firstLine: 1 };
+    const { from, to } = state.selection.main;
+    if (from === to) return { sql: state.doc.toString(), firstLine: 1 };
+    return { sql: state.sliceDoc(from, to), firstLine: state.doc.lineAt(from).number };
   }
 
   focus(): void {

@@ -14,6 +14,10 @@
         (keydown)="onKeydown($event, i)"
       >
         {{ tab.label }}
+        @if (tab.dirty) {
+          <span class="tab-dirty" aria-hidden="true">●</span>
+          <span class="visually-hidden">(unsaved)</span>
+        }
         @if (tab.badge) {
           <span class="tab-badge">{{ tab.badge }}</span>
         }

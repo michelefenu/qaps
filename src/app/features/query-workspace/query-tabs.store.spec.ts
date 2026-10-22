@@ -1,0 +1,159 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { AppError } from '../../core/errors/app-error';
+import { Draft, DraftsIpc } from '../../core/ipc/drafts.ipc';
+import { ExplorerIpc, SessionInfo } from '../../core/ipc/explorer.ipc';
+import { Profile } from '../../core/ipc/profiles.ipc';
+import { ConnectionsStore } from '../connections/connections.store';
+import { ExplorerStore } from '../connections/explorer.store';
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }));
+import { QueryTabsStore } from './query-tabs.store';
+
+const info = (sessionId: string, profileId = 'p1'): SessionInfo => ({
+  sessionId,
+  profileId,
+  serverVersion: '8.4.11',
+  currentUser: 'u@%',
+  connectionId: 7,
+  tlsMode: 'required',
+  tlsCipher: 'X',
+});
+
+const draft = (tabId: string, sql: string, profileId: string | null = 'p1'): Draft => ({
+  tabId,
+  title: 'query-3.sql',
+  profileId,
+  sql,
+  position: 0,
+  updatedAtMs: 1,
+});
+
+function setup(drafts: Partial<DraftsIpc> = {}, sessions: Partial<ExplorerIpc> = {}) {
+  const profiles = signal([{ id: 'p1' }, { id: 'p2' }] as Profile[]);
+  const loaded = signal(true);
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: DraftsIpc, useValue: { list: async () => [], ...drafts } },
+      { provide: ExplorerIpc, useValue: { sessionClose: vi.fn(async () => true), ...sessions } },
+      { provide: ConnectionsStore, useValue: { profiles, loaded } },
+      { provide: ExplorerStore, useValue: { activeProfileId: signal('p1') } },
+    ],
+  });
+  return { store: TestBed.inject(QueryTabsStore), profiles };
+}
+
+describe('QueryTabsStore', () => {
+  it('restores saved drafts as clean tabs, or opens one empty tab', async () => {
+    const { store } = setup({ list: async () => [draft('a', 'SELECT 1')] });
+    await store.restore();
+    const [tab] = store.tabs();
+    expect(tab).toMatchObject({ id: 'a', text: 'SELECT 1', profileId: 'p1' });
+    expect(store.isDirty(tab)).toBe(false);
+    expect(store.selectedId()).toBe('a');
+    // Numbering continues after restored titles.
+    expect(store.add().title).toBe('query-4.sql');
+
+    TestBed.resetTestingModule();
+    const empty = setup().store;
+    await empty.restore();
+    expect(empty.tabs().map((t) => [t.title, t.profileId])).toEqual([['query-1.sql', 'p1']]);
+  });
+
+  it('keeps unsaved text per tab and saves text and binding on request', async () => {
+    const save = vi.fn(async (d: Omit<Draft, 'updatedAtMs'>) => ({ ...d, updatedAtMs: 2 }));
+    const { store } = setup({ save });
+    const a = store.add();
+    const b = store.add(null);
+    store.setText(a.id, 'SELECT 1');
+    store.setText(b.id, 'SELECT 2');
+    const tab = (id: string) => store.tabs().find((t) => t.id === id)!;
+    expect(store.isDirty(tab(a.id))).toBe(true);
+    expect(store.isDirty(store.add())).toBe(false);
+
+    expect(await store.save(b.id)).toBeNull();
+    expect(save).toHaveBeenCalledWith({
+      tabId: b.id,
+      title: 'query-2.sql',
+      profileId: null,
+      sql: 'SELECT 2',
+      position: 1,
+    });
+    expect(store.isDirty(tab(b.id))).toBe(false);
+    expect(tab(a.id).text).toBe('SELECT 1');
+    store.bind(b.id, 'p2');
+    expect(store.isDirty(tab(b.id))).toBe(true);
+  });
+
+  it('reports a failed save and stays dirty', async () => {
+    const error = { category: 'storage', summary: 'disk', phase: 'persist' } as AppError;
+    const { store } = setup({ save: async () => Promise.reject(error) });
+    const tab = store.add();
+    store.setText(tab.id, 'x');
+    expect(await store.save(tab.id)).toBe(error);
+    expect(store.storageError()).toBe(error);
+    expect(store.isDirty(store.tabs()[0])).toBe(true);
+  });
+
+  it('opens one session per tab, reuses it, and closes it on rebind and close', async () => {
+    const sessionOpen = vi.fn(async (profileId: string) => info(`s-${profileId}`, profileId));
+    const sessionClose = vi.fn(async () => true);
+    const del = vi.fn(async () => true);
+    const { store } = setup({ delete: del }, { sessionOpen, sessionClose });
+    const tab = store.add();
+    const [first, second] = await Promise.all([
+      store.ensureSession(tab.id),
+      store.ensureSession(tab.id),
+    ]);
+    expect(first).toEqual(info('s-p1'));
+    expect(second).toBe(first);
+    expect(await store.ensureSession(tab.id)).toEqual(info('s-p1'));
+    expect(sessionOpen).toHaveBeenCalledTimes(1);
+
+    store.bind(tab.id, 'p2');
+    expect(sessionClose).toHaveBeenCalledWith('s-p1');
+    expect(store.tabs()[0].session).toEqual({ status: 'none' });
+    await store.ensureSession(tab.id);
+    await store.close(tab.id);
+    expect(sessionClose).toHaveBeenCalledWith('s-p2');
+    expect(del).not.toHaveBeenCalled(); // never saved
+    expect(store.tabs()).toEqual([]);
+    expect(store.selectedId()).toBeNull();
+  });
+
+  it('closes a session that finishes opening after its tab moved on', async () => {
+    let resolve!: (s: SessionInfo) => void;
+    const sessionOpen = vi.fn(() => new Promise<SessionInfo>((r) => (resolve = r)));
+    const sessionClose = vi.fn(async () => true);
+    const { store } = setup({}, { sessionOpen, sessionClose });
+    const tab = store.add();
+    const pending = store.ensureSession(tab.id);
+    expect(store.tabs()[0].session).toEqual({ status: 'opening' });
+    store.bind(tab.id, 'p2');
+    resolve(info('orphan'));
+    expect(await pending).toMatchObject({ category: 'validation' });
+    expect(sessionClose).toHaveBeenCalledWith('orphan');
+    expect(store.tabs()[0].session).toEqual({ status: 'none' });
+  });
+
+  it('keeps a failed open as the tab state and refuses unbound tabs', async () => {
+    const error = { category: 'authentication', summary: 'denied' } as AppError;
+    const { store } = setup({}, { sessionOpen: () => Promise.reject(error) });
+    const tab = store.add();
+    expect(await store.ensureSession(tab.id)).toBe(error);
+    expect(store.tabs()[0].session).toEqual({ status: 'error', error });
+    const loose = store.add(null);
+    expect(await store.ensureSession(loose.id)).toMatchObject({ reason: 'session' });
+  });
+
+  it('unbinds tabs whose profile was deleted and deletes saved drafts on close', async () => {
+    const del = vi.fn(async () => true);
+    const { store, profiles } = setup({ list: async () => [draft('a', 'x', 'p2')], delete: del });
+    await store.restore();
+    profiles.set([{ id: 'p1' }] as Profile[]);
+    TestBed.tick();
+    expect(store.tabs()[0].profileId).toBeNull();
+    await store.close('a');
+    expect(del).toHaveBeenCalledWith('a');
+  });
+});

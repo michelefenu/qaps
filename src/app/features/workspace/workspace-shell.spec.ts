@@ -1,14 +1,31 @@
 import { TestBed } from '@angular/core/testing';
 import { AppIpc } from '../../core/ipc/app.ipc';
 import { DEFAULT_PROFILE, ProfilesIpc } from '../../core/ipc/profiles.ipc';
+import { By } from '@angular/platform-browser';
+import { DraftsIpc } from '../../core/ipc/drafts.ipc';
+import { ExplorerIpc } from '../../core/ipc/explorer.ipc';
 import { ExplorerStore } from '../connections/explorer.store';
+import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }));
 import { WorkspaceShell } from './workspace-shell';
 
+const local = {
+  ...DEFAULT_PROFILE,
+  id: 'p1',
+  name: 'db-local',
+  sortOrder: 0,
+  createdAtMs: 0,
+  updatedAtMs: 0,
+};
+
 describe('WorkspaceShell', () => {
-  beforeEach(() => localStorage.clear());
+  let sessionIpc: Partial<ExplorerIpc>;
+  beforeEach(() => {
+    localStorage.clear();
+    sessionIpc = {};
+  });
 
   async function render(ipc: Partial<AppIpc>) {
     await TestBed.configureTestingModule({
@@ -16,6 +33,8 @@ describe('WorkspaceShell', () => {
       providers: [
         { provide: AppIpc, useValue: ipc },
         { provide: ProfilesIpc, useValue: { list: async () => [] } },
+        { provide: DraftsIpc, useValue: { list: async () => [] } },
+        { provide: ExplorerIpc, useValue: sessionIpc },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(WorkspaceShell);
@@ -118,5 +137,48 @@ describe('WorkspaceShell', () => {
     expect(el.querySelector('footer')?.textContent).toContain(
       'Connected · MySQL 8.4.11 · ops@% · TLS verified',
     );
+  });
+
+  it('rejects a multi-statement run without calling the backend', async () => {
+    const sessionOpen = vi.fn(async () => ({
+      sessionId: 's1',
+      profileId: 'p1',
+      serverVersion: '8.4.11',
+      currentUser: 'u@%',
+      connectionId: 12,
+      tlsMode: 'required' as const,
+      tlsCipher: 'X',
+    }));
+    sessionIpc = { sessionOpen };
+    TestBed.overrideProvider(ProfilesIpc, { useValue: { list: async () => [local] } });
+    const { fixture, el } = await render(ok);
+    TestBed.inject(ExplorerStore).activeProfileId.set('p1');
+    el.querySelector<HTMLButtonElement>('[aria-label="New query tab"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const select = el.querySelector<HTMLSelectElement>('[aria-label="Connection for this tab"]')!;
+    expect(select.value).toBe('p1');
+
+    const view = fixture.debugElement.query(By.directive(SqlEditor)).componentInstance.editorView!;
+    const type = (text: string) =>
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    const run = async () => {
+      el.querySelector<HTMLButtonElement>('[role="toolbar"] button')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return el.querySelector('.result-panel')!.textContent ?? '';
+    };
+
+    type("SELECT 'a;b';\n-- next\nDELETE FROM t");
+    const rejected = await run();
+    expect(rejected).toContain('2 statements found');
+    expect(rejected).toContain('line 3');
+    expect(sessionOpen).not.toHaveBeenCalled();
+
+    type('SELECT 1;');
+    expect(await run()).toContain('Statement accepted');
+    expect(sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null);
+    const tab = el.querySelector('[aria-label="Query tabs"] [aria-selected="true"]');
+    expect(tab?.textContent).toContain('(unsaved)');
   });
 });

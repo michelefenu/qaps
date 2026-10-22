@@ -5,7 +5,7 @@ import { completionStatus, startCompletion } from '@codemirror/autocomplete';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { CellValue, ColumnInfo } from '../../../core/ipc/cell-value';
 import { RowStreamIpc } from '../../../core/ipc/row-stream';
-import { EditorShortcut, SqlEditor } from '../../query-workspace/sql-editor/sql-editor';
+import { EditorShortcut, RunRequest, SqlEditor } from '../../query-workspace/sql-editor/sql-editor';
 import { ResultsGrid } from '../../results-grid/results-grid';
 import { frameOrTimeout, FrameStats, measureFrames, nextFrame } from './frame-stats';
 
@@ -153,8 +153,8 @@ export class EditorGridLab implements OnInit {
     this.logKey(`editor shortcut: ${shortcut}`);
   }
 
-  protected onRun(sqlText: string): void {
-    this.lastRun.set(sqlText.slice(0, 200));
+  protected onRun(request: RunRequest): void {
+    this.lastRun.set(request.sql.slice(0, 200));
   }
 
   protected async load(): Promise<LoadResult> {

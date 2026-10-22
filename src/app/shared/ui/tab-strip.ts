@@ -15,6 +15,8 @@ export interface TabItem {
   closable?: boolean;
   /** Short state hint shown after the label, e.g. "running". */
   badge?: string;
+  /** Unsaved changes: a dot after the label, announced as "unsaved". */
+  dirty?: boolean;
 }
 
 /**

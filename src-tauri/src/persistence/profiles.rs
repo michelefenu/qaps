@@ -266,12 +266,12 @@ fn from_row(row: &Row) -> rusqlite::Result<Profile> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::errors::ErrorCategory;
     use crate::persistence::Db;
 
-    fn input(name: &str) -> ProfileInput {
+    pub(crate) fn input(name: &str) -> ProfileInput {
         ProfileInput {
             name: name.into(),
             environment: Environment::Local,
