@@ -6,18 +6,28 @@ import { ExplorerIpc, SessionInfo } from '../../core/ipc/explorer.ipc';
 import { ConnectionsStore } from '../connections/connections.store';
 import { ExplorerStore } from '../connections/explorer.store';
 
-/** The tab's own MySQL session (D020); opened on first use, never shared. */
+/**
+ * The tab's own MySQL session (D020); opened on first use, never shared. `discarded`:
+ * a statement broke it, and only an explicit Reconnect opens the next one (B14).
+ */
 export type TabSession =
   | { status: 'none' }
   | { status: 'opening' }
   | { status: 'open'; info: SessionInfo }
-  | { status: 'error'; error: AppError };
+  | { status: 'error'; error: AppError }
+  | { status: 'discarded'; error: AppError };
+
+/** Recovery actions a message can offer. There is deliberately no Retry (UX_SPEC §4). */
+export type MessageAction = 'reconnect';
 
 /** Latest notice for the tab's Messages panel. */
 export interface TabMessage {
   severity: 'error' | 'info';
   title: string;
   detail: string;
+  actions?: MessageAction[];
+  /** What happened since, e.g. the result of Reconnect. */
+  note?: string;
 }
 
 export interface QueryTab {
@@ -175,13 +185,15 @@ export class QueryTabsStore {
 
   /**
    * The tab's open session, opening one if needed. Returns an `AppError` instead of
-   * throwing; `password` is a typed password after an authentication failure.
+   * throwing; `password` is a typed password after an authentication failure. A
+   * discarded session is not replaced here: that takes `reconnect`.
    */
   async ensureSession(id: string, password: string | null = null): Promise<SessionInfo | AppError> {
     const tab = this.find(id);
     if (!tab) return unbound('The query tab was closed');
     if (!tab.profileId) return unbound('Choose a connection for this tab first');
     if (tab.session.status === 'open') return tab.session.info;
+    if (tab.session.status === 'discarded') return tab.session.error;
     const profileId = tab.profileId;
     const key = `${id} ${profileId}`;
     const pending = this.opening.get(key);
@@ -216,13 +228,26 @@ export class QueryTabsStore {
 
   /**
    * The session broke (connection lost, desynchronised or a cancel unconfirmed): it is
-   * closed and never reused (D020). The next Run opens a new one.
+   * closed and never reused (D020). Run is refused until `reconnect`.
    */
   discardSession(id: string, error: AppError): void {
     const tab = this.find(id);
     if (!tab) return;
     this.closeSession(tab);
-    this.patch(id, { session: { status: 'error', error } });
+    this.patch(id, { session: { status: 'discarded', error } });
+  }
+
+  /**
+   * Reconnect: replaces the tab's session with a new one. Only the session changes;
+   * the editor text, messages and received rows stay, and nothing is run.
+   */
+  async reconnect(id: string, password: string | null = null): Promise<SessionInfo | AppError> {
+    const tab = this.find(id);
+    if (!tab) return unbound('The query tab was closed');
+    if (tab.session.status === 'opening') return this.ensureSession(id, password);
+    this.closeSession(tab);
+    this.patch(id, { session: { status: 'none' } });
+    return this.ensureSession(id, password);
   }
 
   private closeSession(tab: QueryTab): void {

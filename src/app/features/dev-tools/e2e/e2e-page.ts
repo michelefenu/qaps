@@ -7,7 +7,7 @@ import { EditorView } from '@codemirror/view';
 import { DraftsIpc } from '../../../core/ipc/drafts.ipc';
 import { QueryIpc } from '../../../core/ipc/query.ipc';
 import { IDLE, QueryEvent, QueryPhase, QueryRun, reduce } from '../../query-workspace/query-state';
-import { ExplorerIpc } from '../../../core/ipc/explorer.ipc';
+import { ExplorerIpc, SessionInfo } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
 
 interface Step {
@@ -50,12 +50,16 @@ export class E2ePage implements OnInit {
     await invoke('ipc_bench_report', { report });
   }
 
-  /** Runs `sql` through `query_start`, recording every phase; `stopAfterMs` presses Stop. */
+  /**
+   * Runs `sql` through `query_start`, recording every phase; `stopAfterMs` presses Stop,
+   * `confirmed` is the protected-run confirmation.
+   */
   private async query(
     profileId: string,
     sessionId: string,
     sql: string,
     stopAfterMs?: number,
+    confirmed = false,
   ): Promise<{ run: QueryRun; phases: QueryPhase[]; wallMs: number; endedAfterMs: number }> {
     let run = reduce(reduce(IDLE, { type: 'connect' }), { type: 'ready' });
     const phases: QueryPhase[] = [];
@@ -65,14 +69,20 @@ export class E2ePage implements OnInit {
     };
     const t0 = performance.now();
     let endedAt = 0;
-    const { started, consumer } = await this.queries.start(sessionId, profileId, sql, {
-      onMessage: (message) => {
-        if (message.kind === 'ended') endedAt = performance.now();
-        step({ type: 'message', message, at: performance.now() });
+    const { started, consumer } = await this.queries.start(
+      sessionId,
+      profileId,
+      sql,
+      {
+        onMessage: (message) => {
+          if (message.kind === 'ended') endedAt = performance.now();
+          step({ type: 'message', message, at: performance.now() });
+        },
+        onBatch: (_rows, seq, rowsTotal) =>
+          step({ type: 'message', message: { kind: 'batch', seq, rows: [], rowsTotal }, at: 0 }),
       },
-      onBatch: (_rows, seq, rowsTotal) =>
-        step({ type: 'message', message: { kind: 'batch', seq, rows: [], rowsTotal }, at: 0 }),
-    });
+      confirmed,
+    );
     if (stopAfterMs !== undefined) {
       await new Promise((r) => setTimeout(r, stopAfterMs));
       step({ type: 'stop' });
@@ -179,6 +189,40 @@ export class E2ePage implements OnInit {
     );
     const after = await this.query(profileId, sessionId, 'SELECT 1');
     this.record('session usable after cancel, timeout and error', after.run.phase === 'succeeded');
+  }
+
+  /**
+   * B14: a connection lost mid-statement (killed from the tab's second session) is
+   * `outcome_unknown`, not retried, and the broken session is never used again.
+   */
+  private async lossChecks(profileId: string, victim: SessionInfo, other: SessionInfo) {
+    const t0 = performance.now();
+    const lost = this.query(profileId, victim.sessionId, 'SELECT SLEEP(10)');
+    await new Promise((r) => setTimeout(r, 500));
+    const kill = await this.query(
+      profileId,
+      other.sessionId,
+      `KILL CONNECTION ${victim.connectionId}`,
+    );
+    const { run, phases } = await lost;
+    this.record(
+      'connection killed mid-statement → outcome_unknown, unsafe to retry',
+      kill.run.phase === 'succeeded' &&
+        run.phase === 'outcome_unknown' &&
+        run.error?.category === 'outcome_unknown' &&
+        run.error.retrySafety === 'unsafe' &&
+        run.cancel === null &&
+        performance.now() - t0 < 3000,
+      { phases, error: run.error?.reason, wallMs: Math.round(performance.now() - t0) },
+    );
+    const reused = await this.query(profileId, victim.sessionId, 'SELECT 1');
+    this.record(
+      'broken session refuses further statements',
+      reused.run.phase === 'disconnected' && reused.run.error?.reason === 'session_unusable',
+      reused.run.error?.reason,
+    );
+    const after = await this.query(profileId, other.sessionId, 'SELECT 1');
+    this.record('other session unaffected', after.run.phase === 'succeeded');
   }
 
   private record(name: string, ok: boolean, detail?: unknown): void {
@@ -327,6 +371,29 @@ export class E2ePage implements OnInit {
       session.sessionId,
     );
     await this.queryChecks(id, session.sessionId);
+    const second = await this.explorer.sessionOpen(id);
+    await this.lossChecks(id, session, second);
+
+    // B14: a protected profile runs nothing without the per-run confirmation.
+    await this.profiles.update(
+      created.id,
+      {
+        ...input,
+        name: moved.name,
+        passwordStorage: 'session',
+        queryTimeoutMs: 4_000,
+        protected: true,
+      },
+      null,
+    );
+    await this.expectError(
+      'protected profile refuses an unconfirmed run',
+      this.queries.start(second.sessionId, id, 'SELECT 1', { onBatch: () => undefined }),
+      (e) => e.category === 'validation' && e.reason === 'confirmation_required',
+    );
+    const confirmed = await this.query(id, second.sessionId, 'SELECT 1', undefined, true);
+    this.record('protected profile runs once confirmed', confirmed.run.phase === 'succeeded');
+    this.record('second session close', await this.explorer.sessionClose(second.sessionId));
     this.record('session close', await this.explorer.sessionClose(session.sessionId));
     this.record(
       'closed session id is gone',

@@ -1,5 +1,5 @@
 import { AppError } from '../../core/errors/app-error';
-import { StreamMessage } from '../../core/ipc/row-stream';
+import { Outcome, StreamMessage } from '../../core/ipc/row-stream';
 import {
   describeRun,
   formatElapsed,
@@ -207,6 +207,25 @@ describe('describeRun', () => {
   it('never offers a retry for an unknown outcome', () => {
     const m = describeRun(run(...started, ended('outcome_unknown')), null)!;
     expect(m.detail).toContain('has not retried it');
+    expect(m.actions).toEqual(['reconnect']);
+  });
+
+  it('offers Reconnect exactly when the run discarded the session', () => {
+    const actions = (o: Outcome, extra = {}) =>
+      describeRun(run(...started, ended(o, { error: sqlError, ...extra })), 60_000)!.actions;
+    expect(actions('disconnected')).toEqual(['reconnect']);
+    expect(actions('outcome_unknown')).toEqual(['reconnect']);
+    expect(actions('timed_out', { cancel: { reason: 'deadline', status: 'unconfirmed' } })).toEqual(
+      ['reconnect'],
+    );
+    expect(actions('timed_out', { cancel: { reason: 'deadline', status: 'confirmed' } })).toBe(
+      undefined,
+    );
+    expect(actions('cancelled', { cancel: { reason: 'stop', status: 'confirmed' } })).toBe(
+      undefined,
+    );
+    expect(actions('failed')).toBe(undefined);
+    expect(actions('succeeded')).toBe(undefined);
   });
 });
 

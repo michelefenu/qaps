@@ -1,5 +1,6 @@
 //! B13: the query executor against the compose MySQL (D022): streaming, DML results,
-//! warnings, SQL errors, the execution deadline, Stop and unconfirmed cancellation.
+//! warnings, SQL errors, the execution deadline, Stop and unconfirmed cancellation; B14:
+//! a connection lost mid-write is `outcome_unknown` and nothing is ever re-run.
 //! Needs `THRESHOLD_TEST_MYSQL_URL`; skipped when unset.
 
 use std::sync::{Arc, Mutex};
@@ -376,4 +377,74 @@ async fn an_unconfirmed_cancel_abandons_and_discards_the_session() {
     let end = ended(&m);
     assert_eq!(end["outcome"], "disconnected");
     assert_eq!(end["error"]["reason"], "session_unusable");
+}
+
+/// A plain connection to the test server, outside any session.
+async fn admin() -> mysql_async::Conn {
+    let url = std::env::var("THRESHOLD_TEST_MYSQL_URL").unwrap();
+    mysql_async::Conn::new(Opts::from_url(&url).unwrap())
+        .await
+        .expect("admin connection")
+}
+
+#[tokio::test]
+async fn a_connection_lost_mid_write_is_outcome_unknown_and_never_retried() {
+    use mysql_async::prelude::Queryable;
+    let Some(session) = open().await else { return };
+    let mut admin = admin().await;
+    admin
+        .query_drop(
+            "CREATE TABLE IF NOT EXISTS b14_lost_writes (id INT AUTO_INCREMENT PRIMARY KEY, \
+             slept INT) ENGINE = InnoDB",
+        )
+        .await
+        .unwrap();
+    admin.query_drop("TRUNCATE b14_lost_writes").await.unwrap();
+
+    // The write is in flight when its connection dies; nobody can say if it committed.
+    let target = session.facts.connection_id;
+    let killer = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        admin
+            .query_drop(format!("KILL CONNECTION {target}"))
+            .await
+            .unwrap();
+        admin
+    });
+    let m = execute(
+        &session,
+        Run::new("INSERT INTO b14_lost_writes (slept) SELECT SLEEP(3)"),
+        None,
+        real_kill(&session),
+    )
+    .await;
+    let mut admin = killer.await.unwrap();
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "outcome_unknown", "{end}");
+    assert_eq!(end["error"]["category"], "outcome_unknown");
+    assert_eq!(end["error"]["retrySafety"], "unsafe");
+    assert!(
+        !kinds(&m).contains(&"cancelRequested"),
+        "no Stop was involved"
+    );
+    assert!(
+        !session.is_usable().await,
+        "the broken session is discarded"
+    );
+
+    // The executor never re-sends: at most the one attempt reached the table, and the
+    // discarded session refuses further work without contacting the server.
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    let rows: u64 = admin
+        .query_first("SELECT COUNT(*) FROM b14_lost_writes")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(rows <= 1, "the write ran {rows} times");
+    let m = execute(&session, Run::new("SELECT 1"), None, real_kill(&session)).await;
+    assert_eq!(ended(&m)["error"]["reason"], "session_unusable");
+    admin
+        .query_drop("DROP TABLE b14_lost_writes")
+        .await
+        .unwrap();
 }

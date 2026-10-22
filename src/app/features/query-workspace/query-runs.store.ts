@@ -4,7 +4,15 @@ import { CellValue, ColumnInfo } from '../../core/ipc/cell-value';
 import { SessionInfo } from '../../core/ipc/explorer.ipc';
 import { QueryIpc } from '../../core/ipc/query.ipc';
 import { StreamEnd } from '../../core/ipc/row-stream';
-import { IDLE, isActive, isStoppable, QueryEvent, QueryRun, reduce } from './query-state';
+import {
+  breaksSession,
+  IDLE,
+  isActive,
+  isStoppable,
+  QueryEvent,
+  QueryRun,
+  reduce,
+} from './query-state';
 import { QueryTabsStore } from './query-tabs.store';
 
 /** Where a tab's rows go (its results grid). Calls are made in stream order. */
@@ -85,10 +93,16 @@ export class QueryRunsStore {
   }
 
   /**
-   * Sends the statement and follows it to its end. Resolves with the final state; never
-   * rejects (failures are states).
+   * Sends the statement once and follows it to its end. Resolves with the final state;
+   * never rejects (failures are states) and never re-sends, whatever the outcome.
+   * `confirmed`: the user confirmed this run of a protected profile.
    */
-  async start(tabId: string, session: SessionInfo, sql: string): Promise<QueryRun> {
+  async start(
+    tabId: string,
+    session: SessionInfo,
+    sql: string,
+    confirmed = false,
+  ): Promise<QueryRun> {
     this.dispatch(tabId, { type: 'ready' });
     const sink = this.sinks.get(tabId) ?? NULL_SINK;
     // One chain per run keeps grid calls in stream order (columns before their rows).
@@ -96,20 +110,26 @@ export class QueryRunsStore {
     const serial = (task: () => Promise<void>) => (chain = chain.then(task));
     let end: StreamEnd;
     try {
-      const { consumer } = await this.ipc.start(session.sessionId, session.profileId, sql, {
-        onMessage: (message) =>
-          this.dispatch(tabId, { type: 'message', message, at: performance.now() }),
-        onColumns: (_index, columns) => void serial(() => sink.setColumns(columns)),
-        onBatch: (rows, seq, rowsTotal) => {
-          // Only the counter enters state; the rows themselves go to the grid.
-          this.dispatch(tabId, {
-            type: 'message',
-            message: { kind: 'batch', seq, rows: [], rowsTotal },
-            at: performance.now(),
-          });
-          return serial(() => sink.appendRows(rows));
+      const { consumer } = await this.ipc.start(
+        session.sessionId,
+        session.profileId,
+        sql,
+        {
+          onMessage: (message) =>
+            this.dispatch(tabId, { type: 'message', message, at: performance.now() }),
+          onColumns: (_index, columns) => void serial(() => sink.setColumns(columns)),
+          onBatch: (rows, seq, rowsTotal) => {
+            // Only the counter enters state; the rows themselves go to the grid.
+            this.dispatch(tabId, {
+              type: 'message',
+              message: { kind: 'batch', seq, rows: [], rowsTotal },
+              at: performance.now(),
+            });
+            return serial(() => sink.appendRows(rows));
+          },
         },
-      });
+        confirmed,
+      );
       end = await consumer.done;
     } catch (err) {
       const run = this.get(tabId);
@@ -134,11 +154,7 @@ export class QueryRunsStore {
       }
       return this.get(tabId);
     }
-    if (
-      end.outcome === 'disconnected' ||
-      end.outcome === 'outcome_unknown' ||
-      end.cancel?.status === 'unconfirmed'
-    ) {
+    if (breaksSession({ phase: end.outcome, cancel: end.cancel ?? null })) {
       this.tabs.discardSession(tabId, end.error ?? (this.get(tabId).error as AppError));
     }
     return this.get(tabId);

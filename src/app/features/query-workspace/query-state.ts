@@ -208,13 +208,26 @@ export interface RunMessage {
   severity: 'error' | 'info';
   title: string;
   detail: string;
+  /** Reconnect when the run discarded the session. Never a Retry. */
+  actions?: 'reconnect'[];
 }
+
+/** The run left the tab's session unusable (D022): it is discarded and needs Reconnect. */
+export const breaksSession = (run: Pick<QueryRun, 'phase' | 'cancel'>) =>
+  run.phase === 'disconnected' ||
+  run.phase === 'outcome_unknown' ||
+  run.cancel?.status === 'unconfirmed';
 
 /**
  * Messages-panel wording for a finished run (UX_SPEC §4). Driver text appears only
- * as detail, never as the headline.
+ * as detail, never as the headline. A run that discarded the session offers Reconnect.
  */
 export function describeRun(run: QueryRun, deadlineMs: number | null): RunMessage | null {
+  const message = describeOutcome(run, deadlineMs);
+  return message && breaksSession(run) ? { ...message, actions: ['reconnect'] } : message;
+}
+
+function describeOutcome(run: QueryRun, deadlineMs: number | null): RunMessage | null {
   const seconds = (ms: number) => `${Math.round(ms / 100) / 10} s`;
   const took = run.elapsedMs === null ? '' : ` in ${seconds(run.elapsedMs)}`;
   const cancelNote = (): string => {
@@ -224,7 +237,7 @@ export function describeRun(run: QueryRun, deadlineMs: number | null): RunMessag
       case 'confirmed':
         return ' MySQL confirmed the cancellation.';
       case 'unconfirmed':
-        return ' MySQL did not confirm the cancellation within 5 s, so the connection was discarded. Open a new one before running more statements.';
+        return ' MySQL did not confirm the cancellation within 5 s, so the connection was discarded. Reconnect before running more statements.';
       case 'failed':
         return ` The cancellation request could not be delivered (${describeError(c.error!).title.toLowerCase()}).`;
       default:
@@ -305,7 +318,7 @@ export function describeRun(run: QueryRun, deadlineMs: number | null): RunMessag
         title: m?.title ?? 'The connection is no longer usable',
         detail:
           (m?.detail ? m.detail + ' ' : '') +
-          'This tab needs a new connection; choose the connection again to open one.',
+          'Threshold SQL has not retried the statement. Reconnect to open a new connection for this tab.',
       };
     }
     default:

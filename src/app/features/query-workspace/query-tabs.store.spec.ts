@@ -146,6 +146,30 @@ describe('QueryTabsStore', () => {
     expect(await store.ensureSession(loose.id)).toMatchObject({ reason: 'session' });
   });
 
+  it('keeps a discarded session until an explicit reconnect, which runs nothing', async () => {
+    let n = 0;
+    const sessionOpen = vi.fn(async () => info(`s${++n}`));
+    const sessionClose = vi.fn(async () => true);
+    const { store } = setup({}, { sessionOpen, sessionClose });
+    const tab = store.add();
+    store.setText(tab.id, 'UPDATE t SET a = 1');
+    await store.ensureSession(tab.id);
+    const lost = { category: 'outcome_unknown', summary: 'lost' } as AppError;
+    store.discardSession(tab.id, lost);
+    expect(sessionClose).toHaveBeenCalledWith('s1');
+    expect(store.tabs()[0].session).toEqual({ status: 'discarded', error: lost });
+    // Run's path never replaces it on its own.
+    expect(await store.ensureSession(tab.id)).toBe(lost);
+    expect(sessionOpen).toHaveBeenCalledTimes(1);
+
+    expect(await store.reconnect(tab.id)).toEqual(info('s2'));
+    expect(sessionOpen).toHaveBeenCalledTimes(2);
+    expect(store.tabs()[0]).toMatchObject({
+      text: 'UPDATE t SET a = 1',
+      session: { status: 'open' },
+    });
+  });
+
   it('unbinds tabs whose profile was deleted and deletes saved drafts on close', async () => {
     const del = vi.fn(async () => true);
     const { store, profiles } = setup({ list: async () => [draft('a', 'x', 'p2')], delete: del });

@@ -14,13 +14,15 @@ export interface StartedQuery {
 export class QueryIpc {
   /**
    * Starts one statement on the tab's session. Progress goes to `handlers`; the
-   * consumer's `done` resolves with the terminal `ended` message.
+   * consumer's `done` resolves with the terminal `ended` message. `confirmed` says the
+   * user confirmed this run; a protected profile's statement is refused without it.
    */
   async start(
     sessionId: string,
     profileId: string,
     sql: string,
     handlers: RowStreamHandlers,
+    confirmed = false,
   ): Promise<{ started: StartedQuery; consumer: RowStreamConsumer }> {
     const consumer = new RowStreamConsumer(handlers, (streamId, seq) =>
       invoke<boolean>('stream_ack', { streamId, seq }),
@@ -32,6 +34,7 @@ export class QueryIpc {
         sessionId,
         profileId,
         sql,
+        confirmed,
         onEvent: channel,
       });
       return { started, consumer };

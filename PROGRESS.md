@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B14 — Stop, timeouts, failure modes
-**Next step:** B14, first task: Stop → `cancellation_requested` → `cancelled` / unconfirmed (separate certainty field). Much of the backend and state already exists (D022, see the B14 note in WORK_PLAN), so start by verifying it in the UI.
+**Current batch:** B15 — Results grid + export
+**Next step:** B15, first task: AG Grid fed by batches (transaction append, no full rebuild). The per-tab grid from B13 already appends batches; check that it never rebuilds, then add the row/memory cap.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -22,8 +22,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B10 | Connection profiles | M1 | done | 914c814 |
 | B11 | Sessions + schema explorer | M1 | done | 23dcb55 |
 | B12 | Query tabs + editor | M2 | done | 25acf13 |
-| B13 | Query executor + state machine | M2 | done | |
-| B14 | Stop, timeouts, failure modes | M2 | todo | |
+| B13 | Query executor + state machine | M2 | done | 1e6a081 |
+| B14 | Stop, timeouts, failure modes | M2 | done | |
 | B15 | Results grid + export | M2 | todo | |
 | B16 | Query history | M3 | todo | |
 | B17 | Messages, error details, diagnostics, logs | M3 | todo | |
@@ -45,6 +45,12 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B14
+- A discarded session now needs an explicit **Reconnect** (toolbar and Messages action). Run is refused until then. Reconnect keeps the editor, the outcome message and the received rows, and runs nothing. No Retry action exists anywhere (D023).
+- **Protected profiles** confirm every run in a dialog showing the environment, profile, `user@host:port` and the exact SQL. `query_start` refuses an unconfirmed protected run (`confirmation_required`).
+- Verify passed: `/dev/e2e` 42/42 in the release app (Stop confirmed in 6 ms, deadline confirmed in 7 ms, a connection killed mid-statement → `outcome_unknown` in 506 ms with the session refusing reuse, protected refusal and confirmed run). `tests/mysql_query.rs` 9/9, including the new lost-write/no-retry test, and the frontend 86/86, including shell specs for Reconnect/no-retry and the protected dialog.
+- Not done: no screenshot of the Tauri window (the terminal still can't capture it). The UI states were checked through the shell specs, not by eye.
+
 ### 2026-10-22 — B13
 - Added `query_start`/`query_cancel` with a per-session busy check, a Rust single-statement guard, the extended stream protocol (one terminal `ended` with outcome, counters and cancel summary), and the executor. The deadline and Stop share the KILL QUERY → confirm → drain path, and `Session::exclusive` lets the executor discard a broken session (D022).
 - Frontend: the UX §3 reducer, `QueryRunsStore` (signals, live clock), a per-tab results grid, the Run↔Stop toggle, status bar, Messages and Query info.

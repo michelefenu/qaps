@@ -36,13 +36,15 @@ import { askPassword } from '../connections/password-dialog';
 import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
 import { Profile } from '../../core/ipc/profiles.ipc';
-import { QueryTabsStore } from '../query-workspace/query-tabs.store';
+import { SessionInfo } from '../../core/ipc/explorer.ipc';
+import { QueryTabsStore, TabMessage } from '../query-workspace/query-tabs.store';
 import { QueryResults } from '../query-workspace/query-results';
 import { QueryRunsStore } from '../query-workspace/query-runs.store';
 import { describeRun, formatElapsed, isActive, PHASE_LABELS } from '../query-workspace/query-state';
 import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
+import { confirmRun } from '../query-workspace/run-confirm-dialog';
 
 const RESULT_TABS: TabItem[] = [
   { id: 'results', label: 'Results' },
@@ -55,7 +57,8 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
 /**
  * Main workspace layout (UX_SPEC §2): header, connection sidebar, query tabs, editor
  * toolbar, editor/results split and status bar. F6 / Shift+F6 move between regions.
- * Query tabs are bound to a profile and own a session (B12) and run statements (B13).
+ * Query tabs are bound to a profile and own a session (B12), run statements (B13) and
+ * recover from a discarded session only through Reconnect (B14).
  */
 @Component({
   selector: 'app-workspace-shell',
@@ -166,6 +169,14 @@ export class WorkspaceShell implements OnInit {
   });
   protected readonly resultTabs = RESULT_TABS;
   protected readonly selectedResultTab = signal('results');
+  /** Tab whose session Reconnect is opening. */
+  protected readonly reconnecting = signal<string | null>(null);
+  /** The current tab's session was discarded: Run waits for Reconnect. */
+  protected readonly needsReconnect = computed(
+    () => this.currentTab()?.session.status === 'discarded',
+  );
+  /** A protected-run confirmation is open. */
+  private confirming = false;
 
   constructor() {
     const observer =
@@ -267,12 +278,13 @@ export class WorkspaceShell implements OnInit {
 
   /**
    * Run: the selection, else the whole editor, as exactly one statement (checked here,
-   * and again in Rust). Opens the tab's session if needed, then follows the statement
-   * through the UX_SPEC §3 states to its end. Nothing is ever retried.
+   * and again in Rust). A protected profile asks first, every time. Opens the tab's
+   * session if needed, then follows the statement through the UX_SPEC §3 states to its
+   * end. Nothing is ever retried, and a discarded session needs Reconnect first.
    */
   protected async run(request: RunRequest): Promise<void> {
     const tab = this.currentTab();
-    if (!tab || isActive(this.runs.get(tab.id).phase)) return;
+    if (!tab || this.confirming || isActive(this.runs.get(tab.id).phase)) return;
     const check = checkStatement(request.sql, request.firstLine);
     if (check.kind !== 'single') {
       this.queryTabs.setMessage(tab.id, { severity: 'error', ...describeStatementCheck(check) });
@@ -289,30 +301,49 @@ export class WorkspaceShell implements OnInit {
       this.selectedResultTab.set('messages');
       return;
     }
+    if (tab.session.status === 'discarded') {
+      // The outcome message (with its Reconnect action) stays; it explains why.
+      if (!tab.message?.actions?.includes('reconnect')) {
+        this.queryTabs.setMessage(tab.id, {
+          severity: 'error',
+          title: 'This tab needs a new connection',
+          detail: 'The previous connection was discarded. Reconnect, then run again.',
+          actions: ['reconnect'],
+        });
+      }
+      this.selectedResultTab.set('messages');
+      return;
+    }
+    let confirmed = false;
+    if (profile.protected) {
+      this.confirming = true;
+      try {
+        confirmed = await confirmRun(this.dialog, profile, check.sql);
+      } finally {
+        this.confirming = false;
+      }
+      if (!confirmed) {
+        this.queryTabs.setMessage(tab.id, {
+          severity: 'info',
+          title: 'Nothing was run',
+          detail: `The statement was not confirmed for ${profile.name}.`,
+        });
+        this.showResultView(tab.id, 'messages');
+        return;
+      }
+    }
     if (!this.runs.begin(tab.id)) return;
     this.queryTabs.setMessage(tab.id, null);
-    let session = await this.queryTabs.ensureSession(tab.id);
-    if (isAuthFailure(session, profile)) {
-      const password = await askPassword(this.dialog, profile);
-      if (password) session = await this.queryTabs.ensureSession(tab.id, password);
-    }
+    const session = await this.openSession(profile, (password) =>
+      this.queryTabs.ensureSession(tab.id, password),
+    );
     if ('category' in session) {
       this.runs.reject(tab.id, session);
-      const target = {
-        host: profile.host,
-        port: profile.port,
-        timeoutMs: profile.connectTimeoutMs,
-      };
-      const message = describeError(session, target);
-      this.queryTabs.setMessage(tab.id, {
-        severity: 'error',
-        title: message.title,
-        detail: [message.detail, message.hint].filter(Boolean).join('\n'),
-      });
+      this.queryTabs.setMessage(tab.id, connectMessage(session, profile));
       this.showResultView(tab.id, 'messages');
       return;
     }
-    const result = await this.runs.start(tab.id, session, check.sql);
+    const result = await this.runs.start(tab.id, session, check.sql, confirmed);
     const message = describeRun(result, profile.queryTimeoutMs);
     this.queryTabs.setMessage(tab.id, message);
     const hasRows = result.results.some((r) => r.columns.length > 0);
@@ -322,6 +353,59 @@ export class WorkspaceShell implements OnInit {
         ? 'results'
         : 'messages',
     );
+  }
+
+  /**
+   * Reconnect (B14): a new session for the tab after the old one was discarded. The
+   * editor, the outcome message and the received rows stay; nothing is run.
+   */
+  protected async reconnect(): Promise<void> {
+    const tab = this.currentTab();
+    const profile = this.tabProfile();
+    if (!tab || !profile || this.reconnecting() || isActive(this.runs.get(tab.id).phase)) return;
+    this.reconnecting.set(tab.id);
+    let session: SessionInfo | AppError;
+    try {
+      session = await this.openSession(profile, (password) =>
+        this.queryTabs.reconnect(tab.id, password),
+      );
+    } finally {
+      this.reconnecting.set(null);
+    }
+    const message = this.queryTabs.tabs().find((t) => t.id === tab.id)?.message ?? null;
+    if ('category' in session) {
+      const failed = connectMessage(session, profile);
+      this.queryTabs.setMessage(
+        tab.id,
+        message
+          ? { ...message, note: `Reconnect failed: ${failed.title}.` }
+          : { ...failed, actions: ['reconnect'] },
+      );
+    } else {
+      const note =
+        `Reconnected: new session (MySQL connection ${session.connectionId}). ` +
+        'Nothing was run again; the editor and the received rows are unchanged.';
+      this.queryTabs.setMessage(
+        tab.id,
+        message
+          ? { ...message, actions: [], note }
+          : { severity: 'info', title: 'Reconnected', detail: note },
+      );
+    }
+    this.showResultView(tab.id, 'messages');
+  }
+
+  /** Opens a session with `open`, asking for the password once if it was rejected. */
+  private async openSession(
+    profile: Profile,
+    open: (password: string | null) => Promise<SessionInfo | AppError>,
+  ): Promise<SessionInfo | AppError> {
+    let session = await open(null);
+    if (isAuthFailure(session, profile)) {
+      const password = await askPassword(this.dialog, profile);
+      if (password) session = await open(password);
+    }
+    return session;
   }
 
   /** Stop: requests KILL QUERY; Esc never stops a query (UX_SPEC §6). */
@@ -361,6 +445,17 @@ export class WorkspaceShell implements OnInit {
     const next = regions[(current + step + regions.length) % regions.length];
     next.focus();
   }
+}
+
+/** Messages-panel wording for a session that could not be opened. */
+function connectMessage(error: AppError, profile: Profile): TabMessage {
+  const target = { host: profile.host, port: profile.port, timeoutMs: profile.connectTimeoutMs };
+  const message = describeError(error, target);
+  return {
+    severity: 'error',
+    title: message.title,
+    detail: [message.detail, message.hint].filter(Boolean).join('\n'),
+  };
 }
 
 function isAuthFailure(result: unknown, profile: Profile): boolean {

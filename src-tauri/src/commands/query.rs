@@ -73,7 +73,8 @@ pub struct StartedQuery {
 
 /// Starts one statement on `session_id` (which must belong to `profile_id`) and returns
 /// at once; progress and the terminal `ended` message arrive on `on_event`. Rejects
-/// anything but a single statement before touching the session.
+/// anything but a single statement before touching the session, and refuses a protected
+/// profile's statement unless the user confirmed this run (`confirmed`, UX_SPEC §7).
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn query_start(
@@ -85,6 +86,7 @@ pub async fn query_start(
     session_id: String,
     profile_id: String,
     sql: String,
+    confirmed: Option<bool>,
     limits: Option<StreamLimits>,
     on_event: Channel<StreamMessage>,
 ) -> Result<StartedQuery, AppError> {
@@ -96,7 +98,7 @@ pub async fn query_start(
     }
     let statement = single_statement(&sql)?.to_owned();
     let session = sessions.get(&session_id, Some(&profile_id))?;
-    let deadline = {
+    let profile = {
         let id = profile_id.clone();
         db.get()?
             .run(move |conn| profiles::get(conn, &id))
@@ -105,9 +107,11 @@ pub async fn query_start(
                 AppError::validation("profile", "This connection profile no longer exists")
             })?
             .fields
-            .query_timeout_ms
-            .map(|ms| Duration::from_millis(u64::from(ms)))
     };
+    check_confirmation(profile.protected, confirmed.unwrap_or(false))?;
+    let deadline = profile
+        .query_timeout_ms
+        .map(|ms| Duration::from_millis(u64::from(ms)));
 
     let query_id = uuid::Uuid::new_v4().to_string();
     let (stop_tx, stop_rx) = mpsc::channel(4);
@@ -152,6 +156,18 @@ pub async fn query_start(
     })
 }
 
+/// A protected profile runs nothing without a confirmation for this very run; the UI
+/// asks every time (no SQL classification decides it is harmless).
+fn check_confirmation(protected: bool, confirmed: bool) -> Result<(), AppError> {
+    if protected && !confirmed {
+        return Err(AppError::validation(
+            "confirmation_required",
+            "This connection is protected: confirm the statement before it runs",
+        ));
+    }
+    Ok(())
+}
+
 /// Asks the running query to stop (KILL QUERY on a control connection). The outcome
 /// arrives on the query's channel; `false` means there was nothing to stop.
 #[tauri::command]
@@ -172,6 +188,16 @@ mod tests {
             },
             rx,
         )
+    }
+
+    #[test]
+    fn protected_profiles_need_a_confirmed_run() {
+        assert_eq!(
+            check_confirmation(true, false).unwrap_err().reason,
+            Some("confirmation_required")
+        );
+        check_confirmation(true, true).unwrap();
+        check_confirmation(false, false).unwrap();
     }
 
     #[test]

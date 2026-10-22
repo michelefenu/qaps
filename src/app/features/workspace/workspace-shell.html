@@ -89,17 +89,30 @@
                   appButton
                   variant="primary"
                   class="run-toggle"
-                  [disabled]="!tabProfile()"
+                  [disabled]="!tabProfile() || needsReconnect()"
                   [title]="
-                    tabProfile()
-                      ? 'Run the selection, or the whole editor'
-                      : 'Choose a connection first'
+                    !tabProfile()
+                      ? 'Choose a connection first'
+                      : needsReconnect()
+                        ? 'Reconnect first: the previous connection was discarded'
+                        : 'Run the selection, or the whole editor'
                   "
                   (click)="runFromToolbar()"
                 >
                   <app-icon name="play" [size]="12" /> Run
                   <span class="kbd">{{ modKey }}+Enter</span>
                 </button>
+                @if (needsReconnect() || reconnecting() === tab.id) {
+                  <button
+                    appButton
+                    class="reconnect"
+                    [disabled]="reconnecting() !== null"
+                    (click)="reconnect()"
+                  >
+                    <app-icon name="refresh" [size]="12" />
+                    {{ reconnecting() === tab.id ? 'Reconnecting…' : 'Reconnect' }}
+                  </button>
+                }
               }
               <label class="schema">
                 <span class="label">Connection</span>
@@ -189,6 +202,22 @@
                       <p class="message-title">{{ m.title }}</p>
                       @if (m.detail) {
                         <p class="message-detail">{{ m.detail }}</p>
+                      }
+                      @if (m.note) {
+                        <p class="message-note" role="status">{{ m.note }}</p>
+                      }
+                      <!-- Recovery only; a one-click Retry is never offered (UX_SPEC §4). -->
+                      @if (m.actions?.includes('reconnect') && tab.session.status !== 'open') {
+                        <div class="message-actions">
+                          <button
+                            appButton
+                            [disabled]="reconnecting() !== null || running()"
+                            (click)="reconnect()"
+                          >
+                            <app-icon name="refresh" [size]="12" />
+                            {{ reconnecting() === tab.id ? 'Reconnecting…' : 'Reconnect' }}
+                          </button>
+                        </div>
                       }
                     </div>
                   } @else {

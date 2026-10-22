@@ -198,12 +198,12 @@ Rules for every batch:
 ## B14 — Stop, timeouts, failure modes
 **Depends on:** B13
 *Note (D022):* B13 already built the shared Stop/deadline path in Rust (KILL QUERY, confirmation, drain, `cancel` summary on `ended`), the Stop button, `outcome_unknown` on a lost connection and session discarding. B14 still owns verifying each item below in the UI, the Reconnect action, protected-profile confirmation and the no-retry assertions.
-- [ ] Stop → `cancellation_requested` → `cancelled` / unconfirmed (separate certainty field)
-- [ ] Deadline → `timed_out` + cancellation outcome
-- [ ] Connection loss mid-statement → `outcome_unknown` (unless proven); no Retry button
-- [ ] Desynced session discarded; Reconnect action preserves editor + received rows
-- [ ] Protected profile: confirmation dialog before every execution (profile/env + SQL preview)
-- [ ] No automatic retries anywhere (assert in tests)
+- [x] Stop → `cancellation_requested` → `cancelled` / unconfirmed (separate certainty field)
+- [x] Deadline → `timed_out` + cancellation outcome
+- [x] Connection loss mid-statement → `outcome_unknown` (unless proven); no Retry button
+- [x] Desynced session discarded; Reconnect action preserves editor + received rows
+- [x] Protected profile: confirmation dialog before every execution (profile/env + SQL preview)
+- [x] No automatic retries anywhere (assert in tests)
 
 **Verify:** each terminal state reachable and visibly distinct; protected confirmation always shown.
 

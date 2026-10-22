@@ -147,7 +147,7 @@ describe('WorkspaceShell', () => {
   });
 
   /** A tab bound to `local`, with helpers to type, press the run toggle and read panels. */
-  async function workspace() {
+  async function workspace(profile = local) {
     const sessionOpen = vi.fn(async () => ({
       sessionId: 's1',
       profileId: 'p1',
@@ -169,7 +169,7 @@ describe('WorkspaceShell', () => {
     );
     const cancel = vi.fn(async () => true);
     TestBed.overrideProvider(QueryIpc, { useValue: { start, cancel } });
-    TestBed.overrideProvider(ProfilesIpc, { useValue: { list: async () => [local] } });
+    TestBed.overrideProvider(ProfilesIpc, { useValue: { list: async () => [profile] } });
     const { fixture, el } = await render(ok);
     TestBed.inject(ExplorerStore).activeProfileId.set('p1');
     el.querySelector<HTMLButtonElement>('[aria-label="New query tab"]')!.click();
@@ -184,7 +184,10 @@ describe('WorkspaceShell', () => {
     };
     return {
       el,
+      fixture,
+      view,
       sessionOpen,
+      sessionClose: sessionIpc.sessionClose as ReturnType<typeof vi.fn>,
       start,
       cancel,
       settle,
@@ -232,7 +235,7 @@ describe('WorkspaceShell', () => {
     w.toggle().click();
     await w.settle();
     expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null);
-    expect(w.start).toHaveBeenCalledWith('s1', 'p1', 'SELECT id FROM t', expect.anything());
+    expect(w.start).toHaveBeenCalledWith('s1', 'p1', 'SELECT id FROM t', expect.anything(), false);
     expect(w.toggle().textContent).toContain('Stop');
     expect(w.status()).toMatch(/^Running…/);
     const id = { name: 'id', table: 't', schema: 'app', dbType: 'INT', kind: 'integer' };
@@ -282,5 +285,102 @@ describe('WorkspaceShell', () => {
     expect(w.panel()).toContain('A statement is already running in this tab');
     expect(w.status()).toBe('Failed');
     expect(w.toggle().textContent).toContain('Run');
+  });
+
+  const idColumn = { name: 'id', table: 't', schema: 'app', dbType: 'INT', kind: 'integer' };
+
+  it('keeps rows after a lost connection, offers only Reconnect and never re-runs', async () => {
+    const w = await workspace();
+    w.type('SELECT id FROM t FOR UPDATE');
+    w.toggle().click();
+    await w.settle();
+    await w.emit({ kind: 'columns', resultIndex: 0, columns: [idColumn as never], elapsedMs: 2 });
+    await w.emit({ kind: 'batch', seq: 0, rows: [[{ t: 'int', v: 1 }]], rowsTotal: 1 });
+    const lost = {
+      category: 'outcome_unknown',
+      summary: 'Connection lost before the operation could be confirmed',
+      phase: 'execute',
+      retrySafety: 'unsafe',
+    } as const;
+    await w.emit(ended('outcome_unknown', { rows: 1, error: lost }));
+    await new Promise((r) => setTimeout(r, 300));
+    await w.settle();
+
+    expect(w.panel()).toContain('Connection lost before the operation could be confirmed');
+    expect(w.panel()).toContain('has not retried it');
+    const labels = () =>
+      Array.from(w.el.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
+    expect(labels().some((l) => /retry/i.test(l))).toBe(false);
+    expect(w.sessionClose).toHaveBeenCalledWith('s1');
+    expect(w.status()).toBe('Outcome unknown · 1 row · 00:01.25');
+    // Run waits for Reconnect, also from the keyboard path.
+    expect(w.toggle().disabled).toBe(true);
+    const shell = w.fixture.componentInstance as unknown as {
+      run(r: { sql: string; firstLine: number }): Promise<void>;
+    };
+    await shell.run({ sql: 'SELECT 1', firstLine: 1 });
+    await w.settle();
+    expect(w.start).toHaveBeenCalledTimes(1);
+    expect(w.sessionOpen).toHaveBeenCalledTimes(1);
+
+    w.el.querySelector<HTMLButtonElement>('.message-actions button')!.click();
+    await w.settle();
+    expect(w.sessionOpen).toHaveBeenCalledTimes(2);
+    expect(w.start).toHaveBeenCalledTimes(1);
+    expect(w.panel()).toContain('Connection lost before the operation could be confirmed');
+    expect(w.panel()).toContain('Reconnected: new session (MySQL connection 12)');
+    expect(w.el.querySelector('.message-actions')).toBeNull();
+    expect(w.view.state.doc.toString()).toBe('SELECT id FROM t FOR UPDATE');
+    const grids = w.el.querySelectorAll('app-query-results app-results-grid');
+    const results = grids[grids.length - 1];
+    expect(results.classList).not.toContain('hidden');
+    expect(w.toggle().disabled).toBe(false);
+  });
+
+  it('confirms every run on a protected profile, showing the target and the SQL', async () => {
+    const prod = {
+      ...local,
+      name: 'db-prod',
+      environment: 'production' as const,
+      protected: true,
+      username: 'ops',
+      host: 'db.example.org',
+    };
+    const w = await workspace(prod);
+    const dialog = () => document.querySelector('app-run-confirm-dialog');
+    const press = (label: RegExp) =>
+      Array.from(dialog()!.querySelectorAll('button'))
+        .find((b) => label.test(b.textContent ?? ''))!
+        .click();
+    w.type('DELETE FROM orders');
+    w.toggle().click();
+    await w.settle();
+    expect(dialog()?.textContent).toContain('db-prod');
+    expect(dialog()?.textContent).toContain('Production');
+    expect(dialog()?.textContent).toContain('ops@db.example.org:3306');
+    expect(dialog()?.querySelector('pre')?.textContent).toBe('DELETE FROM orders');
+    expect(w.sessionOpen).not.toHaveBeenCalled();
+    press(/^Cancel$/);
+    await w.settle();
+    expect(dialog()).toBeNull();
+    expect(w.start).not.toHaveBeenCalled();
+    expect(w.panel()).toContain('Nothing was run');
+
+    for (let i = 1; i <= 2; i++) {
+      w.toggle().click();
+      await w.settle();
+      expect(dialog()).not.toBeNull();
+      press(/Run on db-prod/);
+      await w.settle();
+      expect(w.start).toHaveBeenCalledTimes(i);
+      expect(w.start).toHaveBeenLastCalledWith(
+        's1',
+        'p1',
+        'DELETE FROM orders',
+        expect.anything(),
+        true,
+      );
+      await w.emit(ended('succeeded'));
+    }
   });
 });
