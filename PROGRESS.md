@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B18 — Accessibility + polish (code done; manual keyboard run pending)
-**Next step:** B18 Verify: the owner runs the manual keyboard checklist in WORK_PLAN B18 (and a VoiceOver pass). Then B19, first task per WORK_PLAN.
+**Current batch:** B19 — Integration test suite
+**Next step:** B19, first task per WORK_PLAN. Deferred by the owner (2026-10-22): B18's manual keyboard-only run and VoiceOver check (checklist in WORK_PLAN B18). Remind the owner at the start of each session, and close B18 once they've done it.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -34,7 +34,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
-- B18: the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
+- B18 (deferred by the owner, do it later): the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
 - B15: the grid's time to first rows went from 29–40 ms (B06) to 85–114 ms. About 10–15 ms is the newly registered style modules; the rest predates B15 and hasn't been investigated (BENCHMARKS).
 - B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
 - GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
