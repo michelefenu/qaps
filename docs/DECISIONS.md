@@ -213,6 +213,6 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - Syntax roles follow Nur: keywords Turchese, strings Macchia, numbers Lavanda, comments Ulivo, operators Arenaria, functions Corallo, types Laguna, `NULL`/booleans Terracotta. New tokens: `--syntax-function`, `--syntax-type`, `--syntax-constant`.
 - **Accessibility:** Nur's hues and saturation are kept, but lightness is shifted only as far as needed for WCAG AA (4.5:1 text on the surfaces it sits on, 3:1 for the focus ring).
   - Dark changes only Ulivo comments (`#6e7f5c` → `#80946b`) and Lavanda numbers (`#9d80b7` → `#9e82b8`).
-  - Light deepens most syntax colours by a few shades (for example Ocra/Turchese-family keywords `#4a7fb5` → `#4374a5`), deepens the accent so it carries white text, and moves muted text to an AA Arenaria tone.
+  - Light deepens most syntax colours by a few shades (for example Turchese keywords `#4a7fb5` → `#4374a5`), deepens the accent so it carries white text, and moves muted text to an AA Arenaria tone.
   - Syntax colours are fitted against the editor background, not the selection highlight. `dev/design/contrast.py` checks all pairs, including the new syntax tokens.
 - **Consequence:** the published Nur editor themes and Threshold SQL differ slightly in Light. If the owner wants them identical, the AA adjustments could move upstream into Nur.
