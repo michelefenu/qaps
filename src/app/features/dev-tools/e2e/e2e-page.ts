@@ -11,6 +11,7 @@ import { HistoryIpc } from '../../../core/ipc/history.ipc';
 import { CellValue, ColumnInfo } from '../../../core/ipc/cell-value';
 import { StreamMessage } from '../../../core/ipc/row-stream';
 import { writeCsv } from '../../results-grid/copy-export';
+import { buildDiagnostics, contextFrom } from '../../query-workspace/diagnostics';
 import { IDLE, QueryEvent, QueryPhase, QueryRun, reduce } from '../../query-workspace/query-state';
 import { ExplorerIpc, SessionInfo } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
@@ -188,6 +189,24 @@ export class E2ePage implements OnInit {
     this.record(
       'SQL error → failed, session still usable',
       failed.run.phase === 'failed' && failed.run.error?.mysqlCode === 1146,
+    );
+    // B17: diagnostics from a real server error leave out the SQL it quotes.
+    const report = buildDiagnostics(
+      {
+        title: 'e2e',
+        at: Date.now(),
+        error: failed.run.error ?? undefined,
+        context: contextFrom(null, null, failed.run),
+        app: null,
+        platform: 'e2e',
+      },
+      { includeTarget: false, includeServerMessage: false },
+    );
+    this.record(
+      'diagnostics of a real SQL error omit the quoted SQL',
+      failed.run.error?.driverMessage?.includes('no_such_table_e2e') === true &&
+        report.includes('MySQL code: 1146') &&
+        !report.includes('no_such_table_e2e'),
     );
     await this.expectError(
       'backend refuses two statements',

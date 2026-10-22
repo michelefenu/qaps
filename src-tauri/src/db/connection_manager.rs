@@ -121,7 +121,7 @@ pub async fn connect(
             }
         }
     };
-    match tokio::time::timeout(limit, attempt).await {
+    let result = match tokio::time::timeout(limit, attempt).await {
         Ok(Ok((conn, facts))) => Ok((conn, facts, ms(started))),
         Ok(Err(mut err)) => {
             err.elapsed_ms = Some(ms(started));
@@ -130,7 +130,19 @@ pub async fn connect(
         Err(_) => {
             Err(AppError::timeout(Phase::Connect, ms(started)).with_reason("connect_timeout"))
         }
+    };
+    // No host or user name: only what the app generated or the server reported.
+    match &result {
+        Ok((_, facts, elapsed_ms)) => tracing::info!(
+            connection_id = facts.connection_id,
+            elapsed_ms,
+            tls_mode = crate::logging::name(&facts.tls_mode),
+            encrypted = facts.tls_cipher.is_some(),
+            "connected"
+        ),
+        Err(err) => crate::logging::error("connect", err),
     }
+    result
 }
 
 /// Connects, reads the server facts and disconnects.
@@ -256,6 +268,11 @@ impl Session {
         };
         let (value, health) = op(conn).await;
         if let Health::Broken(err) = health {
+            tracing::warn!(
+                session_id = %self.id,
+                category = crate::logging::name(&err.category),
+                "session unusable"
+            );
             *slot = Slot::Unusable(err);
         }
         Ok(value)
@@ -291,6 +308,11 @@ impl Session {
             Err(mut err) => {
                 err.elapsed_ms = Some(ms(started));
                 if breaks_session(&err) {
+                    tracing::warn!(
+                        session_id = %self.id,
+                        category = crate::logging::name(&err.category),
+                        "session unusable"
+                    );
                     // The driver connection is dropped here (its own background cleanup).
                     *slot = Slot::Unusable(err.clone());
                 }

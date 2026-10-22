@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B17 — Messages, error details, diagnostics, logs
-**Next step:** B17, first task: Messages panel keeps all errors/warnings for the tab (today it shows only the latest message).
+**Current batch:** B18 — Accessibility + polish
+**Next step:** B18, first task: full keyboard path through all P0 flows; documented shortcuts.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -25,8 +25,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B13 | Query executor + state machine | M2 | done | 1e6a081 |
 | B14 | Stop, timeouts, failure modes | M2 | done | d898a0d |
 | B15 | Results grid + export | M2 | done | faa5900 |
-| B16 | Query history | M3 | done | |
-| B17 | Messages, error details, diagnostics, logs | M3 | todo | |
+| B16 | Query history | M3 | done | 69e0d24 |
+| B17 | Messages, error details, diagnostics, logs | M3 | done | |
 | B18 | Accessibility + polish | M3 | todo | |
 | B19 | Integration test suite | M4 | todo | |
 | B20 | Packaging + release | M4 | todo | |
@@ -47,6 +47,12 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B17
+- Added structured JSON logs (daily rotation, 7 files, this crate only) with ids, transitions, durations, counters and error codes. Never SQL, secrets, hosts, users, paths or server messages (D026).
+- The Messages panel is now a per-tab log (capped at 100, clearable). Errors have collapsible details, and Copy diagnostics opens a previewed, redacted report with opt-ins for host/user and the server message. Added Test connection to connect failures, next to Reconnect.
+- Verify passed: `/dev/e2e` 51/51 in the release app, with a typed session password and a diagnostics check on a real 1146 error that quotes the SQL. Afterwards I grepped the real log (`~/Library/Logs/it.associazioneproxy.thresholdsql/threshold.2026-10-22.log`, 74 lines): no password, user name, host, `SELECT`/`SLEEP`/`KILL`, table names or e2e markers. Rust: 85 unit tests plus `mysql_logs` 1/1 and `mysql_query` 10/10. Frontend 104/104.
+- The new panel and dialog were checked through component specs only, not by eye in the app window.
+
 ### 2026-10-22 — B16
 - Added query history, recorded by Rust when each statement ends (schema v3), with count and age bounds, an optional "keep SQL text" setting, delete and clear. The sidebar's History panel supports search, paging, and Open in new tab, which never runs anything (D025).
 - Enabled `secure_delete` and a WAL checkpoint after wipes, so removed SQL is gone from the file, not just the table.

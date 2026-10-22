@@ -24,7 +24,9 @@ pub async fn history_delete(db: State<'_, AppDb>, id: i64) -> Result<bool, AppEr
 /// Removes every entry; returns how many there were.
 #[tauri::command]
 pub async fn history_clear(db: State<'_, AppDb>) -> Result<usize, AppError> {
-    db.get()?.run(history::clear).await
+    let removed = db.get()?.run(history::clear).await?;
+    tracing::info!(removed, "history cleared");
+    Ok(removed)
 }
 
 #[tauri::command]
@@ -38,7 +40,16 @@ pub async fn history_policy_set(
     db: State<'_, AppDb>,
     policy: HistoryPolicy,
 ) -> Result<HistoryPolicy, AppError> {
-    db.get()?
+    let policy = db
+        .get()?
         .run(move |conn| history::set_policy(conn, policy))
-        .await
+        .await?;
+    tracing::info!(
+        enabled = policy.enabled,
+        retain_sql = policy.retain_sql,
+        max_entries = policy.max_entries,
+        max_age_days = policy.max_age_days,
+        "history policy set"
+    );
+    Ok(policy)
 }

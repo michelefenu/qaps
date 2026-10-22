@@ -286,7 +286,7 @@ export class QueryHistory implements OnInit {
     const exists = this.connections.profiles().some((p) => p.id === e.profileId);
     const tab = this.tabs.openWith(e.sql, exists ? e.profileId : null);
     if (!exists) {
-      this.tabs.setMessage(tab.id, {
+      this.tabs.addMessage(tab.id, {
         severity: 'info',
         title: 'Choose a connection',
         detail: `The statement ran on ${e.profileName}, which no longer exists.`,

@@ -67,6 +67,11 @@ pub async fn explorer_open(
     let facts = explorer
         .open(&profile_id, &profile, password.as_ref())
         .await?;
+    tracing::info!(
+        profile_id,
+        connection_id = facts.connection_id,
+        "explorer opened"
+    );
     if typed && let Some(p) = password {
         remember(&secrets, &profile_id, profile.password_storage, p).await;
     }
@@ -141,6 +146,12 @@ pub async fn session_open(
     let (conn, facts, _) = connection_manager::connect(&profile, password.as_ref()).await?;
     let control = ControlTarget::new(profile.clone(), password.clone());
     let session = sessions.insert(Session::new(&profile_id, conn, facts).with_control(control));
+    tracing::info!(
+        session_id = %session.id,
+        profile_id,
+        connection_id = session.facts.connection_id,
+        "session opened"
+    );
     if typed && let Some(p) = password {
         remember(&secrets, &profile_id, profile.password_storage, p).await;
     }
@@ -156,5 +167,7 @@ pub async fn session_close(
     sessions: State<'_, Sessions>,
     session_id: String,
 ) -> Result<bool, AppError> {
-    Ok(sessions.close(&session_id).await)
+    let closed = sessions.close(&session_id).await;
+    tracing::info!(session_id, closed, "session closed");
+    Ok(closed)
 }

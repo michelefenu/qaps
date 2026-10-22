@@ -213,36 +213,16 @@
               }
               @switch (selectedResultTab()) {
                 @case ('messages') {
-                  @if (tab.message; as m) {
-                    <div
-                      class="message"
-                      [class.error]="m.severity === 'error'"
-                      [attr.role]="m.severity === 'error' ? 'alert' : 'status'"
-                    >
-                      <p class="message-title">{{ m.title }}</p>
-                      @if (m.detail) {
-                        <p class="message-detail">{{ m.detail }}</p>
-                      }
-                      @if (m.note) {
-                        <p class="message-note" role="status">{{ m.note }}</p>
-                      }
-                      <!-- Recovery only; a one-click Retry is never offered (UX_SPEC §4). -->
-                      @if (m.actions?.includes('reconnect') && tab.session.status !== 'open') {
-                        <div class="message-actions">
-                          <button
-                            appButton
-                            [disabled]="reconnecting() !== null || running()"
-                            (click)="reconnect()"
-                          >
-                            <app-icon name="refresh" [size]="12" />
-                            {{ reconnecting() === tab.id ? 'Reconnecting…' : 'Reconnect' }}
-                          </button>
-                        </div>
-                      }
-                    </div>
-                  } @else {
-                    <p class="empty">No messages.</p>
-                  }
+                  <app-tab-messages
+                    [tab]="tab"
+                    [app]="version()"
+                    [reconnecting]="reconnecting() !== null"
+                    [running]="running()"
+                    [testing]="testing()"
+                    (reconnect)="reconnect()"
+                    (test)="testConnection($event)"
+                    (clear)="queryTabs.clearMessages(tab.id)"
+                  />
                 }
                 @case ('info') {
                   @if (currentRun(); as run) {

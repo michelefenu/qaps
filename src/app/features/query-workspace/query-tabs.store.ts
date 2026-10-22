@@ -5,6 +5,7 @@ import { DraftsIpc } from '../../core/ipc/drafts.ipc';
 import { ExplorerIpc, SessionInfo } from '../../core/ipc/explorer.ipc';
 import { ConnectionsStore } from '../connections/connections.store';
 import { ExplorerStore } from '../connections/explorer.store';
+import { DiagnosticContext } from './diagnostics';
 
 /**
  * The tab's own MySQL session (D020); opened on first use, never shared. `discarded`:
@@ -17,10 +18,13 @@ export type TabSession =
   | { status: 'error'; error: AppError }
   | { status: 'discarded'; error: AppError };
 
-/** Recovery actions a message can offer. There is deliberately no Retry (UX_SPEC §4). */
-export type MessageAction = 'reconnect';
+/**
+ * Recovery actions a message can offer (B14, B17). There is deliberately no Retry
+ * (UX_SPEC §4).
+ */
+export type MessageAction = 'reconnect' | 'test';
 
-/** Latest notice for the tab's Messages panel. */
+/** A notice for the tab's Messages panel. */
 export interface TabMessage {
   severity: 'error' | 'info';
   title: string;
@@ -28,7 +32,21 @@ export interface TabMessage {
   actions?: MessageAction[];
   /** What happened since, e.g. the result of Reconnect. */
   note?: string;
+  /** The error behind the message, for the details view and diagnostics. */
+  error?: AppError;
+  /** What was known when it happened, for Copy diagnostics (never SQL). */
+  context?: DiagnosticContext;
 }
+
+/** A message in the tab's log, newest last. */
+export interface LoggedMessage extends TabMessage {
+  id: number;
+  /** `Date.now()` when added. */
+  at: number;
+}
+
+/** Messages kept per tab; the oldest go first (B17). */
+export const MAX_MESSAGES = 100;
 
 export interface QueryTab {
   id: string;
@@ -40,7 +58,8 @@ export interface QueryTab {
   /** What the last Ctrl/Cmd+S stored; `null` = never saved. */
   saved: { text: string; profileId: string | null } | null;
   session: TabSession;
-  message: TabMessage | null;
+  /** Every notice since the tab opened or was cleared, oldest first (B17). */
+  messages: LoggedMessage[];
 }
 
 const TITLE = /^query-(\d+)\.sql$/;
@@ -64,6 +83,8 @@ export class QueryTabsStore {
   readonly current = computed(() => this.tabs().find((t) => t.id === this.selectedId()) ?? null);
   /** Last storage failure (restore, save or delete). */
   readonly storageError = signal<AppError | null>(null);
+
+  private nextMessageId = 0;
 
   /** In-flight opens by tab id and profile id. */
   private readonly opening = new Map<string, Promise<SessionInfo | AppError>>();
@@ -151,8 +172,30 @@ export class QueryTabsStore {
     this.patch(id, { text });
   }
 
-  setMessage(id: string, message: TabMessage | null): void {
-    this.patch(id, { message });
+  /** Appends a message to the tab's log; returns its id. */
+  addMessage(id: string, message: TabMessage): number {
+    const logged = { ...message, id: ++this.nextMessageId, at: Date.now() };
+    const tab = this.find(id);
+    if (tab) this.patch(id, { messages: [...tab.messages, logged].slice(-MAX_MESSAGES) });
+    return logged.id;
+  }
+
+  /** Changes one logged message (e.g. a Reconnect note). */
+  updateMessage(id: string, messageId: number, changes: Partial<TabMessage>): void {
+    const tab = this.find(id);
+    if (!tab) return;
+    this.patch(id, {
+      messages: tab.messages.map((m) => (m.id === messageId ? { ...m, ...changes } : m)),
+    });
+  }
+
+  clearMessages(id: string): void {
+    this.patch(id, { messages: [] });
+  }
+
+  /** The newest message, if any. */
+  lastMessage(id: string): LoggedMessage | null {
+    return this.find(id)?.messages.at(-1) ?? null;
   }
 
   /** Stores the tab's text and binding (Ctrl/Cmd+S). Returns the error, if any. */
@@ -280,7 +323,7 @@ function emptyTab(id: string, title: string, profileId: string | null): QueryTab
     text: '',
     saved: null,
     session: { status: 'none' },
-    message: null,
+    messages: [],
   };
 }
 

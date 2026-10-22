@@ -119,7 +119,7 @@ pub async fn query_start(
     queries.insert(
         &query_id,
         Running {
-            session_id,
+            session_id: session_id.clone(),
             stop: stop_tx,
         },
     )?;
@@ -135,6 +135,14 @@ pub async fn query_start(
     };
 
     let started_at_ms = now_ms();
+    tracing::info!(
+        query_id,
+        session_id,
+        profile_id,
+        deadline_ms = deadline.map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
+        max_rows = limits.max_rows,
+        "query started"
+    );
     let request = QueryRequest {
         query_id: query_id.clone(),
         sql: statement.clone(),
@@ -151,6 +159,15 @@ pub async fn query_start(
         .await;
         app.state::<Queries>().remove(&task_query_id);
         app.state::<StreamRegistry>().remove(stream_id);
+        tracing::info!(
+            query_id = task_query_id,
+            outcome = crate::logging::name(&summary.outcome),
+            rows = summary.rows,
+            rows_discarded = summary.rows_discarded,
+            elapsed_ms = summary.elapsed_ms,
+            error_category = summary.error_category.as_ref().map(crate::logging::name),
+            "query ended"
+        );
         let entry = history::NewEntry {
             profile_id,
             query_id: task_query_id,
@@ -177,8 +194,12 @@ async fn record_history(app: &AppHandle, entry: history::NewEntry) {
     let Ok(db) = app.state::<AppDb>().get() else {
         return;
     };
-    if let Ok(Some(id)) = db.run(move |conn| history::record(conn, entry)).await {
-        let _ = app.emit(HISTORY_CHANGED, id);
+    match db.run(move |conn| history::record(conn, entry)).await {
+        Ok(Some(id)) => {
+            let _ = app.emit(HISTORY_CHANGED, id);
+        }
+        Ok(None) => {}
+        Err(err) => crate::logging::error("history_record", &err),
     }
 }
 
@@ -201,7 +222,9 @@ fn check_confirmation(protected: bool, confirmed: bool) -> Result<(), AppError> 
 /// arrives on the query's channel; `false` means there was nothing to stop.
 #[tauri::command]
 pub fn query_cancel(queries: State<'_, Queries>, query_id: String) -> bool {
-    queries.stop(&query_id)
+    let running = queries.stop(&query_id);
+    tracing::info!(query_id, running, "stop requested");
+    running
 }
 
 #[cfg(test)]

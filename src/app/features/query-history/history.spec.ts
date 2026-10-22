@@ -131,7 +131,7 @@ describe('QueryHistory panel', () => {
     r.button(/^Open in a new tab/).click();
     const tab = r.tabs.current()!;
     expect(tab.profileId).toBeNull();
-    expect(tab.message?.detail).toContain('old-prod, which no longer exists');
+    expect(tab.messages.at(-1)?.detail).toContain('old-prod, which no longer exists');
   });
 
   it('deletes one entry, and clears all only after confirming', async () => {

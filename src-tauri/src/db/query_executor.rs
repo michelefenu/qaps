@@ -172,6 +172,12 @@ where
                     };
                     match cancel().await {
                         Ok(kill) => {
+                            tracing::info!(
+                                query_id = %qid,
+                                reason = crate::logging::name(&reason),
+                                elapsed_ms = ms(started),
+                                "cancel requested"
+                            );
                             drain.start();
                             let _ = events.send(StreamMessage::CancelRequested {
                                 reason,
@@ -179,6 +185,11 @@ where
                             });
                             match confirm(&kill, &mut run, grace).await {
                                 Confirmation::Confirmed { output, latency } => {
+                                    tracing::info!(
+                                        query_id = %qid,
+                                        latency_ms = u64::try_from(latency.as_millis()).unwrap_or(u64::MAX),
+                                        "cancel confirmed"
+                                    );
                                     summary = Some(CancelSummary {
                                         reason,
                                         status: CancelStatus::Confirmed,
@@ -190,6 +201,7 @@ where
                                     break RunEnd::Done(output);
                                 }
                                 Confirmation::Unconfirmed { .. } => {
+                                    tracing::warn!(query_id = %qid, "cancel unconfirmed");
                                     summary = Some(CancelSummary {
                                         reason,
                                         status: CancelStatus::Unconfirmed,
@@ -203,6 +215,7 @@ where
                         Err(err) => {
                             // The statement runs on; a later Stop may try again.
                             let error = AppError::from(err);
+                            crate::logging::error("cancel", &error);
                             let _ = events.send(StreamMessage::CancelFailed {
                                 reason,
                                 error: error.clone(),
@@ -221,6 +234,7 @@ where
             let (outcome, mut error, health) = decide(end, summary.as_ref(), ms(started));
             if let Some(e) = error.as_mut() {
                 e.query_id = Some(qid);
+                crate::logging::error("query", e);
             }
             if outcome == Outcome::Succeeded && sink.warnings() > 0 {
                 // Best effort, and on the same session before anything else runs there.

@@ -140,7 +140,12 @@ pub async fn profile_create(
     password: Option<String>,
 ) -> Result<Profile, AppError> {
     let (db, secrets) = (db.get()?, Arc::clone(&secrets));
-    blocking(move || create(&db, &secrets, input, password.map(Secret::new))).await
+    let result = blocking(move || create(&db, &secrets, input, password.map(Secret::new))).await;
+    match &result {
+        Ok(p) => tracing::info!(profile_id = %p.id, "profile created"),
+        Err(e) => crate::logging::error("profile_create", e),
+    }
+    result
 }
 
 /// Updates a profile. Its explorer connection is closed so the next one uses the new
@@ -156,9 +161,11 @@ pub async fn profile_update(
 ) -> Result<Profile, AppError> {
     let (db, secrets) = (db.get()?, Arc::clone(&secrets));
     let key = id.clone();
-    let profile =
-        blocking(move || update(&db, &secrets, &key, input, password.map(Secret::new))).await?;
+    let profile = blocking(move || update(&db, &secrets, &key, input, password.map(Secret::new)))
+        .await
+        .inspect_err(|e| crate::logging::error("profile_update", e))?;
     explorer.close(&id).await;
+    tracing::info!(profile_id = %id, "profile updated");
     Ok(profile)
 }
 
@@ -173,11 +180,19 @@ pub async fn profile_delete(
 ) -> Result<DeleteOutcome, AppError> {
     let (db, secrets) = (db.get()?, Arc::clone(&secrets));
     let key = id.clone();
-    let outcome = blocking(move || delete(&db, &secrets, &key)).await?;
+    let outcome = blocking(move || delete(&db, &secrets, &key))
+        .await
+        .inspect_err(|e| crate::logging::error("profile_delete", e))?;
     explorer.close(&id).await;
     for session in sessions.ids_for_profile(&id) {
         sessions.close(&session).await;
     }
+    tracing::info!(
+        profile_id = %id,
+        deleted = outcome.deleted,
+        secret_error = outcome.secret_error.is_some(),
+        "profile deleted"
+    );
     Ok(outcome)
 }
 
@@ -195,7 +210,9 @@ pub async fn profile_test(
     let password = blocking(move || {
         resolve_password(&secrets, profile_id.as_deref(), password.map(Secret::new))
     })
-    .await?;
+    .await
+    .inspect_err(|e| crate::logging::error("profile_test", e))?;
+    tracing::info!("connection test");
     connection_manager::test_connection(&input, password.as_ref()).await
 }
 

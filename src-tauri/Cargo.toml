@@ -33,6 +33,9 @@ uuid = { version = "1.28.0", features = ["v4"] }
 keyring-core = "1.0.1"
 zeroize = "1.9.1"
 tauri-plugin-dialog = "2"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }

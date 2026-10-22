@@ -2,6 +2,7 @@ mod commands;
 pub mod db;
 pub mod errors;
 pub mod export;
+pub mod logging;
 pub mod persistence;
 pub mod secrets;
 pub mod streaming;
@@ -22,6 +23,21 @@ pub fn run() {
         // dialog permission (D024).
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Without a log directory the app still runs, just unlogged (D026).
+            if let Some(guard) = app
+                .path()
+                .app_log_dir()
+                .ok()
+                .and_then(|d| logging::init(&d))
+            {
+                app.manage(guard);
+            }
+            tracing::info!(
+                version = env!("CARGO_PKG_VERSION"),
+                os = std::env::consts::OS,
+                arch = std::env::consts::ARCH,
+                "app started"
+            );
             let data_dir = app.path().app_data_dir()?;
             let db = persistence::AppDb::open_in(&data_dir);
             // History age limits hold while the app was closed (D025); best effort.

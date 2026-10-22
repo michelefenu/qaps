@@ -234,11 +234,11 @@ Rules for every batch:
 
 ## B17 — Messages, error details, diagnostics, logs
 **Depends on:** B15
-- [ ] Messages panel keeps all errors/warnings for the tab
-- [ ] Error view: summary + collapsible details (phase, elapsed, codes, driver message)
-- [ ] Copy diagnostics: redacted (host/user opt-in), no SQL or credentials by default, explains contents
-- [ ] Structured rotating logs (query IDs, transitions, durations, categories); no SQL/credentials
-- [ ] Recovery actions wired (Reconnect, Test connection)
+- [x] Messages panel keeps all errors/warnings for the tab
+- [x] Error view: summary + collapsible details (phase, elapsed, codes, driver message)
+- [x] Copy diagnostics: redacted (host/user opt-in), no SQL or credentials by default, explains contents
+- [x] Structured rotating logs (query IDs, transitions, durations, categories); no SQL/credentials
+- [x] Recovery actions wired (Reconnect, Test connection)
 
 **Verify:** grep logs + diagnostics after a password-bearing session → no secrets or SQL.
 

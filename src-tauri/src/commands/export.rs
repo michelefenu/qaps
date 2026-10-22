@@ -48,7 +48,10 @@ pub async fn export_write(
     export_id: String,
     chunk: String,
 ) -> Result<u64, AppError> {
-    exports.write(&export_id, &chunk).await
+    exports
+        .write(&export_id, &chunk)
+        .await
+        .inspect_err(|e| crate::logging::error("export_write", e))
 }
 
 /// Commits (`true`) or abandons the export; returns the file size on commit.
@@ -58,7 +61,12 @@ pub async fn export_finish(
     export_id: String,
     commit: bool,
 ) -> Result<u64, AppError> {
-    exports.finish(&export_id, commit).await
+    let result = exports.finish(&export_id, commit).await;
+    match &result {
+        Ok(bytes) => tracing::info!(export_id, commit, bytes, "export finished"),
+        Err(e) => crate::logging::error("export_finish", e),
+    }
+    result
 }
 
 /// Dev-only (`ipc-bench`): an export to a fixed path, for the e2e page without a dialog.
@@ -78,7 +86,12 @@ async fn begin(exports: &Exports, path: std::path::PathBuf) -> Result<ExportStar
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let export_id = exports.begin(path).await?;
+    let export_id = exports
+        .begin(path)
+        .await
+        .inspect_err(|e| crate::logging::error("export_begin", e))?;
+    // The path is the user's: not logged.
+    tracing::info!(export_id, "export started");
     Ok(ExportStarted {
         export_id,
         file_name,

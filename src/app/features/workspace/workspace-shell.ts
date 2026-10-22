@@ -36,7 +36,7 @@ import { ExplorerStore } from '../connections/explorer.store';
 import { askPassword } from '../connections/password-dialog';
 import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
-import { Profile } from '../../core/ipc/profiles.ipc';
+import { Profile, ProfilesIpc, toProfileInput } from '../../core/ipc/profiles.ipc';
 import { SessionInfo } from '../../core/ipc/explorer.ipc';
 import { QueryTabsStore, TabMessage } from '../query-workspace/query-tabs.store';
 import { QueryResults } from '../query-workspace/query-results';
@@ -52,6 +52,8 @@ import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor'
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
 import { confirmRun } from '../query-workspace/run-confirm-dialog';
+import { contextFrom } from '../query-workspace/diagnostics';
+import { TabMessages } from '../query-workspace/tab-messages';
 
 const SIDEBAR_TABS: TabItem[] = [
   { id: 'connections', label: 'Connections' },
@@ -87,6 +89,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     QueryHistory,
     SqlEditor,
     QueryResults,
+    TabMessages,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workspace-shell.html',
@@ -95,6 +98,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
 })
 export class WorkspaceShell implements OnInit {
   private readonly ipc = inject(AppIpc);
+  private readonly profilesIpc = inject(ProfilesIpc);
   private readonly dialog = inject(AppDialog);
   private readonly layout = inject(LayoutPrefsService);
   protected readonly explorer = inject(ExplorerStore);
@@ -186,6 +190,8 @@ export class WorkspaceShell implements OnInit {
   protected readonly sidebarTabs = SIDEBAR_TABS;
   protected readonly sidebarView = signal<'connections' | 'history'>('connections');
   protected readonly selectedResultTab = signal('results');
+  /** A Test connection from a message is running. */
+  protected readonly testing = signal(false);
   /** Tab whose session Reconnect is opening. */
   protected readonly reconnecting = signal<string | null>(null);
   /** The current tab's session was discarded: Run waits for Reconnect. */
@@ -274,10 +280,11 @@ export class WorkspaceShell implements OnInit {
     if (!id) return;
     const error = await this.queryTabs.save(id);
     if (error) {
-      this.queryTabs.setMessage(id, {
+      this.queryTabs.addMessage(id, {
         severity: 'error',
         title: 'The draft was not saved',
         detail: describeError(error).title,
+        error,
       });
       this.selectedResultTab.set('messages');
     }
@@ -304,13 +311,13 @@ export class WorkspaceShell implements OnInit {
     if (!tab || this.confirming || isActive(this.runs.get(tab.id).phase)) return;
     const check = checkStatement(request.sql, request.firstLine);
     if (check.kind !== 'single') {
-      this.queryTabs.setMessage(tab.id, { severity: 'error', ...describeStatementCheck(check) });
+      this.queryTabs.addMessage(tab.id, { severity: 'error', ...describeStatementCheck(check) });
       this.selectedResultTab.set('messages');
       return;
     }
     const profile = this.tabProfile();
     if (!profile) {
-      this.queryTabs.setMessage(tab.id, {
+      this.queryTabs.addMessage(tab.id, {
         severity: 'error',
         title: 'No connection for this tab',
         detail: 'Choose a connection in the toolbar, then run again.',
@@ -320,8 +327,8 @@ export class WorkspaceShell implements OnInit {
     }
     if (tab.session.status === 'discarded') {
       // The outcome message (with its Reconnect action) stays; it explains why.
-      if (!tab.message?.actions?.includes('reconnect')) {
-        this.queryTabs.setMessage(tab.id, {
+      if (!this.queryTabs.lastMessage(tab.id)?.actions?.includes('reconnect')) {
+        this.queryTabs.addMessage(tab.id, {
           severity: 'error',
           title: 'This tab needs a new connection',
           detail: 'The previous connection was discarded. Reconnect, then run again.',
@@ -340,7 +347,7 @@ export class WorkspaceShell implements OnInit {
         this.confirming = false;
       }
       if (!confirmed) {
-        this.queryTabs.setMessage(tab.id, {
+        this.queryTabs.addMessage(tab.id, {
           severity: 'info',
           title: 'Nothing was run',
           detail: `The statement was not confirmed for ${profile.name}.`,
@@ -350,19 +357,27 @@ export class WorkspaceShell implements OnInit {
       }
     }
     if (!this.runs.begin(tab.id)) return;
-    this.queryTabs.setMessage(tab.id, null);
     const session = await this.openSession(profile, (password) =>
       this.queryTabs.ensureSession(tab.id, password),
     );
     if ('category' in session) {
       this.runs.reject(tab.id, session);
-      this.queryTabs.setMessage(tab.id, connectMessage(session, profile));
+      this.queryTabs.addMessage(tab.id, {
+        ...connectMessage(session, profile),
+        context: contextFrom(profile, null, null),
+      });
       this.showResultView(tab.id, 'messages');
       return;
     }
     const result = await this.runs.start(tab.id, session, check.sql, confirmed);
     const message = describeRun(result, profile.queryTimeoutMs);
-    this.queryTabs.setMessage(tab.id, message);
+    if (message) {
+      this.queryTabs.addMessage(tab.id, {
+        ...message,
+        error: result.error ?? result.cancel?.error,
+        context: contextFrom(profile, session, result),
+      });
+    }
     const hasRows = result.results.some((r) => r.columns.length > 0);
     this.showResultView(
       tab.id,
@@ -389,27 +404,61 @@ export class WorkspaceShell implements OnInit {
     } finally {
       this.reconnecting.set(null);
     }
-    const message = this.queryTabs.tabs().find((t) => t.id === tab.id)?.message ?? null;
+    // The newest message offering Reconnect gets the outcome as a note.
+    const messages = this.queryTabs.tabs().find((t) => t.id === tab.id)?.messages ?? [];
+    const message =
+      messages
+        .slice()
+        .reverse()
+        .find((m) => m.actions?.includes('reconnect')) ?? null;
     if ('category' in session) {
       const failed = connectMessage(session, profile);
-      this.queryTabs.setMessage(
-        tab.id,
-        message
-          ? { ...message, note: `Reconnect failed: ${failed.title}.` }
-          : { ...failed, actions: ['reconnect'] },
-      );
+      if (message) {
+        this.queryTabs.updateMessage(tab.id, message.id, {
+          note: `Reconnect failed: ${failed.title}.`,
+        });
+      } else {
+        this.queryTabs.addMessage(tab.id, { ...failed, actions: ['reconnect', 'test'] });
+      }
     } else {
       const note =
         `Reconnected: new session (MySQL connection ${session.connectionId}). ` +
         'Nothing was run again; the editor and the received rows are unchanged.';
-      this.queryTabs.setMessage(
-        tab.id,
-        message
-          ? { ...message, actions: [], note }
-          : { severity: 'info', title: 'Reconnected', detail: note },
-      );
+      if (message) {
+        this.queryTabs.updateMessage(tab.id, message.id, {
+          actions: message.actions?.filter((a) => a !== 'reconnect'),
+          note,
+        });
+      } else {
+        this.queryTabs.addMessage(tab.id, { severity: 'info', title: 'Reconnected', detail: note });
+      }
     }
     this.showResultView(tab.id, 'messages');
+  }
+
+  /**
+   * Test connection (B17) from a failed connect's message: runs the profile's connection
+   * test with its saved password and notes the result on that message. Nothing else
+   * changes; the next Run opens the session as usual.
+   */
+  protected async testConnection(messageId: number): Promise<void> {
+    const tab = this.currentTab();
+    const profile = this.tabProfile();
+    if (!tab || !profile || this.testing()) return;
+    this.testing.set(true);
+    try {
+      const result = await this.profilesIpc.test(toProfileInput(profile), null, profile.id);
+      this.queryTabs.updateMessage(tab.id, messageId, {
+        note: `Connection test succeeded in ${result.elapsedMs} ms (MySQL ${result.serverVersion}).`,
+      });
+    } catch (err) {
+      const failed = connectMessage(err as AppError, profile);
+      this.queryTabs.updateMessage(tab.id, messageId, {
+        note: `Connection test failed: ${failed.title}.`,
+      });
+    } finally {
+      this.testing.set(false);
+    }
   }
 
   /** Opens a session with `open`, asking for the password once if it was rejected. */
@@ -464,14 +513,20 @@ export class WorkspaceShell implements OnInit {
   }
 }
 
-/** Messages-panel wording for a session that could not be opened. */
+/**
+ * Messages-panel wording for a session that could not be opened. Connection-level
+ * failures offer Test connection.
+ */
 function connectMessage(error: AppError, profile: Profile): TabMessage {
   const target = { host: profile.host, port: profile.port, timeoutMs: profile.connectTimeoutMs };
   const message = describeError(error, target);
+  const testable = ['connection', 'authentication', 'tls', 'timeout'].includes(error.category);
   return {
     severity: 'error',
     title: message.title,
     detail: [message.detail, message.hint].filter(Boolean).join('\n'),
+    error,
+    actions: testable ? ['test'] : undefined,
   };
 }
 

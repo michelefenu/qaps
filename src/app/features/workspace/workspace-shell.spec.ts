@@ -335,7 +335,10 @@ describe('WorkspaceShell', () => {
     expect(w.start).toHaveBeenCalledTimes(1);
     expect(w.panel()).toContain('Connection lost before the operation could be confirmed');
     expect(w.panel()).toContain('Reconnected: new session (MySQL connection 12)');
-    expect(w.el.querySelector('.message-actions')).toBeNull();
+    const actions = Array.from(w.el.querySelectorAll('.message-actions button')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(actions).toEqual(['Copy diagnostics…']);
     expect(w.view.state.doc.toString()).toBe('SELECT id FROM t FOR UPDATE');
     const grids = w.el.querySelectorAll('app-query-results app-results-grid');
     const results = grids[grids.length - 1];
@@ -499,5 +502,89 @@ describe('WorkspaceShell', () => {
     expect(el.querySelector('app-connection-sidebar')).toBeNull();
     expect(panel.textContent).toContain('Statements you run appear here.');
     expect(panel.textContent).toContain('SQL text is not kept');
+  });
+
+  it('keeps every message, with details, diagnostics and Test connection', async () => {
+    const test = vi.fn(async () => ({
+      elapsedMs: 9,
+      serverVersion: '8.4.11',
+      currentUser: 'u@%',
+      connectionId: 5,
+      tlsMode: 'required' as const,
+      tlsCipher: 'X',
+    }));
+    const w = await workspace({ ...local, host: 'db.internal.example', username: 'ops_admin' });
+    TestBed.inject(ProfilesIpc).test = test;
+    // 1: the connection is refused.
+    w.sessionOpen.mockRejectedValueOnce({
+      category: 'connection',
+      summary: 'Could not reach the database server',
+      phase: 'connect',
+      reason: 'refused',
+      retrySafety: 'safe',
+      elapsedMs: 3,
+    });
+    w.type("SELECT 'SECRET_LITERAL'");
+    w.toggle().click();
+    await w.settle();
+    // 2: it runs and fails with a syntax error that quotes the SQL.
+    w.toggle().click();
+    await w.settle();
+    await w.emit(
+      ended('failed', {
+        error: {
+          category: 'sql',
+          summary: 'The server rejected the statement',
+          phase: 'execute',
+          mysqlCode: 1064,
+          sqlState: '42000',
+          driverMessage: "syntax error near 'SECRET_LITERAL'",
+          retrySafety: 'safe',
+          queryId: 'q1',
+        },
+      }),
+    );
+    const items = () => Array.from(w.el.querySelectorAll('.log > li'));
+    expect(items().length).toBe(2);
+    expect(items()[0].textContent).toContain('MySQL 1064');
+    expect(items()[1].textContent).toContain('Connection refused');
+    expect(items()[0].querySelector('details summary')?.textContent).toBe('Details');
+    expect(items()[0].querySelector('details')?.textContent).toContain('1064 (42000)');
+
+    // Test connection on the refused one notes the result there.
+    const testButton = Array.from(items()[1].querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Test connection'),
+    )!;
+    testButton.click();
+    await w.settle();
+    expect(test).toHaveBeenCalledWith(
+      expect.objectContaining({ host: 'db.internal.example' }),
+      null,
+      'p1',
+    );
+    expect(items()[1].textContent).toContain('Connection test succeeded in 9 ms (MySQL 8.4.11).');
+    expect(w.start).toHaveBeenCalledTimes(1);
+
+    // Copy diagnostics previews a redacted report.
+    Array.from(items()[0].querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Copy diagnostics'))!
+      .click();
+    await w.settle();
+    const preview = document.querySelector('app-diagnostics-dialog pre')!.textContent!;
+    expect(preview).toContain('MySQL code: 1064');
+    expect(preview).toContain('Query id: q1');
+    for (const secret of ['SECRET_LITERAL', 'db.internal.example', 'ops_admin']) {
+      expect(preview).not.toContain(secret);
+    }
+    (
+      document.querySelector('app-diagnostics-dialog [dialog-actions] button') as HTMLElement
+    ).click();
+    await w.settle();
+
+    Array.from(w.el.querySelectorAll<HTMLButtonElement>('.bar button'))
+      .find((b) => b.textContent?.includes('Clear messages'))!
+      .click();
+    await w.settle();
+    expect(w.panel()).toContain('No messages.');
   });
 });
