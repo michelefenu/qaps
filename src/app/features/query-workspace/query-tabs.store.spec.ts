@@ -78,6 +78,7 @@ describe('QueryTabsStore', () => {
       profileId: null,
       sql: 'SELECT 2',
       position: 1,
+      schema: null,
     });
     expect(store.isDirty(tab(b.id))).toBe(false);
     expect(tab(a.id).text).toBe('SELECT 1');
@@ -192,6 +193,34 @@ describe('QueryTabsStore', () => {
     expect(again.isDirty(again.tabs()[0])).toBe(true);
     expect(again.recovered()).toBe(true);
     expect(again.tabs()[0].session).toEqual({ status: 'none' });
+  });
+
+  it('remembers a schema for the next session, or switches the open one', async () => {
+    const sessionOpen = vi.fn(async (_p: string, _pw: string | null, schema: string | null) => ({
+      ...info('s1'),
+      schema,
+    }));
+    const sessionUseSchema = vi.fn(async (_s: string, _p: string, schema: string) =>
+      schema === 'nope' ? Promise.reject({ category: 'sql', summary: 'Unknown database' }) : schema,
+    );
+    const { store } = setup({}, { sessionOpen, sessionUseSchema });
+    const tab = store.add();
+    expect(await store.setSchema(tab.id, 'app_db')).toBeNull();
+    expect(sessionUseSchema).not.toHaveBeenCalled();
+    await store.ensureSession(tab.id);
+    expect(sessionOpen).toHaveBeenCalledWith('p1', null, 'app_db');
+    expect(store.tabs()[0].schema).toBe('app_db');
+
+    expect(await store.setSchema(tab.id, 'reports')).toBeNull();
+    expect(sessionUseSchema).toHaveBeenCalledWith('s1', 'p1', 'reports');
+    expect(store.tabs()[0].schema).toBe('reports');
+    expect(await store.setSchema(tab.id, 'nope')).toMatchObject({ category: 'sql' });
+    expect(store.tabs()[0].schema).toBe('reports');
+
+    store.noteSchema(tab.id, 'typed_use');
+    expect(store.tabs()[0].schema).toBe('typed_use');
+    store.bind(tab.id, 'p2');
+    expect(store.tabs()[0].schema).toBeNull();
   });
 
   it('unbinds tabs whose profile was deleted and deletes saved drafts on close', async () => {

@@ -203,8 +203,21 @@
               }
               <label class="schema">
                 <span class="label">Schema</span>
-                <select appSelect disabled aria-label="Schema">
-                  <option>None</option>
+                <!-- B21: switches the tab's session between statements; never runs the editor. -->
+                <select
+                  appSelect
+                  aria-label="Schema for this tab"
+                  [disabled]="!tabProfile() || running() || needsReconnect()"
+                  (focus)="loadSchemas()"
+                  (mousedown)="loadSchemas()"
+                  (change)="chooseSchema($any($event.target).value)"
+                >
+                  @if (!tab.schema) {
+                    <option value="" selected>Default</option>
+                  }
+                  @for (name of schemaOptions(); track name) {
+                    <option [value]="name" [selected]="name === tab.schema">{{ name }}</option>
+                  }
                 </select>
               </label>
               <span class="spacer"></span>
@@ -354,6 +367,9 @@
 
   <footer class="status" data-region tabindex="-1" aria-label="Status">
     <span>{{ statusText() }}</span>
+    @if (currentTab()?.schema; as schema) {
+      <span class="schema-status">Schema: {{ schema }}</span>
+    }
     @if (queryStatus(); as q) {
       <!-- Not a live region: it ticks with the clock. State changes are announced once. -->
       <span class="query-status">{{ q }}</span>

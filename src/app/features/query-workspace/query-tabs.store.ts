@@ -58,6 +58,8 @@ export interface QueryTab {
   /** What the last Ctrl/Cmd+S stored; `null` = never saved. */
   saved: { text: string; profileId: string | null } | null;
   session: TabSession;
+  /** The tab's schema (B21): the session's current one once open; `null` = the profile default. */
+  schema: string | null;
   /** Every notice since the tab opened or was cleared, oldest first (B17). */
   messages: LoggedMessage[];
 }
@@ -73,7 +75,7 @@ const RECOVERY_KEY = 'threshold.recovery';
 const RECOVERY_DEBOUNCE_MS = 300;
 
 interface Recovery {
-  tabs: Pick<QueryTab, 'id' | 'title' | 'profileId' | 'text' | 'saved'>[];
+  tabs: Pick<QueryTab, 'id' | 'title' | 'profileId' | 'text' | 'saved' | 'schema'>[];
   selectedId: string | null;
 }
 
@@ -156,6 +158,7 @@ export class QueryTabsStore {
       try {
         tabs = (await this.drafts.list()).map((d) => ({
           ...emptyTab(d.tabId, d.title, d.profileId),
+          schema: d.schema ?? null,
           text: d.sql,
           saved: { text: d.sql, profileId: d.profileId },
         }));
@@ -260,6 +263,7 @@ export class QueryTabsStore {
         profileId: snapshot.profileId,
         sql: snapshot.text,
         position: this.tabs().indexOf(tab),
+        schema: tab.schema,
       });
       this.storageError.set(null);
       // The backend unbinds a profile deleted meanwhile; edits made since stay dirty.
@@ -276,7 +280,37 @@ export class QueryTabsStore {
     const tab = this.find(id);
     if (!tab || tab.profileId === profileId) return;
     this.closeSession(tab);
-    this.patch(id, { profileId, session: { status: 'none' } });
+    this.patch(id, { profileId, session: { status: 'none' }, schema: null });
+  }
+
+  /**
+   * Chooses the tab's schema (B21). With an open session it runs `USE` there, between
+   * statements, and keeps the server's answer; otherwise the next session opens in it.
+   * Returns the error, if any; the tab keeps its previous schema then.
+   */
+  async setSchema(id: string, schema: string): Promise<AppError | null> {
+    const tab = this.find(id);
+    if (!tab?.profileId) return unbound('Choose a connection for this tab first');
+    if (tab.session.status !== 'open') {
+      this.patch(id, { schema });
+      return null;
+    }
+    try {
+      const now = await this.sessions.sessionUseSchema(
+        tab.session.info.sessionId,
+        tab.profileId,
+        schema,
+      );
+      this.patch(id, { schema: now });
+      return null;
+    } catch (err) {
+      return err as AppError;
+    }
+  }
+
+  /** The session reported its schema (a typed `USE`, B21). */
+  noteSchema(id: string, schema: string | null): void {
+    if (this.find(id)) this.patch(id, { schema });
   }
 
   /**
@@ -296,7 +330,7 @@ export class QueryTabsStore {
     if (pending) return pending;
 
     this.patch(id, { session: { status: 'opening' } });
-    const opened = this.sessions.sessionOpen(profileId, password).then(
+    const opened = this.sessions.sessionOpen(profileId, password, tab.schema).then(
       (info) => {
         const now = this.find(id);
         if (now?.profileId !== profileId) {
@@ -304,7 +338,7 @@ export class QueryTabsStore {
           void this.sessions.sessionClose(info.sessionId).catch(() => false);
           return unbound('The tab changed connection while connecting');
         }
-        this.patch(id, { session: { status: 'open', info } });
+        this.patch(id, { session: { status: 'open', info }, schema: info.schema ?? null });
         return info;
       },
       (error: AppError) => {
@@ -369,6 +403,7 @@ function emptyTab(id: string, title: string, profileId: string | null): QueryTab
     text: '',
     saved: null,
     session: { status: 'none' },
+    schema: null,
     messages: [],
   };
 }
@@ -384,7 +419,14 @@ function unbound(summary: string): AppError {
 }
 
 function recoverable(t: QueryTab): Recovery['tabs'][number] {
-  return { id: t.id, title: t.title, profileId: t.profileId, text: t.text, saved: t.saved };
+  return {
+    id: t.id,
+    title: t.title,
+    profileId: t.profileId,
+    text: t.text,
+    saved: t.saved,
+    schema: t.schema,
+  };
 }
 
 function readRecovery(): Recovery | null {

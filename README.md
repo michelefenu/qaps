@@ -45,7 +45,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 
 - **One statement per run.** Scripts, `DELIMITER` and multi-statement batches are rejected before anything runs (D021). With several result sets (e.g. `CALL`), the grid shows the last set that has rows.
 - **Results are capped** (default 100,000 rows / 32 MiB, configurable). Past the cap the rest is read and discarded. Copy and CSV export cover the loaded rows only, and text over 8 KiB and binary values are previews.
-- **No schema-aware autocomplete** yet (keywords only). The toolbar's Schema selector is a placeholder; use `USE` or qualified names.
+- **No schema-aware autocomplete** yet (keywords only). The toolbar's Schema select switches the tab's session, and a typed `USE` moves it too.
 - **No editing of result data**, no visual table designer, no import.
 - **Cancellation uses `KILL QUERY`** on a separate connection: an account that can't kill its own threads, or a network that drops, shows "cancellation could not be confirmed / delivered" instead of pretending it worked (D022, D029).
 - **Unsigned builds:** Gatekeeper and SmartScreen warn on first launch.

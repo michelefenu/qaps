@@ -120,8 +120,10 @@ export class QueryRunsStore {
         session.profileId,
         sql,
         {
-          onMessage: (message) =>
-            this.dispatch(tabId, { type: 'message', message, at: performance.now() }),
+          onMessage: (message) => {
+            if (message.kind === 'schemaChanged') this.tabs.noteSchema(tabId, message.schema);
+            this.dispatch(tabId, { type: 'message', message, at: performance.now() });
+          },
           onColumns: (_index, columns) => void serial(() => sink.setColumns(columns)),
           onBatch: (rows, seq, rowsTotal) => {
             // Only the counter enters state; the rows themselves go to the grid.

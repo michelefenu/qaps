@@ -425,3 +425,18 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - The container build needed a default Rust toolchain: the Tauri CLI runs `rustc` from the repository root, outside `src-tauri/rust-toolchain.toml`, and panics on an empty version.
   - CI gets an `Install smoke` matrix after `Bundle` (deb and AppImage on Ubuntu 22.04, rpm in a Fedora 41 container, dmg, MSI and NSIS), not run yet. Windows is untested until then.
 
+## 2026-10-22 · D031 · Schema context per tab (B21)
+- **Backend:**
+  - `ServerFacts.schema` comes from `SELECT VERSION(), CURRENT_USER(), DATABASE()` at connect.
+  - `session_open(…, schema?)` opens the tab's session in that schema (it overrides the profile's default schema for this connection only). An unknown or forbidden schema fails the connect with the server's code: 1049, or 1044 for accounts without access.
+  - `session_use_schema(sessionId, profileId, schema)` runs `USE` with a backtick-quoted identifier (`statement::quote_identifier`, backticks doubled) through the session's serialised `run`, with a 10 s limit, and returns `DATABASE()`. It refuses with `session_busy` while a statement runs on that session.
+  - After a successful statement whose first keyword is `USE` (`statement::leading_keyword`, past whitespace and comments), the executor reads `DATABASE()` on the same session and sends `schemaChanged{schema}` before `ended`. Other statements cost nothing extra.
+  - Names are refused only if blank, longer than 64 characters or containing NUL; quoting handles the rest.
+- **Drafts:** schema v4 adds `drafts.schema_name`. A saved tab, and the reload copy, remember the schema. Changing the schema doesn't make a tab dirty (it isn't text).
+- **Frontend:**
+  - `QueryTab.schema` holds the session's current schema once open, or the choice for the next session; rebinding the connection resets it.
+  - The toolbar's Schema select lists the profile's schemas from the explorer's metadata connection, never the tab's session (D020). `ExplorerStore.ensureSchemas` opens that connection quietly on focus, without changing the header's active profile, plus the tab's own schema and "Default".
+  - Choosing a schema runs `USE` at once when a session is open, otherwise it is applied when the next session opens. Failures go to Messages, and successes are announced.
+  - The status bar shows "Schema: x". The select is disabled without a connection, while running, and while the session needs Reconnect.
+- **Tests:** `leading_keyword` and `quote_identifier` unit tests, the draft round trip, `mysql_query::a_typed_use_reports_the_new_schema`, store and shell specs, and e2e: opening in `information_schema`, switching back so an unqualified `codec_values` resolves, a typed `USE`, and refusing an unknown schema.
+

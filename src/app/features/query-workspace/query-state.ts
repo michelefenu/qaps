@@ -174,6 +174,9 @@ function onMessage(run: QueryRun, m: StreamMessage, at: number): QueryRun {
           rowsDiscarded: 0,
         },
       };
+    case 'schemaChanged':
+      // Tab state, not run state: QueryTabsStore records it.
+      return run;
     case 'discarding':
       return run.truncation
         ? { ...run, truncation: { ...run.truncation, rowsDiscarded: m.rowsDiscarded } }

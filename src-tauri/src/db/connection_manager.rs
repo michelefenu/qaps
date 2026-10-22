@@ -56,6 +56,8 @@ pub struct ServerFacts {
     pub tls_mode: TlsMode,
     /// TLS cipher reported by the server for this session; `None` = not encrypted.
     pub tls_cipher: Option<String>,
+    /// `DATABASE()` when the connection opened; `None` = no schema selected (B21).
+    pub schema: Option<String>,
 }
 
 /// Outcome of a successful connection test.
@@ -87,8 +89,8 @@ pub async fn connect(
             .await
             .map_err(|e| AppError::from_mysql(&e, ErrorContext::CONNECT))?;
         let facts = async {
-            let (version, user): (String, String) = conn
-                .query_first("SELECT VERSION(), CURRENT_USER()")
+            let (version, user, schema): (String, String, Option<String>) = conn
+                .query_first("SELECT VERSION(), CURRENT_USER(), DATABASE()")
                 .await?
                 .unwrap_or_default();
             let cipher: Option<(String, String)> = conn
@@ -98,11 +100,12 @@ pub async fn connect(
                 version,
                 user,
                 cipher.map(|(_, c)| c).filter(|c| !c.is_empty()),
+                schema,
             ))
         }
         .await;
         match facts {
-            Ok((server_version, current_user, tls_cipher)) => {
+            Ok((server_version, current_user, tls_cipher, schema)) => {
                 let connection_id = conn.id();
                 Ok((
                     conn,
@@ -112,6 +115,7 @@ pub async fn connect(
                         connection_id,
                         tls_mode,
                         tls_cipher,
+                        schema,
                     },
                 ))
             }

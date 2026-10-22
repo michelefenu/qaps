@@ -384,6 +384,38 @@ export class WorkspaceShell implements OnInit {
     }
   }
 
+  /** Schemas offered for the current tab: the explorer's list plus the tab's own. */
+  protected readonly schemaOptions = computed(() => {
+    const tab = this.currentTab();
+    const id = tab?.profileId;
+    const load = id ? this.explorer.schemas()[id] : undefined;
+    const names = load?.status === 'loaded' ? load.items.map((s) => s.name) : [];
+    return tab?.schema && !names.includes(tab.schema) ? [tab.schema, ...names] : names;
+  });
+
+  protected loadSchemas(): void {
+    const id = this.currentTab()?.profileId;
+    if (id) void this.explorer.ensureSchemas(id);
+  }
+
+  /** Schema select (B21): `USE` on the tab's session, or remembered for the next one. */
+  protected async chooseSchema(schema: string): Promise<void> {
+    const tab = this.currentTab();
+    if (!tab || !schema || schema === tab.schema) return;
+    const error = await this.queryTabs.setSchema(tab.id, schema);
+    if (error) {
+      this.queryTabs.addMessage(tab.id, {
+        severity: 'error',
+        title: `Could not switch to ${schema}`,
+        detail: describeError(error).title,
+        error,
+      });
+      this.showResultView(tab.id, 'messages');
+    } else {
+      this.announcer.announce(`Schema ${schema}`);
+    }
+  }
+
   protected bindProfile(profileId: string): void {
     const id = this.queryTabs.selectedId();
     if (id) this.queryTabs.bind(id, profileId || null);

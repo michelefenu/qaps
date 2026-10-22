@@ -95,6 +95,36 @@ pub fn single_statement(sql: &str) -> Result<&str, StatementError> {
     }
 }
 
+/// The statement's first keyword (upper-cased), after leading whitespace and comments;
+/// `None` if it starts with something else (a quote, a parenthesis…). Used to notice a
+/// typed `USE`, which changes the session's schema (B21).
+pub fn leading_keyword(sql: &str) -> Option<String> {
+    let b = sql.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_whitespace() || c == 0x0b {
+            i += 1;
+        } else if c == b'#' || (c == b'-' && b.get(i + 1) == Some(&b'-')) {
+            i = memchr(b'\n', &b[i..]).map_or(b.len(), |off| i + off + 1);
+        } else if c == b'/' && b.get(i + 1) == Some(&b'*') {
+            i = find(&b[i + 2..], b"*/").map_or(b.len(), |close| i + 2 + close + 2);
+        } else {
+            break;
+        }
+    }
+    let word: String = sql[i..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic() || *c == '_')
+        .collect();
+    (!word.is_empty()).then(|| word.to_ascii_uppercase())
+}
+
+/// A MySQL identifier in backticks, with any backtick inside doubled.
+pub fn quote_identifier(name: &str) -> String {
+    format!("`{}`", name.replace('`', "``"))
+}
+
 fn closing_quote(b: &[u8], open: usize) -> Option<usize> {
     let q = b[open];
     let mut i = open + 1;
@@ -135,6 +165,26 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 mod tests {
     use super::StatementError::*;
     use super::*;
+
+    #[test]
+    fn finds_the_leading_keyword_past_comments() {
+        assert_eq!(leading_keyword("use app").as_deref(), Some("USE"));
+        assert_eq!(
+            leading_keyword("  -- hi\n/* x */ # y\n  Use `a``b`").as_deref(),
+            Some("USE")
+        );
+        assert_eq!(leading_keyword("SELECT 1").as_deref(), Some("SELECT"));
+        assert_eq!(leading_keyword("(SELECT 1)"), None);
+        assert_eq!(leading_keyword("   "), None);
+        assert_eq!(leading_keyword("user_var = 1").as_deref(), Some("USER_VAR"));
+    }
+
+    #[test]
+    fn quotes_identifiers() {
+        assert_eq!(quote_identifier("app"), "`app`");
+        assert_eq!(quote_identifier("a`b"), "`a``b`");
+        assert_eq!(quote_identifier("x; DROP"), "`x; DROP`");
+    }
 
     #[test]
     fn accepts_one_statement_and_strips_the_terminator() {

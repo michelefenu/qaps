@@ -153,7 +153,8 @@ pub struct ServerWarning {
 }
 
 /// Messages on a stream channel, in order: `started`; per result set `columns`,
-/// `batch`*, `resultEnd`; then `warnings` (if any) and exactly one `ended`.
+/// `batch`*, `resultEnd`; then `schemaChanged` and `warnings` (if any) and exactly one
+/// `ended`.
 /// `cancelRequested`/`cancelFailed` may arrive at any point before `ended`.
 #[derive(Debug, Serialize)]
 #[serde(
@@ -203,6 +204,8 @@ pub enum StreamMessage {
         max_rows: u64,
         max_bytes: u64,
     },
+    /// After a typed `USE`: the session's schema as the server reports it (B21).
+    SchemaChanged { schema: Option<String> },
     /// Rows read and dropped since the cap, so far (progress while draining).
     Discarding { rows_discarded: u64 },
     /// KILL QUERY was accepted; the statement may still be running.

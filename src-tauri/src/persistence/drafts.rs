@@ -20,6 +20,9 @@ pub struct DraftInput {
     pub profile_id: Option<String>,
     pub sql: String,
     pub position: u32,
+    /// The tab's schema (B21); `None` = the profile's default.
+    #[serde(default)]
+    pub schema: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,6 +34,7 @@ pub struct Draft {
     pub profile_id: Option<String>,
     pub sql: String,
     pub position: u32,
+    pub schema: Option<String>,
     pub updated_at_ms: i64,
 }
 
@@ -42,10 +46,11 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Draft> {
         sql: r.get(3)?,
         position: r.get(4)?,
         updated_at_ms: r.get(5)?,
+        schema: r.get(6)?,
     })
 }
 
-const COLUMNS: &str = "tab_id, title, profile_id, sql_text, position, updated_at_ms";
+const COLUMNS: &str = "tab_id, title, profile_id, sql_text, position, updated_at_ms, schema_name";
 
 fn validate_tab_id(id: &str) -> Result<(), AppError> {
     uuid::Uuid::parse_str(id)
@@ -61,6 +66,13 @@ fn validate(input: &DraftInput) -> Result<(), AppError> {
         || title.chars().any(char::is_control)
     {
         return Err(AppError::validation("title", "Invalid tab title"));
+    }
+    if input
+        .schema
+        .as_ref()
+        .is_some_and(|s| s.trim().is_empty() || s.chars().count() > 64)
+    {
+        return Err(AppError::validation("schema", "Not a valid schema name"));
     }
     if input.sql.len() > MAX_SQL_BYTES {
         return Err(AppError::validation(
@@ -98,14 +110,16 @@ pub fn save(conn: &Connection, input: DraftInput) -> Result<Draft, AppError> {
         profile_id,
         sql: input.sql,
         position: input.position,
+        schema: input.schema,
         updated_at_ms: now_ms(),
     };
     conn.execute(
         &format!(
-            "INSERT INTO drafts ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+            "INSERT INTO drafts ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
              ON CONFLICT (tab_id) DO UPDATE SET title = excluded.title, \
              profile_id = excluded.profile_id, sql_text = excluded.sql_text, \
-             position = excluded.position, updated_at_ms = excluded.updated_at_ms"
+             position = excluded.position, updated_at_ms = excluded.updated_at_ms, \
+             schema_name = excluded.schema_name"
         ),
         params![
             draft.tab_id,
@@ -113,7 +127,8 @@ pub fn save(conn: &Connection, input: DraftInput) -> Result<Draft, AppError> {
             draft.profile_id,
             draft.sql,
             draft.position,
-            draft.updated_at_ms
+            draft.updated_at_ms,
+            draft.schema
         ],
     )?;
     Ok(draft)
@@ -137,6 +152,7 @@ mod tests {
             profile_id: None,
             sql: sql.into(),
             position,
+            schema: None,
         }
     }
 
@@ -209,5 +225,26 @@ mod tests {
         );
         save(&conn, input(A, &"x".repeat(MAX_SQL_BYTES), 0)).unwrap();
         assert_eq!(delete(&conn, "../x").unwrap_err().reason, Some("tabId"));
+    }
+
+    #[test]
+    fn the_tab_schema_round_trips_and_is_validated() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.lock();
+        let saved = save(
+            &conn,
+            DraftInput {
+                schema: Some("app_db".into()),
+                ..input(A, "SELECT 1", 0)
+            },
+        )
+        .unwrap();
+        assert_eq!(saved.schema.as_deref(), Some("app_db"));
+        assert_eq!(list(&conn).unwrap()[0].schema.as_deref(), Some("app_db"));
+        let bad = DraftInput {
+            schema: Some(" ".into()),
+            ..input(B, "x", 1)
+        };
+        assert_eq!(save(&conn, bad).unwrap_err().reason, Some("schema"));
     }
 }

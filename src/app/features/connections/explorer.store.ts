@@ -72,6 +72,27 @@ export class ExplorerStore {
     }
   }
 
+  /**
+   * The profile's schemas for the toolbar (B21): opens the metadata connection quietly
+   * if needed (not selecting the profile in the header) and loads the list once.
+   * Failures stay in `schemas()`; nothing is thrown.
+   */
+  async ensureSchemas(profileId: string): Promise<void> {
+    const state = this.connectionState()[profileId]?.status;
+    if (state === 'connecting' || this.schemas()[profileId]?.status === 'loaded') return;
+    if (state !== 'connected') {
+      this.setConnection(profileId, { status: 'connecting' });
+      try {
+        const facts = await this.ipc.open(profileId, null);
+        this.setConnection(profileId, { status: 'connected', facts });
+      } catch (err) {
+        this.setConnection(profileId, { status: 'error', error: err as AppError });
+        return;
+      }
+    }
+    await this.loadSchemas(profileId);
+  }
+
   async disconnect(profileId: string): Promise<void> {
     await this.ipc.close(profileId).catch(() => false);
     this.connectionState.update((m) => {

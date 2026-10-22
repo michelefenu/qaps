@@ -12,7 +12,12 @@ use tauri::State;
 use super::profiles::{account, blocking, resolve_password};
 use crate::db::connection_manager::{self, ControlTarget, ServerFacts, Session, Sessions};
 use crate::db::metadata::{self, ColumnMeta, Explorer, Listing, SchemaInfo, TableInfo};
-use crate::errors::AppError;
+use std::time::Duration;
+
+use mysql_async::prelude::Queryable;
+
+use crate::db::statement::quote_identifier;
+use crate::errors::{AppError, ErrorContext};
 use crate::persistence::AppDb;
 use crate::persistence::profiles::{self, PasswordStorage, ProfileInput};
 use crate::secrets::{Persistence, Secret, SecretStore};
@@ -132,7 +137,8 @@ pub struct SessionInfo {
     pub facts: ServerFacts,
 }
 
-/// Opens a dedicated query session for a tab.
+/// Opens a dedicated query session for a tab, in `schema` if given (the tab's choice,
+/// B21), else in the profile's default schema.
 #[tauri::command]
 pub async fn session_open(
     db: State<'_, AppDb>,
@@ -140,9 +146,13 @@ pub async fn session_open(
     sessions: State<'_, Sessions>,
     profile_id: String,
     password: Option<String>,
+    schema: Option<String>,
 ) -> Result<SessionInfo, AppError> {
     let typed = password.is_some();
-    let (profile, password) = prepare(&db, &secrets, &profile_id, password).await?;
+    let (mut profile, password) = prepare(&db, &secrets, &profile_id, password).await?;
+    if let Some(schema) = schema {
+        profile.default_schema = Some(valid_schema(schema)?);
+    }
     let (conn, facts, _) = connection_manager::connect(&profile, password.as_ref()).await?;
     let control = ControlTarget::new(profile.clone(), password.clone());
     let session = sessions.insert(Session::new(&profile_id, conn, facts).with_control(control));
@@ -160,6 +170,52 @@ pub async fn session_open(
         profile_id,
         facts: session.facts.clone(),
     })
+}
+
+/// Rejects names MySQL can't have; quoting handles everything else.
+fn valid_schema(name: String) -> Result<String, AppError> {
+    if name.trim().is_empty() || name.chars().count() > 64 || name.contains('\0') {
+        return Err(AppError::validation("schema", "Not a valid schema name"));
+    }
+    Ok(name)
+}
+
+/// Switches a tab's session to `schema` (`USE`, quoted), between statements (B21).
+/// Returns the session's schema afterwards, as the server reports it.
+#[tauri::command]
+pub async fn session_use_schema(
+    sessions: State<'_, Sessions>,
+    queries: State<'_, super::query::Queries>,
+    session_id: String,
+    profile_id: String,
+    schema: String,
+) -> Result<Option<String>, AppError> {
+    let schema = valid_schema(schema)?;
+    let session = sessions.get(&session_id, Some(&profile_id))?;
+    if queries.runs_on(&session_id) {
+        return Err(AppError::validation(
+            "session_busy",
+            "A statement is running in this tab; change the schema when it ends",
+        ));
+    }
+    let current = session
+        .run(
+            ErrorContext::EXECUTE,
+            Some(Duration::from_secs(10)),
+            move |conn| {
+                Box::pin(async move {
+                    conn.query_drop(format!("USE {}", quote_identifier(&schema)))
+                        .await?;
+                    conn.query_first::<Option<String>, _>("SELECT DATABASE()")
+                        .await
+                        .map(Option::flatten)
+                })
+            },
+        )
+        .await
+        .inspect_err(|e| crate::logging::error("use_schema", e))?;
+    tracing::info!(session_id, "schema changed");
+    Ok(current)
 }
 
 #[tauri::command]

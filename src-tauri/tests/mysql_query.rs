@@ -622,3 +622,30 @@ async fn a_large_result_streams_with_bounded_batches_in_flight() {
     );
     assert_usable(&session).await;
 }
+
+#[tokio::test]
+async fn a_typed_use_reports_the_new_schema() {
+    let Some(session) = open().await else { return };
+    assert_eq!(session.facts.schema.as_deref(), Some("threshold_test"));
+    let m = execute(
+        &session,
+        Run::new("/* switch */ use information_schema"),
+        None,
+        real_kill(&session),
+    )
+    .await;
+    assert_eq!(ended(&m)["outcome"], "succeeded");
+    let changed: Vec<_> = m.iter().filter(|x| x["kind"] == "schemaChanged").collect();
+    assert_eq!(changed.len(), 1, "{:?}", kinds(&m));
+    assert_eq!(changed[0]["schema"], "information_schema");
+    // Unqualified names now resolve there; other statements report nothing.
+    let m = execute(
+        &session,
+        Run::new("SELECT COUNT(*) FROM SCHEMATA"),
+        None,
+        real_kill(&session),
+    )
+    .await;
+    assert_eq!(ended(&m)["outcome"], "succeeded");
+    assert!(!kinds(&m).contains(&"schemaChanged"));
+}

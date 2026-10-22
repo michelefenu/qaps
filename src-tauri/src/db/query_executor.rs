@@ -14,6 +14,7 @@ use super::cancellation::{
     CancelError, CancelRequest, Confirmation, confirm, is_interrupted, request_cancel,
 };
 use super::connection_manager::{ExclusiveOp, Health, Session};
+use super::statement::leading_keyword;
 use super::value_codec::{CellValue, ColumnInfo, decode_row};
 use crate::errors::{AppError, ErrorCategory, ErrorContext, Phase};
 use crate::streaming::{
@@ -143,6 +144,7 @@ where
         deadline,
         grace,
     } = request;
+    let changes_schema = leading_keyword(&sql).as_deref() == Some("USE");
     let events = sink.output();
     let fallback = sink.output();
     let drain = sink.drain_handle();
@@ -253,6 +255,17 @@ where
             if let Some(e) = error.as_mut() {
                 e.query_id = Some(qid);
                 crate::logging::error("query", e);
+            }
+            // A typed `USE` changed the schema: report the server's view (B21).
+            if outcome == Outcome::Succeeded
+                && changes_schema
+                && let Ok(schema) = conn
+                    .query_first::<Option<String>, _>("SELECT DATABASE()")
+                    .await
+            {
+                let _ = sink.output().send(StreamMessage::SchemaChanged {
+                    schema: schema.flatten(),
+                });
             }
             if outcome == Outcome::Succeeded && sink.warnings() > 0 {
                 // Best effort, and on the same session before anything else runs there.

@@ -10,6 +10,8 @@ export interface ServerFacts {
   connectionId: number;
   tlsMode: TlsMode;
   tlsCipher: string | null;
+  /** `DATABASE()` when the connection opened; `null` = none selected (B21). */
+  schema?: string | null;
 }
 
 export interface Listing<T> {
@@ -82,8 +84,18 @@ export class ExplorerIpc {
     return call('explorer_columns', { profileId, schema, table }, 'receive');
   }
 
-  sessionOpen(profileId: string, password: string | null = null): Promise<SessionInfo> {
-    return call('session_open', { profileId, password }, 'connect');
+  /** Opens a tab's session, in `schema` when given (else the profile default, B21). */
+  sessionOpen(
+    profileId: string,
+    password: string | null = null,
+    schema: string | null = null,
+  ): Promise<SessionInfo> {
+    return call('session_open', { profileId, password, schema }, 'connect');
+  }
+
+  /** Switches the session's schema between statements; resolves with the new one. */
+  sessionUseSchema(sessionId: string, profileId: string, schema: string): Promise<string | null> {
+    return call('session_use_schema', { sessionId, profileId, schema }, 'receive');
   }
 
   sessionClose(sessionId: string): Promise<boolean> {

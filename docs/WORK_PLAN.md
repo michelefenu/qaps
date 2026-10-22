@@ -285,3 +285,34 @@ Rules for every batch:
 - [x] Walk the full MVP acceptance checklist in ROADMAP and tick it
 
 **Verify:** artefacts install and run on each OS; acceptance checklist complete or gaps documented.
+
+---
+
+# Post-MVP (started while B20 waits on owner actions)
+
+## B21 — Schema context per tab
+**Depends on:** B13
+- [x] Toolbar Schema select lists the profile's schemas (explorer metadata); choosing one switches the tab's session (`USE`, quoted identifier) without running the editor text
+- [x] New sessions start in the tab's schema (else the profile default)
+- [x] A user `USE x` statement updates the selector (backend reports the session's schema after it)
+- [x] Status bar shows the active schema
+- [x] Tests: Rust (identifier quoting, USE + DATABASE()), frontend (select, restore, after-USE update)
+
+**Verify:** e2e switches schema and runs an unqualified query against it; selector follows a typed `USE`.
+
+## B22 — Schema-aware autocomplete
+**Depends on:** B21
+- [ ] CodeMirror SQL completion fed from the explorer's tables and columns for the tab's schema (lazy, bounded)
+- [ ] Refreshes on schema change or explorer refresh; never blocks typing
+- [ ] Tests and an e2e check
+
+**Verify:** completion lists `codec_values` and its columns after choosing `threshold_test`.
+
+## B23 — MariaDB compatibility tests
+**Depends on:** B19
+- [ ] MariaDB LTS container in dev compose and CI
+- [ ] Run the MySQL integration suites against it; record differences (KILL, codes, types) in DECISIONS
+- [ ] Fix or document gaps; decide whether to advertise MariaDB
+
+**Verify:** suites green on MariaDB or each gap documented in the support matrix.
+

@@ -238,7 +238,7 @@ describe('WorkspaceShell', () => {
     w.type('SELECT id FROM t;');
     w.toggle().click();
     await w.settle();
-    expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null);
+    expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null, null);
     expect(w.start).toHaveBeenCalledWith('s1', 'p1', 'SELECT id FROM t', expect.anything(), false, {
       maxRows: 100_000,
       maxBytes: 32 * 1024 * 1024,
@@ -685,5 +685,50 @@ describe('WorkspaceShell', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('lists schemas from the explorer, switches the session and follows a typed USE', async () => {
+    const w = await workspace();
+    const sessionUseSchema = vi.fn(async (_s: string, _p: string, schema: string) => schema);
+    Object.assign(sessionIpc, {
+      open: vi.fn(async () => ({ serverVersion: '8.4', connectionId: 1 })),
+      schemas: vi.fn(async () => ({
+        items: [
+          { name: 'app_db', system: false },
+          { name: 'reports', system: false },
+        ],
+        truncated: false,
+      })),
+      sessionUseSchema,
+    });
+    const select = () =>
+      w.el.querySelector<HTMLSelectElement>('[aria-label="Schema for this tab"]')!;
+    expect(select().disabled).toBe(false);
+    select().dispatchEvent(new Event('focus'));
+    await w.settle();
+    expect(Array.from(select().options).map((o) => o.textContent?.trim())).toEqual([
+      'Default',
+      'app_db',
+      'reports',
+    ]);
+    // Without a session the choice is kept for the next one.
+    select().value = 'reports';
+    select().dispatchEvent(new Event('change'));
+    await w.settle();
+    expect(sessionUseSchema).not.toHaveBeenCalled();
+    w.type('SELECT 1');
+    w.toggle().click();
+    await w.settle();
+    expect(w.sessionOpen).toHaveBeenLastCalledWith('p1', null, 'reports');
+    await w.emit({ kind: 'schemaChanged', schema: 'app_db' });
+    await w.emit(ended('succeeded'));
+    await w.settle();
+    expect(select().value).toBe('app_db');
+    expect(w.el.querySelector('.schema-status')?.textContent).toContain('Schema: app_db');
+    // With the session open, a choice runs USE there.
+    select().value = 'reports';
+    select().dispatchEvent(new Event('change'));
+    await w.settle();
+    expect(sessionUseSchema).toHaveBeenCalledWith('s1', 'p1', 'reports');
   });
 });

@@ -9,6 +9,8 @@ export interface DraftInput {
   profileId: string | null;
   sql: string;
   position: number;
+  /** The tab's schema (B21); `null`/absent = the profile's default. */
+  schema?: string | null;
 }
 
 export interface Draft extends DraftInput {

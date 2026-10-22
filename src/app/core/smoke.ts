@@ -73,7 +73,13 @@ export async function smokeChecks(deps: SmokeDeps): Promise<SmokeCheck[]> {
 
 /** In the app: runs the checks if requested and hands the report to the backend. */
 export async function runSmokeIfRequested(deps: SmokeDeps): Promise<void> {
-  if (!(await invoke<boolean>('smoke_requested').catch(() => false))) return;
+  let requested = false;
+  try {
+    requested = await invoke<boolean>('smoke_requested');
+  } catch {
+    // No backend (browser preview, tests): never a smoke run.
+  }
+  if (!requested) return;
   // Let the first render, fonts and the editor settle.
   await new Promise((r) => setTimeout(r, 500));
   const checks = await smokeChecks(deps);

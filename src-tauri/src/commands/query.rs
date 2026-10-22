@@ -94,6 +94,11 @@ impl Queries {
         self.orphans().remove(session_id)
     }
 
+    /// A statement is running on `session_id`.
+    pub fn runs_on(&self, session_id: &str) -> bool {
+        self.lock().values().any(|r| r.session_id == session_id)
+    }
+
     /// Requests Stop. `false` when the query is unknown or already finished.
     pub fn stop(&self, query_id: &str) -> bool {
         // A full buffer means Stop requests are already pending; that is enough.

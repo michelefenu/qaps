@@ -260,6 +260,7 @@ export class E2ePage implements OnInit {
     sessionId: string,
     sql: string,
     limits?: Partial<StreamLimits>,
+    confirmed = false,
   ) {
     const rows: CellValue[][] = [];
     const messages: StreamMessage[] = [];
@@ -273,7 +274,7 @@ export class E2ePage implements OnInit {
         onColumns: (_i, c) => (columns = c),
         onBatch: (batch) => void rows.push(...batch),
       },
-      false,
+      confirmed,
       limits,
     );
     const end = await consumer.done;
@@ -398,6 +399,44 @@ export class E2ePage implements OnInit {
       left.length === 0 && JSON.stringify(await this.history.policy()) === JSON.stringify(before),
       { marker },
     );
+  }
+
+  /** B21: a session opened in a schema, switched with USE, and following a typed USE. */
+  private async schemaChecks(profileId: string): Promise<void> {
+    const s = await this.explorer.sessionOpen(profileId, null, 'information_schema');
+    this.record('session opens in the chosen schema', s.schema === 'information_schema', s.schema);
+    const now = await this.explorer.sessionUseSchema(s.sessionId, profileId, 'threshold_test');
+    const unqualified = await this.collect(
+      profileId,
+      s.sessionId,
+      'SELECT COUNT(*) FROM codec_values',
+      undefined,
+      true,
+    );
+    this.record(
+      'USE from the toolbar switches; unqualified names resolve there',
+      now === 'threshold_test' && unqualified.end.outcome === 'succeeded',
+      { now, outcome: unqualified.end.outcome },
+    );
+    const typed = await this.collect(
+      profileId,
+      s.sessionId,
+      'use information_schema',
+      undefined,
+      true,
+    );
+    const changed = typed.messages.find((m) => m.kind === 'schemaChanged');
+    this.record(
+      'a typed USE reports the new schema',
+      changed?.kind === 'schemaChanged' && changed.schema === 'information_schema',
+      changed,
+    );
+    await this.expectError(
+      'an unknown schema is refused',
+      this.explorer.sessionUseSchema(s.sessionId, profileId, 'no_such_schema_e2e'),
+      (e) => e.mysqlCode === 1049 || e.category === 'permission',
+    );
+    await this.explorer.sessionClose(s.sessionId);
   }
 
   /**
@@ -621,6 +660,7 @@ export class E2ePage implements OnInit {
       'closed session id is gone',
       !(await this.explorer.sessionClose(session.sessionId)),
     );
+    await this.schemaChecks(id);
     await this.reloadChecks(id);
 
     // B12: a draft bound to the profile, unbound when the profile goes.
