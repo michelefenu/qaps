@@ -26,12 +26,24 @@ type Row = CellValue[];
 /** Upper bound between flushes when requestAnimationFrame does not fire. */
 const FLUSH_FALLBACK_MS = 250;
 
+// Colours come from the design tokens, so the grid follows Light/Dark/System (D014).
 const theme = themeQuartz.withParams({
+  fontFamily: 'var(--font-ui)',
   fontSize: 12,
   spacing: 4,
   rowHeight: 26,
   headerHeight: 28,
   wrapperBorderRadius: 0,
+  borderRadius: 0,
+  backgroundColor: 'var(--surface-1)',
+  foregroundColor: 'var(--text)',
+  headerBackgroundColor: 'var(--surface-2)',
+  headerTextColor: 'var(--text)',
+  borderColor: 'var(--border)',
+  accentColor: 'var(--accent)',
+  rowHoverColor: 'var(--surface-2)',
+  selectedRowBackgroundColor: 'var(--selection)',
+  browserColorScheme: 'inherit',
 });
 
 /**

@@ -11,12 +11,12 @@
 
 :host ::ng-deep {
   .cell-null {
-    color: #8a8f98;
+    color: var(--cell-null);
     font-style: italic;
   }
 
   .cell-empty {
-    background: repeating-linear-gradient(135deg, transparent 0 4px, rgb(0 0 0 / 4%) 4px 8px);
+    background: repeating-linear-gradient(135deg, transparent 0 4px, var(--surface-2) 4px 8px);
   }
 
   .cell-number {
@@ -25,6 +25,6 @@
   }
 
   .cell-partial {
-    color: #5c6470;
+    color: var(--text-muted);
   }
 }

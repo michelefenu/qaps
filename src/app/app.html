@@ -1,11 +1,1 @@
-<main class="shell">
-  <h1>Cairn</h1>
-  @if (version(); as v) {
-    <p data-testid="backend-version">Backend: {{ v.name }} {{ v.version }}</p>
-  } @else if (backendError(); as e) {
-    <p role="alert">Backend unavailable: {{ e }}</p>
-  } @else {
-    <p>Connecting to backend…</p>
-  }
-</main>
 <router-outlet />

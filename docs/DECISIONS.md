@@ -161,3 +161,21 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - On the Windows runner IPC throughput is only ~17k rows/s, against ~41k on the Linux runner and ~170k on the macOS runner. Batches are ~47 KiB, above Tauri's 8 KiB direct-eval threshold, so they travel over the fetch-based channel. B13/B15 should profile WebView2 with real hardware and try larger batches or raw payloads. First rows on Windows still arrive in 69–99 ms.
   - Windows `requestAnimationFrame` on the runner has a 15.6 ms period, so occasional 31 ms frames are timer granularity as much as jank. Typing showed no jank at all.
 - **M0 status:** D012 items 1 and 3 are done. **Item 2, the real-key shortcut check on each OS, is the only verification still open**, plus the separately tracked `vite` advisory.
+
+## 2026-10-22 · D014 · Design system and workspace layout (B08)
+- **Decision:**
+  - **Tokens** live as CSS custom properties in `src/styles/_tokens.scss`. They cover the 4 px spacing scale (8 px rhythm), the UI and mono font stacks, sizes, radii, graphite/slate surfaces (`--surface-0..3`), the copper/amber accent, the environment colours, syntax colours and cell colours. Components use only these variables.
+  - **Themes:** light and dark blocks. `data-theme="light|dark"` on `<html>` forces a theme; with no attribute (System) `prefers-color-scheme` decides, so following the OS needs no JS. `ThemeService` stores the choice in `localStorage` for now; it moves to the B09 preferences store. AG Grid (Quartz params) and CodeMirror (`EditorView.theme` plus a `HighlightStyle` defined on tokens) read the same variables, so one theme definition covers everything.
+  - **Contrast:** `dev/design/contrast.py` parses the token file and checks every pair the UI uses against WCAG AA (4.5:1 for text, 3:1 for the focus ring), in both themes. Everything currently passes, with the lowest at 4.78 (comments and NULL on white). Rerun it after changing tokens.
+  - **Motion** is a single `--motion-fast` (120 ms). `prefers-reduced-motion: reduce` cuts all transitions and animations.
+  - **Base components** (`shared/ui/`):
+    - `appButton` (primary, secondary, ghost, danger; sm/md) and `appIconButton`, whose required `label` becomes the aria-label and tooltip.
+    - `appInput` and `appSelect` (native `<select>`, so it is accessible on every webview).
+    - `TabStrip`: WAI-ARIA tabs with one tab stop, arrows/Home/End and Delete to close. Close buttons aren't separate tab stops.
+    - `EnvBadge`: text plus icon plus colour, with production always filled. `Icon`: an inline SVG set drawn for Cairn.
+    - `Splitter`: a WAI-ARIA window splitter that works with the pointer and the keyboard.
+    - `AppDialog`/`DialogFrame` on the CDK dialog, which handles the focus trap and focus restore. The accessible name is passed explicitly.
+  - Added `@angular/cdk` 22.2.3 and `@lezer/highlight` 1.2.5, both exact. The latter was already a transitive dependency and is now imported directly.
+  - **Shell** (`features/workspace`): header (sidebar toggle with `aria-expanded`, brand, connection context, settings), a resizable and collapsible sidebar (200–480 px), the query tab strip, toolbar, editor/results split (15–85 %), results tabs (Results, Messages, Query info) and the status bar. All regions are labelled landmarks. **F6/Shift+F6** cycle the regions and **Ctrl/Cmd+L** focuses the editor. Layout prefs persist like the theme. There's no fake data: connections and results show empty states until B10–B15. Outside Tauri, the status bar reads "Browser preview — no backend".
+  - **Routes:** the workspace is lazy, so the initial bundle is 247 kB and CodeMirror is a 393 kB lazy chunk. `/dev/ui` is a component gallery for checking both themes.
+- **Verification (Chrome via `npm start`, Chromium engine):** the layout matches UX_SPEC §2 in light and dark. The Settings dialog switches themes live. Syntax colours are readable in dark. Tab order is header → sidebar → splitter → query tab → new tab → editor → splitter → result tabs, then wraps, and every stop shows the focus ring. F6 visits all five regions. Checking in the native webviews (WKWebView/WebKitGTK/WebView2) is left to the real-key session in D013.

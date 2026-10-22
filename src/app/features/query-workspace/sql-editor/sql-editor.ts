@@ -9,10 +9,11 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { MySQL, sql } from '@codemirror/lang-sql';
 import {
   bracketMatching,
-  defaultHighlightStyle,
+  HighlightStyle,
   indentOnInput,
   syntaxHighlighting,
 } from '@codemirror/language';
+import { tags } from '@lezer/highlight';
 import { EditorState, Prec } from '@codemirror/state';
 import {
   drawSelection,
@@ -22,6 +23,60 @@ import {
   keymap,
   lineNumbers,
 } from '@codemirror/view';
+
+/** Syntax colours from the design tokens, so one style serves Light and Dark (D014). */
+const sqlHighlight = HighlightStyle.define([
+  {
+    tag: [tags.keyword, tags.operatorKeyword, tags.modifier],
+    color: 'var(--syntax-keyword)',
+    fontWeight: '600',
+  },
+  { tag: [tags.string, tags.special(tags.string)], color: 'var(--syntax-string)' },
+  { tag: [tags.number, tags.bool, tags.null], color: 'var(--syntax-number)' },
+  {
+    tag: [tags.comment, tags.lineComment, tags.blockComment],
+    color: 'var(--syntax-comment)',
+    fontStyle: 'italic',
+  },
+  { tag: [tags.operator, tags.punctuation], color: 'var(--syntax-operator)' },
+  { tag: [tags.typeName, tags.standard(tags.name)], color: 'var(--syntax-number)' },
+]);
+
+const editorTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    fontSize: 'var(--font-size-md)',
+    color: 'var(--text)',
+    backgroundColor: 'var(--surface-1)',
+  },
+  '.cm-scroller': { fontFamily: 'var(--font-mono)' },
+  '.cm-content': { caretColor: 'var(--text)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
+    backgroundColor: 'var(--selection) !important',
+  },
+  '.cm-gutters': {
+    backgroundColor: 'var(--surface-1)',
+    color: 'var(--text-muted)',
+    borderRight: '1px solid var(--border)',
+  },
+  '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--surface-2) 60%, transparent)' },
+  '.cm-activeLineGutter': { backgroundColor: 'var(--surface-2)', color: 'var(--text)' },
+  '&.cm-focused .cm-matchingBracket': {
+    backgroundColor: 'var(--accent-soft)',
+    outline: '1px solid var(--accent)',
+  },
+  '.cm-tooltip': {
+    backgroundColor: 'var(--surface-1)',
+    color: 'var(--text)',
+    border: '1px solid var(--border-strong)',
+  },
+  '.cm-tooltip-autocomplete ul li[aria-selected]': {
+    backgroundColor: 'var(--accent-soft)',
+    color: 'var(--text)',
+  },
+  '&.cm-focused': { outline: 'none' },
+});
 
 /** Editor shortcuts reported to the host (see UX_SPEC §6, D010). */
 export type EditorShortcut = 'run' | 'save' | 'escape';
@@ -38,7 +93,7 @@ export type EditorShortcut = 'run' | 'save' | 'escape';
       display: block;
       min-height: 0;
       overflow: hidden;
-      border: 1px solid #d0d4da;
+      border: 1px solid var(--border);
     }
   `,
 })
@@ -94,7 +149,7 @@ export class SqlEditor implements OnInit, OnDestroy {
           history(),
           drawSelection(),
           indentOnInput(),
-          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+          syntaxHighlighting(sqlHighlight),
           bracketMatching(),
           closeBrackets(),
           autocompletion(),
@@ -108,12 +163,7 @@ export class SqlEditor implements OnInit, OnDestroy {
             ...completionKeymap,
           ]),
           EditorView.contentAttributes.of({ 'aria-label': 'SQL editor' }),
-          EditorView.theme({
-            '&': { height: '100%', fontSize: '13px' },
-            '.cm-scroller': {
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-            },
-          }),
+          editorTheme,
         ],
       }),
     });

@@ -1,0 +1,144 @@
+<div
+  class="shell"
+  [class.sidebar-collapsed]="prefs().sidebarCollapsed"
+  [style.--sidebar-width.px]="prefs().sidebarWidth"
+>
+  <header class="header" data-region tabindex="-1" aria-label="Application header">
+    <button
+      appIconButton
+      [label]="prefs().sidebarCollapsed ? 'Show connections' : 'Hide connections'"
+      [attr.aria-expanded]="!prefs().sidebarCollapsed"
+      aria-controls="sidebar"
+      (click)="toggleSidebar()"
+    >
+      <app-icon name="sidebar" />
+    </button>
+    <h1 class="brand">Cairn</h1>
+    <span class="context" aria-live="polite">No connection</span>
+    <span class="spacer"></span>
+    <button appIconButton label="Settings" (click)="openSettings()">
+      <app-icon name="gear" />
+    </button>
+  </header>
+
+  <div class="body">
+    @if (!prefs().sidebarCollapsed) {
+      <nav id="sidebar" class="sidebar" data-region tabindex="-1" aria-label="Connections">
+        <app-connection-sidebar />
+      </nav>
+      <app-splitter
+        label="Resize connections sidebar"
+        controls="sidebar"
+        [value]="prefs().sidebarWidth"
+        [min]="limits.SIDEBAR_MIN"
+        [max]="limits.SIDEBAR_MAX"
+        (valueChange)="resizeSidebar($event)"
+        (resetSize)="resizeSidebar(260)"
+      />
+    }
+
+    <main class="workspace" aria-label="Query workspace">
+      <app-tab-strip
+        label="Query tabs"
+        idPrefix="query"
+        addLabel="New query tab"
+        [tabs]="tabs()"
+        [selected]="selectedTab()"
+        (selectedChange)="selectedTab.set($event)"
+        (closeTab)="closeTab($event)"
+        (addTab)="addTab()"
+      />
+
+      <div class="split" #split>
+        @if (currentTab(); as tab) {
+          <section
+            class="editor-pane"
+            data-region
+            tabindex="-1"
+            role="tabpanel"
+            [id]="'query-panel-' + tab.id"
+            [attr.aria-labelledby]="'query-tab-' + tab.id"
+            [style.flex-basis.%]="prefs().editorFraction * 100"
+          >
+            <div class="toolbar" role="toolbar" aria-label="Query actions">
+              <button appButton variant="primary" disabled title="Connect to a database first">
+                <app-icon name="play" [size]="12" /> Run <span class="kbd">{{ modKey }}+Enter</span>
+              </button>
+              <button appButton disabled><app-icon name="stop" [size]="12" /> Stop</button>
+              <label class="schema">
+                <span class="label">Schema</span>
+                <select appSelect disabled aria-label="Schema">
+                  <option>None</option>
+                </select>
+              </label>
+              <span class="spacer"></span>
+              <span class="elapsed" aria-label="Elapsed time">00:00.00</span>
+            </div>
+            @for (t of [tab]; track t.id) {
+              <app-sql-editor class="editor" [initialDoc]="t.draft" (save)="saveDraft($event)" />
+            }
+          </section>
+
+          <app-splitter
+            orientation="vertical"
+            label="Resize editor and results"
+            [value]="prefs().editorFraction"
+            [min]="limits.EDITOR_FRACTION_MIN"
+            [max]="limits.EDITOR_FRACTION_MAX"
+            [step]="0.05"
+            [pxPerUnit]="splitHeight()"
+            (valueChange)="resizeEditor($event)"
+            (resetSize)="resizeEditor(0.45)"
+          />
+
+          <section class="results-pane" data-region tabindex="-1" aria-label="Results">
+            <app-tab-strip
+              label="Result views"
+              idPrefix="result"
+              [tabs]="resultTabs"
+              [selected]="selectedResultTab()"
+              (selectedChange)="selectedResultTab.set($event)"
+            />
+            <div
+              class="result-panel"
+              role="tabpanel"
+              [id]="'result-panel-' + selectedResultTab()"
+              [attr.aria-labelledby]="'result-tab-' + selectedResultTab()"
+            >
+              @switch (selectedResultTab()) {
+                @case ('results') {
+                  <p class="empty">Run a query to see results here.</p>
+                }
+                @case ('messages') {
+                  <p class="empty">No messages.</p>
+                }
+                @case ('info') {
+                  <p class="empty">No query has run in this tab.</p>
+                }
+              }
+            </div>
+          </section>
+        } @else {
+          <div class="no-tabs">
+            <p>No open query tabs.</p>
+            <button appButton (click)="addTab()">
+              <app-icon name="plus" [size]="14" /> New query tab
+            </button>
+          </div>
+        }
+      </div>
+    </main>
+  </div>
+
+  <footer class="status" data-region tabindex="-1" aria-label="Status">
+    <span>Not connected</span>
+    <span class="spacer"></span>
+    @if (browserPreview) {
+      <span>Browser preview — no backend</span>
+    } @else if (version(); as v) {
+      <span data-testid="backend-version">{{ v.name }} {{ v.version }}</span>
+    } @else if (backendError(); as e) {
+      <span role="alert">Backend unavailable: {{ e }}</span>
+    }
+  </footer>
+</div>

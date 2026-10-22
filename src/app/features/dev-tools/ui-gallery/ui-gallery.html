@@ -1,0 +1,94 @@
+<main class="gallery" aria-labelledby="gallery-title">
+  <header class="row">
+    <h1 id="gallery-title">UI gallery</h1>
+    <span class="spacer"></span>
+    @for (m of modes; track m) {
+      <button
+        appButton
+        size="sm"
+        [variant]="theme.mode() === m ? 'primary' : 'secondary'"
+        (click)="theme.set(m)"
+      >
+        {{ m }}
+      </button>
+    }
+  </header>
+
+  <section aria-labelledby="g-buttons">
+    <h2 id="g-buttons">Buttons</h2>
+    <div class="row">
+      <button appButton variant="primary">
+        <app-icon name="play" [size]="12" /> Run <span class="kbd">Ctrl+Enter</span>
+      </button>
+      <button appButton><app-icon name="stop" [size]="12" /> Stop</button>
+      <button appButton variant="ghost">Ghost</button>
+      <button appButton variant="danger">Delete profile</button>
+      <button appButton disabled>Disabled</button>
+      <button appButton size="sm">Small</button>
+      <button appIconButton label="Settings"><app-icon name="gear" /></button>
+      <button appIconButton label="Close"><app-icon name="close" /></button>
+      <button appButton (click)="openDialog()">Open dialog</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="g-fields">
+    <h2 id="g-fields">Fields</h2>
+    <div class="row">
+      <label class="field">Host <input appInput placeholder="127.0.0.1" /></label>
+      <label class="field">Port <input appInput type="number" value="3306" /></label>
+      <label class="field">
+        TLS
+        <select appSelect>
+          <option>Verify identity</option>
+          <option>Verify CA</option>
+          <option>Required (no verification)</option>
+        </select>
+      </label>
+      <label class="field">Disabled <input appInput disabled value="read-only" /></label>
+    </div>
+  </section>
+
+  <section aria-labelledby="g-env">
+    <h2 id="g-env">Environment badges</h2>
+    <div class="row">
+      @for (e of envs; track e) {
+        <app-env-badge [env]="e" />
+      }
+    </div>
+    <div class="row">
+      @for (e of envs; track e) {
+        <app-env-badge [env]="e" [name]="'db-' + e" [filled]="true" />
+      }
+    </div>
+  </section>
+
+  <section aria-labelledby="g-tabs">
+    <h2 id="g-tabs">Tabs</h2>
+    <app-tab-strip
+      label="Example tabs"
+      idPrefix="gallery"
+      addLabel="New tab"
+      [tabs]="tabs()"
+      [selected]="selected()"
+      (selectedChange)="selected.set($event)"
+      (closeTab)="close($event)"
+    />
+    <div
+      class="panel"
+      role="tabpanel"
+      [id]="'gallery-panel-' + selected()"
+      [attr.aria-labelledby]="'gallery-tab-' + selected()"
+    >
+      Panel for {{ selected() }}
+    </div>
+  </section>
+
+  <section aria-labelledby="g-text">
+    <h2 id="g-text">Text and values</h2>
+    <p>
+      Body text, <span class="muted">muted text</span>, <span class="accent">accent text</span>,
+      <code>SELECT 1;</code>, <span class="null">NULL</span>,
+      <span class="danger">Error 1045</span>.
+    </p>
+  </section>
+</main>

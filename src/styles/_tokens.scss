@@ -1,0 +1,104 @@
+// Design tokens (B08, D014). Components use only these custom properties.
+// Colour pairs are checked for WCAG AA by dev/design/contrast.py; rerun it after edits.
+
+:root {
+  // Spacing: 4 px scale, 8 px rhythm for major gaps.
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
+  --font-mono:
+    ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-md: 13px;
+  --font-size-lg: 15px;
+  --line-height: 1.4;
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --control-height: 26px;
+  --header-height: 40px;
+  --statusbar-height: 24px;
+  --focus-width: 2px;
+  --motion-fast: 120ms;
+}
+
+@mixin light {
+  color-scheme: light;
+  --surface-0: #f4f5f7; // app background
+  --surface-1: #ffffff; // panels, editor, grid
+  --surface-2: #eceef1; // toolbars, headers, hover
+  --surface-3: #e1e5ea; // pressed, selected
+  --border: #d5dae0;
+  --border-strong: #b9c0c8;
+  --text: #1c2026;
+  --text-muted: #56606c;
+  --accent: #a3541a; // copper: primary buttons, focus
+  --accent-text: #ffffff; // text on --accent
+  --accent-fg: #9a4f17; // accent used as text on surfaces
+  --accent-soft: #f6e6d9;
+  --focus: #a3541a;
+  --danger: #b3261e;
+  --env-local: #2f6b3a;
+  --env-dev: #1f5fa3;
+  --env-staging: #6f45a8;
+  --env-prod: #b3261e;
+  --env-text: #ffffff; // text on an environment colour
+  --syntax-keyword: #8a3a12;
+  --syntax-string: #2b6a2f;
+  --syntax-number: #1f5fa3;
+  --syntax-comment: #6b7380;
+  --syntax-operator: #1c2026;
+  --cell-null: #6b7380;
+  --selection: #f3d9c3;
+}
+
+@mixin dark {
+  color-scheme: dark;
+  --surface-0: #14171b;
+  --surface-1: #1a1e23;
+  --surface-2: #22272e;
+  --surface-3: #2b313a;
+  --border: #343b44;
+  --border-strong: #4a535e;
+  --text: #e4e7eb;
+  --text-muted: #a1aab5;
+  --accent: #e39a54; // amber
+  --accent-text: #1a1e23;
+  --accent-fg: #eaa96a;
+  --accent-soft: #3a2b1f;
+  --focus: #eaa96a;
+  --danger: #ff8a7f;
+  --env-local: #7fc48c;
+  --env-dev: #7fb2ec;
+  --env-staging: #bc9bea;
+  --env-prod: #ff8a7f;
+  --env-text: #14171b;
+  --syntax-keyword: #f0a66b;
+  --syntax-string: #9fd39b;
+  --syntax-number: #86b9f0;
+  --syntax-comment: #8b95a1;
+  --syntax-operator: #e4e7eb;
+  --cell-null: #8b95a1;
+  --selection: #4a3524;
+}
+
+:root,
+:root[data-theme='light'] {
+  @include light;
+}
+
+:root[data-theme='dark'] {
+  @include dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include dark;
+  }
+}

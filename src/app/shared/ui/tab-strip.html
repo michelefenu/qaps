@@ -1,0 +1,39 @@
+<div class="strip" role="tablist" [attr.aria-label]="label()">
+  @for (tab of tabs(); track tab.id; let i = $index) {
+    <div class="tab" [class.selected]="tab.id === selected()">
+      <button
+        #tab
+        type="button"
+        role="tab"
+        class="tab-button"
+        [id]="idPrefix() + '-tab-' + tab.id"
+        [attr.aria-selected]="tab.id === selected()"
+        [attr.aria-controls]="idPrefix() + '-panel-' + tab.id"
+        [tabindex]="tab.id === selected() ? 0 : -1"
+        (click)="selectedChange.emit(tab.id)"
+        (keydown)="onKeydown($event, i)"
+      >
+        {{ tab.label }}
+        @if (tab.badge) {
+          <span class="tab-badge">{{ tab.badge }}</span>
+        }
+      </button>
+      @if (tab.closable) {
+        <button
+          appIconButton
+          class="tab-close"
+          tabindex="-1"
+          [label]="'Close ' + tab.label"
+          (click)="closeTab.emit(tab.id)"
+        >
+          <app-icon name="close" [size]="12" />
+        </button>
+      }
+    </div>
+  }
+</div>
+@if (addLabel(); as add) {
+  <button appIconButton class="tab-add" [label]="add" (click)="addTab.emit()">
+    <app-icon name="plus" [size]="14" />
+  </button>
+}

@@ -2,6 +2,18 @@ import { Routes } from '@angular/router';
 
 export const routes: Routes = [
   {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () =>
+      import('./features/workspace/workspace-shell').then((m) => m.WorkspaceShell),
+  },
+  {
+    // Dev-only component gallery for checking both themes (B08).
+    path: 'dev/ui',
+    loadComponent: () =>
+      import('./features/dev-tools/ui-gallery/ui-gallery').then((m) => m.UiGallery),
+  },
+  {
     // Dev-only benchmark; its commands exist only with the `ipc-bench` cargo feature.
     path: 'dev/ipc-bench',
     loadComponent: () => import('./features/dev-tools/ipc-bench/ipc-bench').then((m) => m.IpcBench),
@@ -12,4 +24,5 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/dev-tools/editor-grid-lab/editor-grid-lab').then((m) => m.EditorGridLab),
   },
+  { path: '**', redirectTo: '' },
 ];

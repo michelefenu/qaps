@@ -111,13 +111,14 @@ Rules for every batch:
 
 ## B08 — Design system + app layout
 **Depends on:** B06
-- [ ] SCSS tokens: 4/8 px spacing, graphite/slate surfaces, amber/copper accent, environment colours (Local/Dev/Staging/Production)
-- [ ] Light/Dark/System theme switching; reduced-motion respected
-- [ ] Angular CDK for overlays/focus; base components (button, icon button, input, select, tabs, badge, dialog)
-- [ ] Layout: resizable/collapsible sidebar, header with environment label, tab strip, editor/results split, status bar
-- [ ] Visible focus styles; accessible names
+- [x] SCSS tokens: 4/8 px spacing, graphite/slate surfaces, amber/copper accent, environment colours (Local/Dev/Staging/Production)
+- [x] Light/Dark/System theme switching; reduced-motion respected
+- [x] Angular CDK for overlays/focus; base components (button, icon button, input, select, tabs, badge, dialog)
+- [x] Layout: resizable/collapsible sidebar, header with environment label, tab strip, editor/results split, status bar
+- [x] Visible focus styles; accessible names
 
 **Verify:** layout matches UX_SPEC §2 in both themes; keyboard Tab cycles visibly through regions.
+**Result (2026-10-22):** passed in Chrome through `npm start`: screenshots in light and dark, a live theme switch from the Settings dialog, a recorded Tab order with a visible focus ring on every stop, and F6 visiting all five regions. 23 Vitest tests (13 new: theme, layout prefs, tab strip, splitter, env badge, shell landmarks/sidebar/tabs/F6). The contrast check passes in both themes. Lint, typecheck and clippy are clean, and the Tauri build loads and routes (`CAIRN_IPC_BENCH` smoke test). Native-webview visual checks are part of the pending real-key session (D013).
 
 ## B09 — Persistence + error contract
 **Depends on:** B07

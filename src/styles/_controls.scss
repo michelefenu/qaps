@@ -1,0 +1,119 @@
+// Base control styles used by shared/ui directives (B08).
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-fast);
+
+  &:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--surface-3);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  &.btn-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+
+    &:hover:not(:disabled) {
+      background: var(--accent);
+      filter: brightness(1.08);
+    }
+  }
+
+  &.btn-ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  &.btn-danger {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  &.btn-sm {
+    height: 22px;
+    padding: 0 6px;
+    font-size: var(--font-size-xs);
+  }
+
+  .kbd {
+    color: inherit;
+    font-size: var(--font-size-xs);
+    opacity: 0.8;
+  }
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  &[aria-pressed='true'],
+  &[aria-expanded='true'] {
+    color: var(--text);
+  }
+}
+
+.input,
+.select {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+
+  &::placeholder {
+    color: var(--text-muted);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+
+.select {
+  padding-right: var(--space-6);
+}
+
+// CDK dialog panel.
+.app-dialog {
+  max-width: min(560px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 25%);
+}

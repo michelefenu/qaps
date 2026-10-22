@@ -1,0 +1,30 @@
+import { TestBed } from '@angular/core/testing';
+import { EnvBadge, Environment } from './env-badge';
+
+describe('EnvBadge', () => {
+  function render(env: Environment, name?: string) {
+    const fixture = TestBed.createComponent(EnvBadge);
+    fixture.componentRef.setInput('env', env);
+    if (name) fixture.componentRef.setInput('name', name);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('always shows the environment as text, not colour alone', () => {
+    for (const [env, label] of [
+      ['local', 'Local'],
+      ['development', 'Development'],
+      ['staging', 'Staging'],
+      ['production', 'Production'],
+    ] as const) {
+      expect(render(env).textContent).toContain(label);
+    }
+  });
+
+  it('shows the connection name and always fills production', () => {
+    const el = render('production', 'db-prod');
+    expect(el.textContent).toContain('db-prod');
+    expect(el.classList).toContain('env-strong');
+    expect(render('local').classList).not.toContain('env-strong');
+  });
+});

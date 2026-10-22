@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B08 — Design system + app layout (M0 waits only on the real-key check)
-**Next step:** B08, first task (see WORK_PLAN). Open M0 item: the real-key shortcut check with `CAIRN_GRID_BENCH="auto=0"` on each OS (D012/D013)
+**Current batch:** B09 — Persistence + error contract
+**Next step:** B09, first task: `persistence/`: rusqlite DB in app-data dir, migration runner, schema v1 (profiles, settings, history placeholder). Still open from M0: the real-key shortcut check (D013)
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -16,7 +16,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B05 | IPC batching + backpressure spike | M0 | done | f6954ea |
 | B06 | Editor + grid in webviews spike | M0 | in-progress | 68ed053 |
 | B07 | Keyring spike + M0 exit review | M0 | done | 8314312 |
-| B08 | Design system + app layout | M1 | todo | |
+| B08 | Design system + app layout | M1 | done | |
 | B09 | Persistence + error contract | M1 | todo | |
 | B10 | Connection profiles | M1 | todo | |
 | B11 | Sessions + schema explorer | M1 | todo | |
@@ -43,6 +43,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B08
+- Added design tokens with light/dark/system themes and a WCAG contrast check (`dev/design/contrast.py`), the `shared/ui` components (button, icon button, input, select, tab strip, env badge, icons, splitter, CDK dialog) and the workspace shell from UX_SPEC §2 with F6 region cycling. CodeMirror and AG Grid are themed from the tokens (D014).
+- Checked visually in Chrome through `npm start` with the browser extension (light/dark, dialog, Tab order, F6). The Tauri window still can't be screenshotted from the terminal.
+- The theme and layout preferences use `localStorage` until B09's preferences store exists.
+
 ### 2026-10-22 — CI and cross-platform runs
 - Pushed B04–B07. CI run 39734905094 is green on all 9 jobs, with the first Linux CI run of the B04 tests and the keyring round trip on all three OSes, Windows included.
 - Ran the manual `IPC bench` workflow. Fixed a silent Windows hang (`about:blank` URL during setup), inflated Linux RSS (threads counted as processes), and added a watchdog plus an `os` input. Windows reruns 39742776682/39742782389 are green, and CI run 39742770595 is green.
