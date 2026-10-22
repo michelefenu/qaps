@@ -1,7 +1,10 @@
 @use 'styles/tokens';
 @use 'styles/controls';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/jetbrains-mono';
+// Bundled fonts and CDK overlay base styles: plain CSS loaded with @use (Sass @import is
+// deprecated). The overlay rules come first, so the overrides below still win.
+@use '@fontsource-variable/inter';
+@use '@fontsource-variable/jetbrains-mono';
+@use '@angular/cdk/overlay-prebuilt';
 
 *,
 *::before,
@@ -74,8 +77,7 @@ pre {
   }
 }
 
-// CDK overlay/dialog base styles (positioning, backdrop, focus trap anchors).
-@import '@angular/cdk/overlay-prebuilt.css';
+// CDK overlay/dialog: the base styles are loaded at the top of this file.
 
 .cdk-overlay-dark-backdrop {
   background: rgb(0 0 0 / 40%);
