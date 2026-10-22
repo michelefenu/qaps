@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B10 — Connection profiles
-**Next step:** B10, first task: profile commands (create/update/delete/list) + test connection over `persistence::profiles` and `AppError`
+**Current batch:** B11 — Sessions + schema explorer
+**Next step:** B11, first task: `connection_manager.rs`: per-tab session, app-generated session IDs validated on every command, unusable-on-failure
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -18,8 +18,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B07 | Keyring spike + M0 exit review | M0 | done | 8314312 |
 | B08 | Design system + app layout | M1 | done | 570db99 |
 | B08b | Rename to Threshold SQL + brand palette/typography | M1 | in-progress | |
-| B09 | Persistence + error contract | M1 | done | |
-| B10 | Connection profiles | M1 | todo | |
+| B09 | Persistence + error contract | M1 | done | 713c84a |
+| B10 | Connection profiles | M1 | done | |
 | B11 | Sessions + schema explorer | M1 | todo | |
 | B12 | Query tabs + editor | M2 | todo | |
 | B13 | Query executor + state machine | M2 | todo | |
@@ -45,6 +45,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B10
+- Added the profile commands (keyring/session password handling with rollback, move and delete order), the connection test with an exact TLS policy and timeout, and the `describeError` wording. Added the profile dialog, the sidebar list and the confirm dialog (D019).
+- Real runs found two classification gaps: rustls errors wrapped in `io::Error`, and DNS failures as `Uncategorized`. Both are fixed. The end-to-end page also found full `Profile` objects being sent as input; fixed with `toProfileInput`.
+- Added seed user `threshold_e2e` (recreate the DB: `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`). The e2e run is `THRESHOLD_E2E=1 THRESHOLD_E2E_HOST=127.0.0.1 THRESHOLD_E2E_PORT=33306 THRESHOLD_E2E_USER=threshold_e2e THRESHOLD_E2E_PASSWORD=… src-tauri/target/release/threshold-sql` (build with `--features ipc-bench`).
+
 ### 2026-10-22 — B09
 - Added `persistence/`: SQLite (bundled) in the app-data dir, a migration runner on `user_version`, schema v1 (profiles without secrets, settings, history placeholder), the profile store with validation and the settings store. Added `errors/`: `AppError` with `validation`, `reason` and the `outcome_unknown` rules, mapped from mysql_async, cancel, keyring and SQLite errors (D018).
 - Frontend: the `AppError` mirror, `SettingsIpc` and `PreferencesStore`. Theme and layout now persist in SQLite, with no theme flash at startup.

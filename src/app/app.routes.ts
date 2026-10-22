@@ -24,5 +24,10 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/dev-tools/editor-grid-lab/editor-grid-lab').then((m) => m.EditorGridLab),
   },
+  {
+    // Dev-only IPC end-to-end check (B10); needs the `ipc-bench` cargo feature.
+    path: 'dev/e2e',
+    loadComponent: () => import('./features/dev-tools/e2e/e2e-page').then((m) => m.E2ePage),
+  },
   { path: '**', redirectTo: '' },
 ];

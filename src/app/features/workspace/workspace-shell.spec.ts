@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AppIpc } from '../../core/ipc/app.ipc';
+import { ProfilesIpc } from '../../core/ipc/profiles.ipc';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }));
@@ -11,7 +12,10 @@ describe('WorkspaceShell', () => {
   async function render(ipc: Partial<AppIpc>) {
     await TestBed.configureTestingModule({
       imports: [WorkspaceShell],
-      providers: [{ provide: AppIpc, useValue: ipc }],
+      providers: [
+        { provide: AppIpc, useValue: ipc },
+        { provide: ProfilesIpc, useValue: { list: async () => [] } },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(WorkspaceShell);
     fixture.detectChanges();
@@ -37,7 +41,7 @@ describe('WorkspaceShell', () => {
 
   it('reports an unavailable backend instead of hanging', async () => {
     const { el } = await render({ appVersion: () => Promise.reject(new Error('no ipc')) });
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('no ipc');
+    expect(el.querySelector('footer [role="alert"]')?.textContent).toContain('no ipc');
   });
 
   it('collapses the sidebar and keeps the toggle state accessible', async () => {

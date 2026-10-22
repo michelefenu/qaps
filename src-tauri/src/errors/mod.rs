@@ -204,6 +204,14 @@ impl AppError {
                 e.driver_message = Some(tls.to_string());
                 e
             }
+            // tokio-rustls reports certificate/handshake failures as io::Error wrapping
+            // a rustls::Error, not as IoError::Tls.
+            Error::Io(IoError::Io(io)) if is_tls_io(io) => {
+                let mut e =
+                    Self::new(ErrorCategory::Tls, Phase::Connect).with_reason(tls_reason(io));
+                e.driver_message = Some(io.to_string());
+                e
+            }
             Error::Io(IoError::Io(io)) => connection_lost(ctx, Some(io), io.to_string()),
             Error::Driver(DriverError::ConnectionClosed) => {
                 connection_lost(ctx, None, "connection closed".into())
@@ -252,6 +260,24 @@ fn connection_lost(ctx: ErrorContext, io: Option<&io::Error>, message: String) -
     e
 }
 
+fn rustls_error(io: &io::Error) -> Option<&rustls::Error> {
+    io.get_ref()
+        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+}
+
+fn is_tls_io(io: &io::Error) -> bool {
+    rustls_error(io).is_some()
+}
+
+/// `certificate` for verification failures (untrusted issuer, wrong name, expired),
+/// `handshake` for everything else.
+fn tls_reason(io: &io::Error) -> &'static str {
+    match rustls_error(io) {
+        Some(rustls::Error::InvalidCertificate(_)) => "certificate",
+        _ => "handshake",
+    }
+}
+
 fn io_reason(kind: io::ErrorKind) -> &'static str {
     use io::ErrorKind::*;
     match kind {
@@ -261,6 +287,9 @@ fn io_reason(kind: io::ErrorKind) -> &'static str {
         HostUnreachable | NetworkUnreachable | AddrNotAvailable => "unreachable",
         // `ToSocketAddrs` reports a failed name lookup as an uncategorised error.
         NotFound | Other => "dns_or_io",
+        // Failed name lookups are `ErrorKind::Uncategorized`, which is not nameable on
+        // stable Rust; recognise it by the kind's own name (typed data, not message text).
+        kind if format!("{kind:?}") == "Uncategorized" => "dns_or_io",
         _ => "io",
     }
 }
@@ -686,6 +715,28 @@ mod tests {
                 "case {i}: {err:?} in {ctx:?}"
             );
         }
+    }
+
+    #[test]
+    fn rustls_errors_inside_io_are_tls() {
+        let cert = io::Error::new(
+            io::ErrorKind::InvalidData,
+            rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer),
+        );
+        let e = AppError::from_mysql(&Error::Io(IoError::Io(cert)), ErrorContext::CONNECT);
+        assert_eq!(
+            (e.category, e.phase, e.reason),
+            (ErrorCategory::Tls, Phase::Connect, Some("certificate"))
+        );
+        let other = io::Error::new(
+            io::ErrorKind::InvalidData,
+            rustls::Error::HandshakeNotComplete,
+        );
+        let e = AppError::from_mysql(&Error::Io(IoError::Io(other)), ErrorContext::CONNECT);
+        assert_eq!(e.reason, Some("handshake"));
+        let plain = io::Error::new(io::ErrorKind::InvalidData, "not tls");
+        let e = AppError::from_mysql(&Error::Io(IoError::Io(plain)), ErrorContext::CONNECT);
+        assert_eq!(e.category, ErrorCategory::Connection);
     }
 
     #[test]

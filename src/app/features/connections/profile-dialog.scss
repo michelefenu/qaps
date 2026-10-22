@@ -1,0 +1,116 @@
+:host {
+  display: block;
+  width: min(560px, calc(100vw - 48px));
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3) var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+
+  > span:first-child,
+  > label:first-child {
+    color: var(--text-muted);
+  }
+
+  input:not([type='checkbox']),
+  select {
+    width: 100%;
+  }
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+.check {
+  flex-direction: row;
+  align-items: center;
+  align-self: end;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  input {
+    flex: 1;
+  }
+}
+
+.optional {
+  font-size: var(--font-size-xs);
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+
+  &.warn {
+    color: var(--danger);
+  }
+}
+
+.field-error {
+  color: var(--danger);
+  font-size: var(--font-size-xs);
+}
+
+.status {
+  margin-top: var(--space-4);
+
+  p {
+    margin: 0 0 var(--space-1);
+  }
+}
+
+.pending {
+  color: var(--text-muted);
+}
+
+.ok {
+  color: var(--text);
+}
+
+.failed {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--danger);
+  background: var(--surface-2);
+
+  .hint {
+    color: var(--text-muted);
+  }
+
+  details {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-xs);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px var(--space-3);
+    margin: var(--space-1) 0 0;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-mono);
+    word-break: break-word;
+  }
+}
+
+.spacer {
+  flex: 1;
+}

@@ -23,9 +23,10 @@ use crate::streaming::synthetic::{self, SyntheticSpec};
 use crate::streaming::{ChannelSink, StreamLimits, StreamMessage, StreamRegistry};
 
 /// Autorun variables and the dev page each one opens.
-const AUTORUN_PAGES: [(&str, &str); 2] = [
+const AUTORUN_PAGES: [(&str, &str); 3] = [
     ("THRESHOLD_IPC_BENCH", "/dev/ipc-bench"),
     ("THRESHOLD_GRID_BENCH", "/dev/editor-grid"),
+    ("THRESHOLD_E2E", "/dev/e2e"),
 ];
 const REPORT_FILE_ENV: &str = "THRESHOLD_IPC_BENCH_OUT";
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
@@ -44,6 +45,16 @@ pub fn stage(name: impl Into<String>) {
     let line = format!("+{ms}ms {}", name.into());
     eprintln!("threshold bench: {line}");
     STAGES.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+}
+
+/// Test inputs for the `/dev/e2e` page. Only `THRESHOLD_E2E_*` variables are exposed,
+/// so credentials for the dev database never travel in a URL.
+#[tauri::command]
+pub fn ipc_bench_env(name: String) -> Option<String> {
+    if !name.starts_with("THRESHOLD_E2E_") {
+        return None;
+    }
+    std::env::var(name).ok()
 }
 
 /// Page milestones from the WebView.

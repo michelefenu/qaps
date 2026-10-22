@@ -20,7 +20,9 @@ export class AppDialog {
       panelClass: 'app-dialog',
       hasBackdrop: true,
       backdropClass: 'cdk-overlay-dark-backdrop',
-      autoFocus: 'first-tabbable',
+      // First field of the body; otherwise the first footer button (Cancel comes first,
+      // the safe default for confirmations). Never the close button.
+      autoFocus: '.body :is(input, select, textarea, button):not([disabled]), .foot button',
       restoreFocus: true,
     });
   }
@@ -67,6 +69,14 @@ export class AppDialog {
     }
     .foot:empty {
       display: none;
+    }
+    /* Projected [dialog-actions] wrapper: lay its buttons out like the footer itself. */
+    .foot ::ng-deep > [dialog-actions] {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-2);
     }
   `,
 })

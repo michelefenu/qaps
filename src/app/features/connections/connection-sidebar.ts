@@ -1,89 +1,88 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
-import { Button, Input } from '../../shared/ui/button';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { AppError } from '../../core/errors/app-error';
+import { describeError } from '../../core/errors/error-messages';
+import { Profile } from '../../core/ipc/profiles.ipc';
+import { Button, IconButton, Input } from '../../shared/ui/button';
+import { ConfirmData, ConfirmDialog } from '../../shared/ui/confirm-dialog';
+import { AppDialog } from '../../shared/ui/dialog';
+import { EnvBadge } from '../../shared/ui/env-badge';
 import { Icon } from '../../shared/ui/icon';
+import { ConnectionsStore } from './connections.store';
+import { ProfileDialog, ProfileDialogData } from './profile-dialog';
 
-/** Connection sidebar. B08: layout and empty state; profiles arrive with B10. */
+/** Connection sidebar: saved profiles (B10). Connecting and the schema tree are B11. */
 @Component({
   selector: 'app-connection-sidebar',
-  imports: [Button, Input, Icon],
+  imports: [Button, IconButton, Input, Icon, EnvBadge],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div class="head">
-      <h2 class="title" id="connections-title">Connections</h2>
-    </div>
-    <label class="search">
-      <span class="visually-hidden">Filter connections</span>
-      <app-icon name="search" [size]="14" />
-      <input
-        appInput
-        type="search"
-        placeholder="Filter"
-        [value]="filter()"
-        (input)="filter.set($any($event.target).value)"
-      />
-    </label>
-    <div class="tree">
-      <p class="empty">No connections yet.</p>
-    </div>
-    <div class="foot">
-      <button
-        appButton
-        variant="ghost"
-        disabled
-        title="Connection profiles arrive in a later build"
-      >
-        <app-icon name="plus" [size]="14" /> New connection
-      </button>
-    </div>`,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-      background: var(--surface-1);
-    }
-    .head {
-      padding: var(--space-2) var(--space-3) 0;
-    }
-    .title {
-      margin: 0;
-      color: var(--text-muted);
-      font-size: var(--font-size-xs);
-      font-weight: 600;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-    }
-    .search {
-      position: relative;
-      display: flex;
-      align-items: center;
-      margin: var(--space-2) var(--space-3);
-      color: var(--text-muted);
-    }
-    .search app-icon {
-      position: absolute;
-      left: 7px;
-    }
-    .search input {
-      width: 100%;
-      padding-left: 26px;
-    }
-    .tree {
-      flex: 1;
-      min-height: 0;
-      overflow: auto;
-      padding: 0 var(--space-3);
-    }
-    .empty {
-      margin: var(--space-2) 0;
-      color: var(--text-muted);
-      font-size: var(--font-size-sm);
-    }
-    .foot {
-      padding: var(--space-2) var(--space-2);
-      border-top: 1px solid var(--border);
-    }
-  `,
+  templateUrl: './connection-sidebar.html',
+  styleUrl: './connection-sidebar.scss',
 })
-export class ConnectionSidebar {
+export class ConnectionSidebar implements OnInit {
+  protected readonly store = inject(ConnectionsStore);
+  private readonly dialog = inject(AppDialog);
   protected readonly filter = signal('');
+  protected readonly notice = signal<string | null>(null);
+
+  protected readonly visible = computed(() => {
+    const q = this.filter().trim().toLowerCase();
+    const list = this.store.profiles();
+    return q
+      ? list.filter((p) => `${p.name} ${p.host} ${p.username}`.toLowerCase().includes(q))
+      : list;
+  });
+
+  ngOnInit(): void {
+    void this.store.load();
+  }
+
+  protected loadError(error: AppError): string {
+    return describeError(error).title;
+  }
+
+  protected openNew(): void {
+    this.dialog.open<ProfileDialog, ProfileDialogData>(ProfileDialog, {
+      label: 'New connection',
+      data: {},
+    });
+  }
+
+  protected edit(profile: Profile): void {
+    this.dialog.open<ProfileDialog, ProfileDialogData>(ProfileDialog, {
+      label: 'Edit connection',
+      data: { profile },
+    });
+  }
+
+  protected remove(profile: Profile): void {
+    const ref = this.dialog.open<ConfirmDialog, ConfirmData, boolean>(ConfirmDialog, {
+      label: 'Delete connection',
+      data: {
+        title: 'Delete connection',
+        message: `Delete “${profile.name}”? Its saved password is removed from the system keychain too. Query history is kept.`,
+        confirmLabel: 'Delete',
+        danger: true,
+      },
+    });
+    ref.closed.subscribe(async (confirmed) => {
+      if (!confirmed) return;
+      try {
+        const outcome = await this.store.remove(profile.id);
+        this.notice.set(
+          outcome.secretError
+            ? `“${profile.name}” was deleted, but its saved password could not be removed: ${describeError(outcome.secretError).title}.`
+            : null,
+        );
+      } catch (err) {
+        this.notice.set(describeError(err as AppError).title);
+      }
+    });
+  }
 }

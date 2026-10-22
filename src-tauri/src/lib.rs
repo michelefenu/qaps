@@ -5,6 +5,8 @@ pub mod persistence;
 pub mod secrets;
 pub mod streaming;
 
+use std::sync::Arc;
+
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -14,6 +16,8 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             app.manage(persistence::AppDb::open_in(&data_dir));
+            // One store per process: session-only passwords live in it.
+            app.manage(Arc::new(secrets::SecretStore::open_os()));
             #[cfg(feature = "ipc-bench")]
             commands::ipc_bench::setup(app)?;
             Ok(())
@@ -22,6 +26,11 @@ pub fn run() {
     #[cfg(not(feature = "ipc-bench"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         commands::app::app_version,
+        commands::profiles::profiles_list,
+        commands::profiles::profile_create,
+        commands::profiles::profile_update,
+        commands::profiles::profile_delete,
+        commands::profiles::profile_test,
         commands::settings::settings_get_all,
         commands::settings::settings_set,
         commands::stream::stream_ack,
@@ -33,6 +42,11 @@ pub fn run() {
         .on_page_load(commands::ipc_bench::on_page_load)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_version,
+            commands::profiles::profiles_list,
+            commands::profiles::profile_create,
+            commands::profiles::profile_update,
+            commands::profiles::profile_delete,
+            commands::profiles::profile_test,
             commands::settings::settings_get_all,
             commands::settings::settings_set,
             commands::stream::stream_ack,
@@ -41,6 +55,7 @@ pub fn run() {
             commands::ipc_bench::ipc_bench_memory,
             commands::ipc_bench::ipc_bench_report,
             commands::ipc_bench::ipc_bench_stage,
+            commands::ipc_bench::ipc_bench_env,
         ]);
 
     builder

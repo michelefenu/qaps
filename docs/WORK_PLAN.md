@@ -147,14 +147,15 @@ Rules for every batch:
 
 ## B10 — Connection profiles
 **Depends on:** B08, B09
-- [ ] Commands: create/update/delete/list profile, test connection
-- [ ] Profile dialog: label, host, port, user, password, default schema, TLS policy, environment, protected flag, timeouts
-- [ ] Test connection reports phase (connect / TLS / authenticate) + elapsed; 10 s default timeout
-- [ ] TLS: default VerifyIdentity for remote; weaker modes need explicit choice + warning; never auto-downgrade
-- [ ] Password to keyring (or session-only); delete keyring entry only after profile delete succeeds
-- [ ] Failed test preserves form values
+- [x] Commands: create/update/delete/list profile, test connection
+- [x] Profile dialog: label, host, port, user, password, default schema, TLS policy, environment, protected flag, timeouts
+- [x] Test connection reports phase (connect / TLS / authenticate) + elapsed; 10 s default timeout
+- [x] TLS: default VerifyIdentity for remote; weaker modes need explicit choice + warning; never auto-downgrade
+- [x] Password to keyring (or session-only); delete keyring entry only after profile delete succeeds
+- [x] Failed test preserves form values
 
 **Verify:** success, wrong password, refused, unreachable/timeout, TLS failure each show distinct messages; password absent from DB and logs.
+**Result (2026-10-22):** passed. Real MySQL 8.4 classifies distinctly in Rust (`tests/mysql_connect.rs`, 6 tests) and in the running app (`/dev/e2e`, 15/15 steps). `describeError` gives each case a distinct title (unit-tested). The test password appears 0 times in the SQLite DB, WAL and SHM files. The app writes no logs yet; logs are re-checked in B17. Tests: 53 Rust unit (8 new), 37 Vitest (8 new). The dialog was checked in Chrome in both themes.
 
 ## B11 — Sessions + schema explorer
 **Depends on:** B10

@@ -5,6 +5,7 @@ import { AppDialog } from '../../../shared/ui/dialog';
 import { EnvBadge, Environment } from '../../../shared/ui/env-badge';
 import { Icon } from '../../../shared/ui/icon';
 import { TabItem, TabStrip } from '../../../shared/ui/tab-strip';
+import { ProfileDialog } from '../../connections/profile-dialog';
 import { SettingsDialog } from '../../settings/settings-dialog';
 
 /** Dev-only gallery of the base components, for checking both themes (B08). */
@@ -29,6 +30,10 @@ export class UiGallery {
 
   protected openDialog(): void {
     this.dialog.open(SettingsDialog, { label: 'Settings' });
+  }
+
+  protected openProfileDialog(): void {
+    this.dialog.open(ProfileDialog, { label: 'New connection', data: {} });
   }
 
   protected close(id: string): void {

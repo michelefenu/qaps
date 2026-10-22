@@ -4305,6 +4305,7 @@ dependencies = [
  "keyring-core",
  "mysql_async",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sysinfo",

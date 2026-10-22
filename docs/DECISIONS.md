@@ -252,3 +252,29 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - `core/errors/app-error.ts` mirrors the contract, with `isAppError`, `toAppError` (non-contract rejections become `internal`, and their text never becomes the summary) and `canOfferRetry`.
   - `core/ipc/settings.ipc.ts` is the typed client.
   - `core/preferences/PreferencesStore` keeps the SQLite settings as the source of truth plus a `localStorage` cache for the first paint and the browser preview. App startup waits for `load()` (capped at 500 ms), so the theme doesn't flash. Theme and layout now persist as `ui.theme` and `ui.layout` (closes the D014 note).
+
+## 2026-10-22 · D019 · Connection profiles and connection test (B10)
+- **Commands** (`commands/profiles.rs`): `profiles_list`, `profile_create`, `profile_update`, `profile_delete` and `profile_test`. The logic is plain functions over `Db` + `SecretStore`, unit-tested with an in-memory DB and a fake keyring. Commands run them in `spawn_blocking`, because keyring calls can block on an unlock prompt (D011). A single `Arc<SecretStore>` is managed state, so session-only passwords live as long as the process.
+- **Passwords:**
+  - They arrive only as command arguments, are wrapped in `Secret` at once, and are stored under `profile/<id>`. They are never returned, persisted to SQLite or put in errors.
+  - **Create:** the row is inserted, then the password stored. If the keyring fails, the row is deleted again, so nothing is half-saved and the UI offers "Keep for this session only".
+  - **Update:** `password: null` keeps the secret. Changing storage moves it (keyring ↔ session) or forgets it (`none`).
+  - **Delete:** the row first, then the secret (UX_SPEC §7). A secret that can't be removed is reported in `DeleteOutcome.secretError`, not swallowed.
+  - The frontend strips arguments to `ProfileInput` before sending (`toProfileInput`), because the backend rejects unknown fields. The end-to-end run caught a full `Profile` being sent.
+- **Connection test** (`db/connection_manager.rs`):
+  - TCP is always used (`prefer_socket(false)`), so `localhost` never silently turns into a Unix socket.
+  - TLS follows the profile exactly: `verify_identity` uses the default `SslOpts`, `verify_ca` skips the domain check, `required` accepts invalid certificates (still encrypted), `disabled` sets no TLS. There is no retry with a weaker mode.
+  - The whole handshake is bounded by the profile's connect timeout (10 s default) and returns `timeout`/`connect_timeout` with the elapsed time.
+  - On success it reports version, `CURRENT_USER()`, connection id and the **actual** `Ssl_cipher`, so the UI says "TLS verified", "TLS, not verified" or "not encrypted" from facts.
+- **Error classification fixes from real runs:**
+  - rustls certificate and handshake failures arrive as `io::Error` wrapping `rustls::Error`, not `IoError::Tls`. They are now recognised by downcast and become `tls`/`certificate` or `tls`/`handshake`. `rustls` is a direct dependency pinned to mysql_async's version (`=0.23.46`) for that downcast only.
+  - Failed DNS lookups are `ErrorKind::Uncategorized` (unstable to name), recognised by the kind's name and mapped to `dns_or_io`.
+- **UI:**
+  - `core/errors/error-messages.ts` (`describeError`) owns the wording, keyed on category and reason plus the host, port and timeout. It gives distinct titles for authentication, refused, host not found, unreachable, no response, certificate not verified, server requires TLS and keychain unavailable. The self-signed hint only appears for loopback hosts, and driver text stays under "Details".
+  - The profile dialog covers every field. It explains each TLS mode, with weaker ones shown as warnings. Production defaults to Protected unless the user changed that. A live elapsed counter runs while testing, the form keeps its values after a failed test or save, and validation errors show next to their field.
+  - The sidebar lists profiles with environment badges, edit and delete (with confirmation), and filtering.
+  - Dialogs focus the first field (or Cancel), never the close button.
+- **Verification:**
+  - `tests/mysql_connect.rs` covers success (encrypted with `required`, plain with `disabled`), wrong password (`authentication` 1045), self-signed under `verify_identity` (`tls`), refused (`connection`/`refused`), unknown host (`connection`/`dns_or_io`) and unroutable (`timeout` at 1.5 s).
+  - The `/dev/e2e` autorun (`THRESHOLD_E2E=1`, `ipc-bench` feature, seed user `threshold_e2e`) drives the real IPC through create → test with the saved password → wrong password → refused → TLS → validation → move to session → delete → password gone. All 15 steps pass, and it cleans up after itself.
+  - A byte scan of `threshold.sqlite3`, its WAL and its SHM found the test password **0** times; the control username was found, as expected. There are no logs yet (B17), so the "no password in logs" half of Verify is re-checked there.

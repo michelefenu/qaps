@@ -1,0 +1,296 @@
+<app-dialog-frame [title]="existing ? 'Edit connection' : 'New connection'">
+  <form class="form" (ngSubmit)="save()" novalidate>
+    <div class="grid">
+      <label class="field span-2">
+        <span>Name</span>
+        <input
+          appInput
+          name="name"
+          required
+          [ngModel]="form().name"
+          (ngModelChange)="patch({ name: $event })"
+          [attr.aria-invalid]="fieldErrors()['name'] ? true : null"
+          aria-describedby="err-name"
+        />
+        @if (fieldErrors()['name']; as e) {
+          <span class="field-error" id="err-name">{{ e }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>Environment</span>
+        <select
+          appSelect
+          name="environment"
+          [ngModel]="form().environment"
+          (ngModelChange)="patch({ environment: $event })"
+        >
+          @for (e of environments; track e.value) {
+            <option [value]="e.value">{{ e.label }}</option>
+          }
+        </select>
+      </label>
+      <label class="field check">
+        <input
+          type="checkbox"
+          name="protected"
+          [ngModel]="form().protected"
+          (ngModelChange)="setProtected($event)"
+        />
+        <span>Protected: confirm before every run</span>
+      </label>
+
+      <label class="field span-2">
+        <span>Host</span>
+        <input
+          appInput
+          name="host"
+          required
+          autocomplete="off"
+          spellcheck="false"
+          [ngModel]="form().host"
+          (ngModelChange)="patch({ host: $event })"
+          [attr.aria-invalid]="fieldErrors()['host'] ? true : null"
+          aria-describedby="err-host"
+        />
+        @if (fieldErrors()['host']; as e) {
+          <span class="field-error" id="err-host">{{ e }}</span>
+        }
+      </label>
+      <label class="field">
+        <span>Port</span>
+        <input
+          appInput
+          name="port"
+          type="number"
+          min="1"
+          max="65535"
+          [ngModel]="form().port"
+          (ngModelChange)="patch({ port: $event ?? 0 })"
+          [attr.aria-invalid]="fieldErrors()['port'] ? true : null"
+          aria-describedby="err-port"
+        />
+        @if (fieldErrors()['port']; as e) {
+          <span class="field-error" id="err-port">{{ e }}</span>
+        }
+      </label>
+      <label class="field">
+        <span>Default schema <span class="optional">(optional)</span></span>
+        <input
+          appInput
+          name="defaultSchema"
+          spellcheck="false"
+          [ngModel]="form().defaultSchema ?? ''"
+          (ngModelChange)="patch({ defaultSchema: $event })"
+          aria-describedby="err-defaultSchema"
+        />
+        @if (fieldErrors()['defaultSchema']; as e) {
+          <span class="field-error" id="err-defaultSchema">{{ e }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>User</span>
+        <input
+          appInput
+          name="username"
+          autocomplete="off"
+          spellcheck="false"
+          [ngModel]="form().username"
+          (ngModelChange)="patch({ username: $event })"
+          [attr.aria-invalid]="fieldErrors()['username'] ? true : null"
+          aria-describedby="err-username"
+        />
+        @if (fieldErrors()['username']; as e) {
+          <span class="field-error" id="err-username">{{ e }}</span>
+        }
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input
+          appInput
+          name="password"
+          type="password"
+          autocomplete="new-password"
+          [disabled]="form().passwordStorage === 'none'"
+          [placeholder]="
+            existing && form().passwordStorage !== 'none' ? 'Saved — leave empty to keep' : ''
+          "
+          [ngModel]="password()"
+          (ngModelChange)="password.set($event)"
+          aria-describedby="err-password"
+        />
+        @if (fieldErrors()['password']; as e) {
+          <span class="field-error" id="err-password">{{ e }}</span>
+        }
+      </label>
+      <label class="field span-2">
+        <span>Password storage</span>
+        <select
+          appSelect
+          name="passwordStorage"
+          [ngModel]="form().passwordStorage"
+          (ngModelChange)="patch({ passwordStorage: $event })"
+        >
+          @for (s of storageOptions; track s.value) {
+            <option [value]="s.value">{{ s.label }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field span-2">
+        <span>TLS</span>
+        <select
+          appSelect
+          name="tlsMode"
+          [ngModel]="form().tlsMode"
+          (ngModelChange)="patch({ tlsMode: $event })"
+          aria-describedby="tls-note"
+        >
+          @for (o of tlsOptions; track o.mode) {
+            <option [value]="o.mode">{{ o.label }}</option>
+          }
+        </select>
+        <span
+          class="note"
+          id="tls-note"
+          [class.warn]="tls().warn"
+          [attr.role]="tls().warn ? 'note' : null"
+        >
+          @if (tls().warn) {
+            <strong>Weaker than the default.</strong>
+          }
+          {{ tls().note }}
+        </span>
+      </label>
+
+      <label class="field">
+        <span>Connect timeout (s)</span>
+        <input
+          appInput
+          name="connectTimeout"
+          type="number"
+          min="1"
+          max="300"
+          [ngModel]="seconds(form().connectTimeoutMs)"
+          (ngModelChange)="setConnectSeconds($event)"
+          aria-describedby="err-connectTimeoutMs"
+        />
+        @if (fieldErrors()['connectTimeoutMs']; as e) {
+          <span class="field-error" id="err-connectTimeoutMs">{{ e }}</span>
+        }
+      </label>
+      <div class="field">
+        <label for="queryTimeout">Query time limit (s)</label>
+        <div class="inline">
+          <input
+            appInput
+            id="queryTimeout"
+            name="queryTimeout"
+            type="number"
+            min="1"
+            [disabled]="noQueryLimit()"
+            [ngModel]="seconds(form().queryTimeoutMs)"
+            (ngModelChange)="setQuerySeconds($event)"
+            aria-describedby="err-queryTimeoutMs"
+          />
+          <label class="check"
+            ><input
+              type="checkbox"
+              name="noLimit"
+              [ngModel]="noQueryLimit()"
+              (ngModelChange)="setNoQueryLimit($event)"
+            />
+            No limit</label
+          >
+        </div>
+        @if (fieldErrors()['queryTimeoutMs']; as e) {
+          <span class="field-error" id="err-queryTimeoutMs">{{ e }}</span>
+        }
+      </div>
+    </div>
+
+    <div class="status" aria-live="polite">
+      @switch (test().kind) {
+        @case ('testing') {
+          <p class="pending">Testing connection… {{ (elapsed() / 1000).toFixed(1) }} s</p>
+        }
+        @case ('ok') {
+          @if (test(); as t) {
+            @if (t.kind === 'ok') {
+              <p class="ok" role="status">
+                <strong>Connected</strong> in {{ t.result.elapsedMs }} ms · MySQL
+                {{ t.result.serverVersion }} · {{ t.result.currentUser }} · {{ tlsLabel(t.result) }}
+              </p>
+            }
+          }
+        }
+        @case ('failed') {
+          @if (test(); as t) {
+            @if (t.kind === 'failed') {
+              <div class="failed" role="alert">
+                <p>
+                  <strong>{{ t.message.title }}</strong>
+                </p>
+                @if (t.message.detail) {
+                  <p>{{ t.message.detail }}</p>
+                }
+                @if (t.message.hint) {
+                  <p class="hint">{{ t.message.hint }}</p>
+                }
+                <details>
+                  <summary>Details</summary>
+                  <dl>
+                    <dt>Phase</dt>
+                    <dd>{{ t.error.phase }}</dd>
+                    @if (t.error.elapsedMs !== undefined) {
+                      <dt>Elapsed</dt>
+                      <dd>{{ t.error.elapsedMs }} ms</dd>
+                    }
+                    @if (t.error.mysqlCode) {
+                      <dt>MySQL code</dt>
+                      <dd>{{ t.error.mysqlCode }} ({{ t.error.sqlState }})</dd>
+                    }
+                    @if (t.error.driverMessage) {
+                      <dt>Message</dt>
+                      <dd>{{ t.error.driverMessage }}</dd>
+                    }
+                  </dl>
+                </details>
+              </div>
+            }
+          }
+        }
+      }
+      @if (saveError(); as s) {
+        <div class="failed" role="alert">
+          <p>
+            <strong>{{ s.message.title }}</strong>
+          </p>
+          @if (s.message.detail) {
+            <p>{{ s.message.detail }}</p>
+          }
+          @if (s.message.hint) {
+            <p class="hint">{{ s.message.hint }}</p>
+          }
+          @if (keyringUnavailable()) {
+            <button appButton size="sm" type="button" (click)="save('session')">
+              Keep for this session only
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </form>
+
+  <div dialog-actions>
+    <button appButton type="button" (click)="runTest()" [disabled]="test().kind === 'testing'">
+      Test connection
+    </button>
+    <span class="spacer"></span>
+    <button appButton type="button" (click)="ref.close()">Cancel</button>
+    <button appButton variant="primary" type="button" (click)="save()" [disabled]="saving()">
+      {{ existing ? 'Save' : 'Create' }}
+    </button>
+  </div>
+</app-dialog-frame>
