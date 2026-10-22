@@ -75,6 +75,8 @@ Gli stati di successo, warning ed errore richiedono colori semanticamente distin
 
 ### 5. Logo e simbolo
 
+> **Scelto (D017):** concept B "Broken jamb" (telaio con lo stipite destro interrotto e spostato verso l'esterno, base aperta), su griglia 8×8. File finali in `design/logo/final/`, generati da `dev/design/build_logo.py`.
+
 Il logo dovrebbe essere costruito attorno al concetto di soglia, non a quello di database.
 
 **Concept preferito:** un'apertura geometrica racchiusa in un telaio rettangolare, con una linea verticale spostata o interrotta che suggerisca un ingresso.

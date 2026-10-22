@@ -19,6 +19,7 @@ import {
   SIDEBAR_MIN,
 } from '../../core/layout/layout-prefs.service';
 import { Button, IconButton, Select } from '../../shared/ui/button';
+import { BrandMark } from '../../shared/ui/brand-mark';
 import { AppDialog } from '../../shared/ui/dialog';
 import { Icon } from '../../shared/ui/icon';
 import { Splitter } from '../../shared/ui/splitter';
@@ -46,7 +47,17 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
  */
 @Component({
   selector: 'app-workspace-shell',
-  imports: [Button, IconButton, Select, Icon, Splitter, TabStrip, ConnectionSidebar, SqlEditor],
+  imports: [
+    BrandMark,
+    Button,
+    IconButton,
+    Select,
+    Icon,
+    Splitter,
+    TabStrip,
+    ConnectionSidebar,
+    SqlEditor,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workspace-shell.html',
   styleUrl: './workspace-shell.scss',

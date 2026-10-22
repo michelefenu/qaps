@@ -216,3 +216,14 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - Light deepens most syntax colours by a few shades (for example Turchese keywords `#4a7fb5` → `#4374a5`), deepens the accent so it carries white text, and moves muted text to an AA Arenaria tone.
   - Syntax colours are fitted against the editor background, not the selection highlight. `dev/design/contrast.py` checks all pairs, including the new syntax tokens.
 - **Consequence:** the published Nur editor themes and Threshold SQL differ slightly in Light. If the owner wants them identical, the AA adjustments could move upstream into Nur.
+
+## 2026-10-22 · D017 · Logo: "broken jamb" symbol (B08b)
+- **Decision:** the symbol is concept **B, Broken jamb**, chosen by the owner after three rounds (`design/logo/concepts/preview.html`). It is a doorway frame (lintel and left jamb) whose right jamb breaks at mid-height and steps outward, with an open bottom. It's the threshold as a line that is interrupted and displaced. BRAND §5 is the brief.
+- **Construction:** an 8×8 cell grid in a 48-unit viewBox (cell = 6 units), so every edge is on whole pixels at 16, 24, 32 and 48 px (and 192 px in the 1024 icon). The shape is drawn as one path per piece (frame plus displaced segment), because adjacent rectangles showed antialiasing seams. It is monochrome (`currentColor`): Laguna on Ossidiana, or Laguna Scura on Orbace Chiaro.
+- **What the rounds showed:** C (a solid block with a slot) read as a police light. The light-spill and plan-door ideas read as a lamp and a waveform. Closing B's bottom with a sill turned it into a letter or a box. **The open bottom is essential** to the shape.
+- **Assets** come from `dev/design/build_logo.py`, the single source:
+  - `design/logo/final/` holds `symbol.svg`, the `app-icon.svg` master (Ossidiana tile with a margin and 78 px cells) and `wordmark{,-dark,-light}.svg`. The wordmark is **outlined** Inter, shaped with HarfBuzz so it is kerned: "Threshold" semibold, "SQL" regular at 60 %.
+  - Also `public/favicon.svg`, plus `favicon.ico` copied from the icon set.
+  - `src-tauri/icons/*` comes from `npx tauri icon design/logo/final/app-icon.svg`. The mobile outputs are deleted, because this is a desktop-only app.
+  - In the UI, `shared/ui/brand-mark.ts` puts the symbol in the workspace header, in the accent colour.
+  - The script needs `fonttools`, `brotli` and `uharfbuzz` in a throwaway venv (see its docstring). These are design-time only and aren't project dependencies.

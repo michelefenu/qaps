@@ -1,6 +1,6 @@
 # Progress
 
-**Current batch:** B09 — Persistence + error contract (B08b open only for logo and name check)
+**Current batch:** B09 — Persistence + error contract (B08b open only for the name availability check)
 **Next step:** B09, first task: `persistence/`: rusqlite DB in app-data dir, migration runner, schema v1 (profiles, settings, history placeholder). Still open from M0: the real-key shortcut check (D013)
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
@@ -35,7 +35,6 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
 - GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
-- Logo and app icon: the default Tauri icons are still in use. Concepts come next (BRAND §5).
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
 - `npm audit` reports a high-severity advisory in `vite` 8.3.0–8.3.2, pulled in by `@angular/build` 22.2.x. It is dev-server only. The fix is an `@angular/build` update, which needs its own decision.
@@ -51,7 +50,8 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - Brand doc saved as `docs/BRAND.md`. The tagline is "A fast, reliable SQL client." All three platforms stay.
 - Palette changed to the brand colours (dark exact, light derived), and Inter plus JetBrains Mono are bundled with ligatures off. Contrast passes, and both themes were checked in Chrome.
 - Switched to the owner's **Nur** theme as the colour scheme (D016): Laguna accent, Corallo for errors and Production, hues kept and lightness AA-adjusted.
-- Open: logo concepts, the name availability check and the GitHub repo rename.
+- Logo: concept B "Broken jamb" chosen after three rounds of concepts. Assets come from `dev/design/build_logo.py`, plus the Tauri icon set, favicon and header mark (D017).
+- Open: the name availability check.
 
 ### 2026-10-22 — B08
 - Added design tokens with light/dark/system themes and a WCAG contrast check (`dev/design/contrast.py`), the `shared/ui` components (button, icon button, input, select, tab strip, env badge, icons, splitter, CDK dialog) and the workspace shell from UX_SPEC §2 with F6 region cycling. CodeMirror and AG Grid are themed from the tokens (D014).

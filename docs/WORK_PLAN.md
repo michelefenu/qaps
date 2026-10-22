@@ -127,12 +127,11 @@ Rules for every batch:
 - [x] Tokens re-themed to the brand palette (dark exact, light derived); contrast re-checked
 - [x] Bundle Inter and JetBrains Mono (OFL) locally; no ligatures in code
 - [x] Adopt the owner's Nur theme as the colour scheme (Dark/Light), Laguna accent, AA-adjusted (D016)
-- [ ] Logo/app icon: 2–3 symbol concepts around the "threshold" opening (BRAND §5); replaces the default Tauri icons
-  - 2026-10-22: three concepts drafted in `design/logo/` (A Ajar, B Broken jamb, C Monolith; open `design/logo/preview.html`). Waiting for the owner to choose; then refine, outline the wordmark and generate the Tauri icon set (`npx tauri icon`).
+- [x] Logo/app icon: concepts in three rounds; owner chose B "Broken jamb"; final assets, Tauri icon set, favicon and header mark (D017)
 - [ ] Name availability check (GitHub, domains, trademarks) and GitHub repository rename: owner's action
 
 **Verify:** no `cairn` left except historical references; all checks and tests pass under the new names; both themes reviewed.
-**Result (2026-10-22):** `git grep -i cairn` matches only the historical `cairn-mvp/` folder references, the B01 quote and the D015 note. Lint, typecheck, Prettier, 23 Vitest, clippy (both feature sets), and 29 unit + 7 MySQL + 2 OS keyring Rust tests pass under the new names, against the recreated `threshold_test` DB and the `it.associazioneproxy.thresholdsql` Keychain service. Contrast passes in both themes. Dark and light were reviewed in Chrome. The palette was then switched to Nur (D016): contrast passes, and Nur Dark/Light were reviewed in Chrome. The logo and the name check are still open.
+**Result (2026-10-22):** `git grep -i cairn` matches only the historical `cairn-mvp/` folder references, the B01 quote and the D015 note. Lint, typecheck, Prettier, 23 Vitest, clippy (both feature sets), and 29 unit + 7 MySQL + 2 OS keyring Rust tests pass under the new names, against the recreated `threshold_test` DB and the `it.associazioneproxy.thresholdsql` Keychain service. Contrast passes in both themes. Dark and light were reviewed in Chrome. The palette was then switched to Nur (D016): contrast passes, and Nur Dark/Light were reviewed in Chrome. Logo done (D017): the macOS `.app` bundles with the new `icon.icns`, and the header mark and favicon were checked in Chrome. The name check is still open.
 
 ## B09 — Persistence + error contract
 **Depends on:** B07
