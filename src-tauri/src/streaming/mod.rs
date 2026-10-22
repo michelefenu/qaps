@@ -232,6 +232,16 @@ pub enum StreamMessage {
     },
 }
 
+/// What the terminal `ended` message said, for the caller (query history, B16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunSummary {
+    pub outcome: Outcome,
+    pub rows: u64,
+    pub rows_discarded: u64,
+    pub elapsed_ms: u64,
+    pub error_category: Option<crate::errors::ErrorCategory>,
+}
+
 /// Most `SHOW WARNINGS` rows forwarded per statement.
 pub const MAX_WARNINGS: usize = 50;
 
@@ -510,17 +520,30 @@ impl<O: BatchOutput> ChannelSink<O> {
 
     /// Sends the terminal `ended` message with this stream's totals. A closed channel
     /// has nobody left to tell, so the send result is ignored.
-    pub fn end(self, outcome: Outcome, error: Option<AppError>, cancel: Option<CancelSummary>) {
-        let _ = self.output.send(StreamMessage::Ended {
+    pub fn end(
+        self,
+        outcome: Outcome,
+        error: Option<AppError>,
+        cancel: Option<CancelSummary>,
+    ) -> RunSummary {
+        let summary = RunSummary {
             outcome,
             rows: self.rows,
             rows_discarded: self.discarded,
+            elapsed_ms: self.finished_ms.unwrap_or_else(|| self.elapsed_ms()),
+            error_category: error.as_ref().map(|e| e.category),
+        };
+        let _ = self.output.send(StreamMessage::Ended {
+            outcome,
+            rows: summary.rows,
+            rows_discarded: summary.rows_discarded,
             batches: self.next_seq,
             bytes: self.bytes,
-            elapsed_ms: self.finished_ms.unwrap_or_else(|| self.elapsed_ms()),
+            elapsed_ms: summary.elapsed_ms,
             error,
             cancel,
         });
+        summary
     }
 
     async fn send_ready(&mut self) -> Result<(), SinkClosed> {

@@ -116,6 +116,13 @@ export class QueryTabsStore {
     return tab;
   }
 
+  /** Opens a new, unsaved tab holding `text` (e.g. from history) and selects it. Never runs. */
+  openWith(text: string, profileId: string | null): QueryTab {
+    const tab = this.add(profileId);
+    this.setText(tab.id, text);
+    return { ...tab, text };
+  }
+
   select(id: string): void {
     if (this.find(id)) this.selectedId.set(id);
   }

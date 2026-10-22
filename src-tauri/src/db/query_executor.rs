@@ -18,7 +18,7 @@ use super::value_codec::{CellValue, ColumnInfo, decode_row};
 use crate::errors::{AppError, ErrorCategory, ErrorContext, Phase};
 use crate::streaming::{
     BatchOutput, CancelReason, CancelStatus, CancelSummary, ChannelSink, MAX_WARNINGS, Outcome,
-    ServerWarning, StreamMessage,
+    RunSummary, ServerWarning, StreamMessage,
 };
 
 /// The consumer stopped accepting rows (stream cancelled or WebView gone).
@@ -124,13 +124,15 @@ pub enum RunEnd {
 /// `ended` message (TECHNICAL_ARCHITECTURE §5). Stop requests arrive on `stop`; the
 /// deadline and Stop both go through `cancel` (KILL QUERY on a control connection) and
 /// are confirmed only by the statement's own end (D008). Nothing is ever retried.
+/// Returns what `ended` reported.
 pub async fn execute<O, C, F>(
     session: &Session,
     request: QueryRequest,
     mut sink: ChannelSink<O>,
     mut stop: mpsc::Receiver<()>,
     mut cancel: C,
-) where
+) -> RunSummary
+where
     O: BatchOutput + 'static,
     C: FnMut() -> F + Send + 'static,
     F: Future<Output = Result<CancelRequest, CancelError>> + Send + 'static,
@@ -240,16 +242,24 @@ pub async fn execute<O, C, F>(
             } else {
                 Outcome::Failed
             };
+            let summary = RunSummary {
+                outcome,
+                rows: 0,
+                rows_discarded: 0,
+                elapsed_ms: ms(started),
+                error_category: Some(error.category),
+            };
             let _ = fallback.send(StreamMessage::Ended {
                 outcome,
                 rows: 0,
                 rows_discarded: 0,
                 batches: 0,
                 bytes: 0,
-                elapsed_ms: ms(started),
+                elapsed_ms: summary.elapsed_ms,
                 error: Some(error),
                 cancel: None,
             });
+            summary
         }
     }
 }

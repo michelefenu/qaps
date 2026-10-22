@@ -1,6 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { describeError } from '../../core/errors/error-messages';
+import { HistoryPolicy } from '../../core/ipc/history.ipc';
+import { ConfirmData, ConfirmDialog } from '../../shared/ui/confirm-dialog';
+import { AppDialog, DialogFrame } from '../../shared/ui/dialog';
+import { HistoryStore } from '../query-history/history.store';
 import { ThemeMode, ThemeService } from '../../core/theme/theme.service';
-import { DialogFrame } from '../../shared/ui/dialog';
 import { Icon, IconName } from '../../shared/ui/icon';
 import { Select } from '../../shared/ui/button';
 import {
@@ -15,7 +20,7 @@ const OPTIONS: { mode: ThemeMode; label: string; icon: IconName }[] = [
   { mode: 'dark', label: 'Dark', icon: 'moon' },
 ];
 
-/** App settings: appearance (B08) and result limits (B15). */
+/** App settings: appearance (B08), result limits (B15) and query history (B16). */
 @Component({
   selector: 'app-settings-dialog',
   imports: [DialogFrame, Icon, Select],
@@ -102,6 +107,9 @@ const OPTIONS: { mode: ThemeMode; label: string; icon: IconName }[] = [
       gap: var(--space-1);
       font-size: var(--font-size-sm);
     }
+    .hint.error {
+      color: var(--danger);
+    }
     .hint {
       margin: var(--space-3) 0 0;
       color: var(--text-muted);
@@ -115,4 +123,54 @@ export class SettingsDialog {
   protected readonly limits = inject(ResultLimitsStore);
   protected readonly rowOptions = MAX_ROWS_OPTIONS;
   protected readonly mibOptions = MAX_MIB_OPTIONS;
+  protected readonly history = inject(HistoryStore);
+  private readonly dialog = inject(AppDialog);
+  protected readonly entryOptions = HISTORY_ENTRY_OPTIONS;
+  protected readonly ageOptions = HISTORY_AGE_OPTIONS;
+  protected readonly historyError = signal<string | null>(null);
+
+  constructor() {
+    void this.history.loadPolicy();
+  }
+
+  protected setAge(value: string): void {
+    void this.setHistory({ maxAgeDays: value === '' ? null : Number(value) });
+  }
+
+  /** Turning SQL retention off wipes existing text, so it asks first. */
+  protected async setRetainSql(box: HTMLInputElement): Promise<void> {
+    if (!box.checked) {
+      const ref = this.dialog.open<ConfirmDialog, ConfirmData, boolean>(ConfirmDialog, {
+        label: 'Stop keeping SQL text',
+        data: {
+          title: 'Stop keeping SQL text',
+          message:
+            'The SQL text of every existing history entry is removed now. The entries stay, without their SQL.',
+          confirmLabel: 'Remove SQL text',
+          danger: true,
+        },
+      });
+      if (!(await firstValueFrom(ref.closed))) {
+        box.checked = true;
+        return;
+      }
+    }
+    await this.setHistory({ retainSql: box.checked });
+  }
+
+  protected async setHistory(change: Partial<HistoryPolicy>): Promise<void> {
+    const current = this.history.policy();
+    if (!current) return;
+    const error = await this.history.setPolicy({ ...current, ...change });
+    this.historyError.set(error ? `Not saved: ${describeError(error).title}` : null);
+  }
 }
+
+const HISTORY_ENTRY_OPTIONS = [100, 500, 1000, 5000, 10_000];
+const HISTORY_AGE_OPTIONS: { days: number | null; label: string }[] = [
+  { days: 7, label: '7 days' },
+  { days: 30, label: '30 days' },
+  { days: 90, label: '90 days' },
+  { days: 365, label: '1 year' },
+  { days: null, label: 'Never' },
+];

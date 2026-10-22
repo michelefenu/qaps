@@ -224,11 +224,11 @@ Rules for every batch:
 
 ## B16 — Query history
 **Depends on:** B15
-- [ ] Store executions (profile, time, duration, outcome, SQL text unless disabled)
-- [ ] Bounded retention (count/age setting), clear all, delete entry
-- [ ] Setting: don't retain SQL text
-- [ ] History panel: search, re-open into editor (never auto-run)
-- [ ] Rust retention tests
+- [x] Store executions (profile, time, duration, outcome, SQL text unless disabled)
+- [x] Bounded retention (count/age setting), clear all, delete entry
+- [x] Setting: don't retain SQL text
+- [x] History panel: search, re-open into editor (never auto-run)
+- [x] Rust retention tests
 
 **Verify:** disabling SQL retention leaves no SQL in the DB; retention bound enforced.
 

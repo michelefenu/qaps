@@ -23,7 +23,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
-            app.manage(persistence::AppDb::open_in(&data_dir));
+            let db = persistence::AppDb::open_in(&data_dir);
+            // History age limits hold while the app was closed (D025); best effort.
+            if let Ok(db) = db.get() {
+                tauri::async_runtime::spawn(async move {
+                    let _ = db.run(persistence::history::enforce).await;
+                });
+            }
+            app.manage(db);
             // One store per process: session-only passwords live in it.
             app.manage(Arc::new(secrets::SecretStore::open_os()));
             #[cfg(feature = "ipc-bench")]
@@ -47,6 +54,11 @@ pub fn run() {
         commands::export::export_csv_begin,
         commands::export::export_write,
         commands::export::export_finish,
+        commands::history::history_list,
+        commands::history::history_delete,
+        commands::history::history_clear,
+        commands::history::history_policy_get,
+        commands::history::history_policy_set,
         commands::profiles::profiles_list,
         commands::profiles::profile_create,
         commands::profiles::profile_update,
@@ -79,6 +91,11 @@ pub fn run() {
             commands::export::export_csv_begin_at,
             commands::export::export_write,
             commands::export::export_finish,
+            commands::history::history_list,
+            commands::history::history_delete,
+            commands::history::history_clear,
+            commands::history::history_policy_get,
+            commands::history::history_policy_set,
             commands::profiles::profiles_list,
             commands::profiles::profile_create,
             commands::profiles::profile_update,

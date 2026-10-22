@@ -7,6 +7,7 @@ import { EditorView } from '@codemirror/view';
 import { DraftsIpc } from '../../../core/ipc/drafts.ipc';
 import { QueryIpc, StreamLimits } from '../../../core/ipc/query.ipc';
 import { ExportIpc } from '../../../core/ipc/export.ipc';
+import { HistoryIpc } from '../../../core/ipc/history.ipc';
 import { CellValue, ColumnInfo } from '../../../core/ipc/cell-value';
 import { StreamMessage } from '../../../core/ipc/row-stream';
 import { writeCsv } from '../../results-grid/copy-export';
@@ -41,6 +42,7 @@ export class E2ePage implements OnInit {
   private readonly drafts = inject(DraftsIpc);
   private readonly queries = inject(QueryIpc);
   private readonly exports = inject(ExportIpc);
+  private readonly history = inject(HistoryIpc);
   private readonly route = inject(ActivatedRoute);
   protected readonly steps = signal<Step[]>([]);
 
@@ -319,6 +321,66 @@ export class E2ePage implements OnInit {
     );
   }
 
+  /**
+   * B16: every statement above was recorded by the backend; SQL retention off leaves
+   * no SQL. Runs on the real app database, so it touches only its own entries, refuses
+   * to wipe SQL if other entries exist, restores the policy and deletes what it added.
+   */
+  private async historyChecks(profileId: string, sessionId: string, profileName: string) {
+    const marker = `e2e-history-marker-${Date.now()}`;
+    await this.query(profileId, sessionId, `SELECT '${marker}'`, undefined, true);
+    // The backend records after `ended`; give it a moment.
+    await new Promise((r) => setTimeout(r, 300));
+    const all = await this.history.list({ limit: 500 });
+    const mine = all.filter((e) => e.profileName === profileName || e.profileId === profileId);
+    const outcomes = new Set(mine.map((e) => e.outcome));
+    this.record(
+      'history recorded every outcome with SQL and counts',
+      ['succeeded', 'failed', 'cancelled', 'timed_out', 'outcome_unknown'].every((o) =>
+        outcomes.has(o as never),
+      ) &&
+        mine[0]?.sql === `SELECT '${marker}'` &&
+        mine.some((e) => e.rows === 1000 && e.rowsDiscarded === 1500),
+      { entries: mine.length, outcomes: [...outcomes] },
+    );
+    const found = await this.history.list({ search: marker });
+    this.record('history search finds the statement', found.length === 1);
+
+    const before = await this.history.policy();
+    const others = all.filter((e) => !mine.includes(e));
+    if (others.length > 0) {
+      this.record('SQL retention off (skipped: other history entries exist)', false, {
+        others: others.length,
+      });
+    } else {
+      await this.history.setPolicy({ ...before, retainSql: false });
+      const after = await this.history.list({ limit: 500 });
+      this.record(
+        'SQL retention off wipes the text of existing entries',
+        after.length === mine.length && after.every((e) => e.sql === null),
+      );
+      await this.query(profileId, sessionId, `SELECT '${marker}-2'`, undefined, true);
+      await new Promise((r) => setTimeout(r, 300));
+      const newest = (await this.history.list({ limit: 1 }))[0];
+      this.record(
+        'new entries are recorded without SQL',
+        newest?.queryId !== mine[0].queryId && newest?.sql === null,
+      );
+      await this.history.setPolicy(before);
+    }
+    for (const e of await this.history.list({ limit: 500 })) {
+      if (e.profileId === profileId || e.profileName === profileName) {
+        await this.history.delete(e.id);
+      }
+    }
+    const left = (await this.history.list({ limit: 500 })).filter((e) => e.profileId === profileId);
+    this.record(
+      'e2e history entries deleted; policy restored',
+      left.length === 0 && JSON.stringify(await this.history.policy()) === JSON.stringify(before),
+      { marker },
+    );
+  }
+
   private record(name: string, ok: boolean, detail?: unknown): void {
     this.steps.update((s) => [...s, { name, ok, detail }]);
   }
@@ -487,6 +549,7 @@ export class E2ePage implements OnInit {
     );
     const confirmed = await this.query(id, second.sessionId, 'SELECT 1', undefined, true);
     this.record('protected profile runs once confirmed', confirmed.run.phase === 'succeeded');
+    await this.historyChecks(id, second.sessionId, moved.name);
     this.record('second session close', await this.explorer.sessionClose(second.sessionId));
     this.record('session close', await this.explorer.sessionClose(session.sessionId));
     this.record(

@@ -137,14 +137,14 @@ pub fn ipc_bench_start(
 
     tauri::async_runtime::spawn(async move {
         if let Ok(mut sink) = ChannelSink::start(stream_id, None, on_event, gate, limits) {
-            match synthetic::run(spec, &mut sink).await {
+            let _summary = match synthetic::run(spec, &mut sink).await {
                 Ok(()) => sink.end(Outcome::Succeeded, None, None),
                 Err(_) => sink.end(
                     Outcome::Failed,
                     Some(AppError::internal("stream closed")),
                     None,
                 ),
-            }
+            };
         }
         running.store(false, Ordering::Relaxed);
         app.state::<StreamRegistry>().remove(stream_id);

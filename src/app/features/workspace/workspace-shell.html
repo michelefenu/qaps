@@ -31,8 +31,27 @@
 
   <div class="body">
     @if (!prefs().sidebarCollapsed) {
-      <nav id="sidebar" class="sidebar" data-region tabindex="-1" aria-label="Connections">
-        <app-connection-sidebar />
+      <nav id="sidebar" class="sidebar" data-region tabindex="-1" aria-label="Sidebar">
+        <app-tab-strip
+          label="Sidebar views"
+          idPrefix="side"
+          [tabs]="sidebarTabs"
+          [selected]="sidebarView()"
+          (selectedChange)="sidebarView.set($any($event))"
+        />
+        @if (sidebarView() === 'connections') {
+          <app-connection-sidebar
+            role="tabpanel"
+            id="side-panel-connections"
+            aria-labelledby="side-tab-connections"
+          />
+        } @else {
+          <app-query-history
+            role="tabpanel"
+            id="side-panel-history"
+            aria-labelledby="side-tab-history"
+          />
+        }
       </nav>
       <app-splitter
         label="Resize connections sidebar"

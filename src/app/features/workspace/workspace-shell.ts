@@ -30,6 +30,7 @@ import { Splitter } from '../../shared/ui/splitter';
 import { TabItem, TabStrip } from '../../shared/ui/tab-strip';
 import { ConfirmData, ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { ConnectionSidebar } from '../connections/connection-sidebar';
+import { QueryHistory } from '../query-history/query-history';
 import { ConnectionsStore } from '../connections/connections.store';
 import { ExplorerStore } from '../connections/explorer.store';
 import { askPassword } from '../connections/password-dialog';
@@ -51,6 +52,11 @@ import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor'
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
 import { confirmRun } from '../query-workspace/run-confirm-dialog';
+
+const SIDEBAR_TABS: TabItem[] = [
+  { id: 'connections', label: 'Connections' },
+  { id: 'history', label: 'History' },
+];
 
 const RESULT_TABS: TabItem[] = [
   { id: 'results', label: 'Results' },
@@ -78,6 +84,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     Splitter,
     TabStrip,
     ConnectionSidebar,
+    QueryHistory,
     SqlEditor,
     QueryResults,
   ],
@@ -176,6 +183,8 @@ export class WorkspaceShell implements OnInit {
     return this.connections.profiles().find((p) => p.id === id) ?? null;
   });
   protected readonly resultTabs = RESULT_TABS;
+  protected readonly sidebarTabs = SIDEBAR_TABS;
+  protected readonly sidebarView = signal<'connections' | 'history'>('connections');
   protected readonly selectedResultTab = signal('results');
   /** Tab whose session Reconnect is opening. */
   protected readonly reconnecting = signal<string | null>(null);

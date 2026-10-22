@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc;
 
 use crate::db::cancellation::DEFAULT_CONFIRM_GRACE;
@@ -16,7 +16,8 @@ use crate::db::connection_manager::Sessions;
 use crate::db::query_executor::{self, QueryRequest};
 use crate::db::statement::single_statement;
 use crate::errors::AppError;
-use crate::persistence::{AppDb, profiles};
+use crate::persistence::profiles::enum_text;
+use crate::persistence::{AppDb, history, now_ms, profiles};
 use crate::streaming::{ChannelSink, StreamLimits, StreamMessage, StreamRegistry};
 
 /// Largest statement accepted, in UTF-8 bytes (same cap as drafts).
@@ -133,28 +134,56 @@ pub async fn query_start(
         }
     };
 
+    let started_at_ms = now_ms();
     let request = QueryRequest {
         query_id: query_id.clone(),
-        sql: statement,
+        sql: statement.clone(),
         deadline,
         grace: DEFAULT_CONFIRM_GRACE,
     };
     let task_query_id = query_id.clone();
     tauri::async_runtime::spawn(async move {
         let control = std::sync::Arc::clone(&session);
-        query_executor::execute(&session, request, sink, stop_rx, move || {
+        let summary = query_executor::execute(&session, request, sink, stop_rx, move || {
             let session = std::sync::Arc::clone(&control);
             async move { query_executor::kill_query(&session).await }
         })
         .await;
         app.state::<Queries>().remove(&task_query_id);
         app.state::<StreamRegistry>().remove(stream_id);
+        let entry = history::NewEntry {
+            profile_id,
+            query_id: task_query_id,
+            started_at_ms,
+            duration_ms: summary.elapsed_ms,
+            outcome: enum_text(&summary.outcome),
+            rows: summary.rows,
+            rows_discarded: summary.rows_discarded,
+            error_category: summary.error_category.as_ref().map(enum_text),
+            sql: statement,
+        };
+        record_history(&app, entry).await;
     });
     Ok(StartedQuery {
         query_id,
         stream_id,
     })
 }
+
+/// Adds the finished statement to the query history (B16, D025) and tells the WebView.
+/// History is best effort: a storage failure never changes the query's outcome, and
+/// nothing about it (or the SQL) is logged.
+async fn record_history(app: &AppHandle, entry: history::NewEntry) {
+    let Ok(db) = app.state::<AppDb>().get() else {
+        return;
+    };
+    if let Ok(Some(id)) = db.run(move |conn| history::record(conn, entry)).await {
+        let _ = app.emit(HISTORY_CHANGED, id);
+    }
+}
+
+/// Event sent after the history changed; the payload is the new entry's id, if any.
+pub const HISTORY_CHANGED: &str = "history-changed";
 
 /// A protected profile runs nothing without a confirmation for this very run; the UI
 /// asks every time (no SQL classification decides it is harmless).

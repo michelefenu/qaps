@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B16 — Query history
-**Next step:** B16, first task: store executions (profile, time, duration, outcome, SQL text unless disabled). M2 is complete; see the B15 log for the open first-rows timing question.
+**Current batch:** B17 — Messages, error details, diagnostics, logs
+**Next step:** B17, first task: Messages panel keeps all errors/warnings for the tab (today it shows only the latest message).
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -24,8 +24,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B12 | Query tabs + editor | M2 | done | 25acf13 |
 | B13 | Query executor + state machine | M2 | done | 1e6a081 |
 | B14 | Stop, timeouts, failure modes | M2 | done | d898a0d |
-| B15 | Results grid + export | M2 | done | |
-| B16 | Query history | M3 | todo | |
+| B15 | Results grid + export | M2 | done | faa5900 |
+| B16 | Query history | M3 | done | |
 | B17 | Messages, error details, diagnostics, logs | M3 | todo | |
 | B18 | Accessibility + polish | M3 | todo | |
 | B19 | Integration test suite | M4 | todo | |
@@ -47,6 +47,12 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B16
+- Added query history, recorded by Rust when each statement ends (schema v3), with count and age bounds, an optional "keep SQL text" setting, delete and clear. The sidebar's History panel supports search, paging, and Open in new tab, which never runs anything (D025).
+- Enabled `secure_delete` and a WAL checkpoint after wipes, so removed SQL is gone from the file, not just the table.
+- Verify passed: Rust 83 unit tests, including 9 history tests and a raw-file scan that fails without `secure_delete`. `/dev/e2e` 50/50 in the release app: every outcome is recorded, retention off wipes existing SQL and records new entries without it, and the e2e entries are removed and the policy restored afterwards. A byte scan of the real app database and WAL found no e2e SQL. Frontend 100/100.
+- The History panel and the Settings section were checked through component specs only, not by eye in the app window.
+
 ### 2026-10-22 — B15
 - Added the result cap in Rust: 100k rows / 32 MiB by default, set in Settings. Past it, the rest is drained and dropped before IPC, with `truncated` and `discarding` messages and `ended.rowsDiscarded`. The grid shows a banner that stays until the next run (D024).
 - Added copy (cell, row, selected rows; Ctrl/Cmd+C) as raw-value TSV, and loaded-row CSV export. Rust shows the save dialog and owns the file (partial file, rename on commit), so the WebView gets no new permission. Added `tauri-plugin-dialog`.

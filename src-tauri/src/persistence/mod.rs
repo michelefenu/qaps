@@ -5,6 +5,7 @@
 //! (`Db::run`), never on the UI/main thread.
 
 pub mod drafts;
+pub mod history;
 pub mod profiles;
 pub mod settings;
 
@@ -23,6 +24,7 @@ pub const DB_FILE: &str = "threshold.sqlite3";
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_drafts.sql"),
+    include_str!("migrations/0003_history.sql"),
 ];
 
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -54,6 +56,8 @@ impl Db {
 
     fn prepare(mut conn: Connection) -> Result<Self, AppError> {
         conn.pragma_update(None, "foreign_keys", true)?;
+        // Deleted rows (history, drafts) are overwritten, not left in free pages (D025).
+        conn.pragma_update(None, "secure_delete", true)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         migrate(&mut conn)?;
         Ok(Self {
@@ -117,7 +121,7 @@ impl AppDb {
     }
 }
 
-pub(crate) fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))

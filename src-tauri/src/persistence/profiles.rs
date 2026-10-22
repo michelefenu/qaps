@@ -225,7 +225,7 @@ fn unique_name(err: rusqlite::Error) -> AppError {
 }
 
 /// Serde's snake_case name of a unit enum variant, as stored in the DB.
-fn enum_text<T: Serialize>(v: &T) -> String {
+pub(crate) fn enum_text<T: Serialize>(v: &T) -> String {
     match serde_json::to_value(v) {
         Ok(serde_json::Value::String(s)) => s,
         _ => unreachable!("unit enum variants serialise to strings"),

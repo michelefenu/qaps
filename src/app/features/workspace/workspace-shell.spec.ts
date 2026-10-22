@@ -14,6 +14,7 @@ import {
 import { ExplorerStore } from '../connections/explorer.store';
 import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { ExportIpc } from '../../core/ipc/export.ipc';
+import { HistoryIpc } from '../../core/ipc/history.ipc';
 import { ResultsGrid } from '../results-grid/results-grid';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
@@ -58,7 +59,7 @@ describe('WorkspaceShell', () => {
   it('renders the UX_SPEC regions as labelled landmarks', async () => {
     const { el } = await render(ok);
     expect(el.querySelector('header[aria-label="Application header"]')).not.toBeNull();
-    expect(el.querySelector('nav[aria-label="Connections"]')).not.toBeNull();
+    expect(el.querySelector('nav[aria-label="Sidebar"]')).not.toBeNull();
     expect(el.querySelector('main[aria-label="Query workspace"]')).not.toBeNull();
     expect(el.querySelector('[role="tablist"][aria-label="Query tabs"]')).not.toBeNull();
     expect(el.querySelector('[role="toolbar"][aria-label="Query actions"]')).not.toBeNull();
@@ -79,7 +80,7 @@ describe('WorkspaceShell', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     toggle.click();
     fixture.detectChanges();
-    expect(el.querySelector('nav[aria-label="Connections"]')).toBeNull();
+    expect(el.querySelector('nav[aria-label="Sidebar"]')).toBeNull();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('aria-label')).toBe('Show connections');
   });
@@ -475,5 +476,28 @@ describe('WorkspaceShell', () => {
     await w.settle();
     expect(exportIpc.finish).toHaveBeenLastCalledWith('e1', false);
     expect(view().querySelector('.feedback')?.textContent).toContain('No file was written');
+  });
+
+  it('switches the sidebar between connections and history', async () => {
+    TestBed.overrideProvider(HistoryIpc, {
+      useValue: {
+        list: async () => [],
+        policy: async () => ({ enabled: true, retainSql: false, maxEntries: 1000, maxAgeDays: 90 }),
+        onChanged: async () => () => undefined,
+      },
+    });
+    const { fixture, el } = await render(ok);
+    const tabs = () => Array.from(el.querySelectorAll('[aria-label="Sidebar views"] [role="tab"]'));
+    expect(tabs().map((t) => t.textContent?.trim())).toEqual(['Connections', 'History']);
+    expect(el.querySelector('app-connection-sidebar')).not.toBeNull();
+    (tabs()[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const panel = el.querySelector('app-query-history')!;
+    expect(panel.getAttribute('aria-labelledby')).toBe('side-tab-history');
+    expect(el.querySelector('app-connection-sidebar')).toBeNull();
+    expect(panel.textContent).toContain('Statements you run appear here.');
+    expect(panel.textContent).toContain('SQL text is not kept');
   });
 });
