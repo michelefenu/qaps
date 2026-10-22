@@ -10,7 +10,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
-use crate::db::connection_manager::{self, TestConnectionResult};
+use crate::db::connection_manager::{self, Sessions, TestConnectionResult};
+use crate::db::metadata::Explorer;
 use crate::errors::AppError;
 use crate::persistence::profiles::{self, PasswordStorage, Profile, ProfileInput};
 use crate::persistence::{AppDb, Db};
@@ -113,8 +114,8 @@ pub fn delete(db: &Db, secrets: &SecretStore, id: &str) -> Result<DeleteOutcome,
     })
 }
 
-/// Password for a test: the one typed in the form, else the saved one.
-fn test_password(
+/// Password for a connection: the one typed in the form, else the saved one.
+pub(crate) fn resolve_password(
     secrets: &SecretStore,
     profile_id: Option<&str>,
     password: Option<Secret>,
@@ -142,26 +143,42 @@ pub async fn profile_create(
     blocking(move || create(&db, &secrets, input, password.map(Secret::new))).await
 }
 
+/// Updates a profile. Its explorer connection is closed so the next one uses the new
+/// settings; open query sessions keep the settings they were opened with.
 #[tauri::command]
 pub async fn profile_update(
     db: State<'_, AppDb>,
     secrets: State<'_, Arc<SecretStore>>,
+    explorer: State<'_, Explorer>,
     id: String,
     input: ProfileInput,
     password: Option<String>,
 ) -> Result<Profile, AppError> {
     let (db, secrets) = (db.get()?, Arc::clone(&secrets));
-    blocking(move || update(&db, &secrets, &id, input, password.map(Secret::new))).await
+    let key = id.clone();
+    let profile =
+        blocking(move || update(&db, &secrets, &key, input, password.map(Secret::new))).await?;
+    explorer.close(&id).await;
+    Ok(profile)
 }
 
+/// Deletes a profile and closes its explorer connection and query sessions.
 #[tauri::command]
 pub async fn profile_delete(
     db: State<'_, AppDb>,
     secrets: State<'_, Arc<SecretStore>>,
+    explorer: State<'_, Explorer>,
+    sessions: State<'_, Sessions>,
     id: String,
 ) -> Result<DeleteOutcome, AppError> {
     let (db, secrets) = (db.get()?, Arc::clone(&secrets));
-    blocking(move || delete(&db, &secrets, &id)).await
+    let key = id.clone();
+    let outcome = blocking(move || delete(&db, &secrets, &key)).await?;
+    explorer.close(&id).await;
+    for session in sessions.ids_for_profile(&id) {
+        sessions.close(&session).await;
+    }
+    Ok(outcome)
 }
 
 /// Tests the (possibly unsaved) form values. Without a typed password, the saved
@@ -175,14 +192,15 @@ pub async fn profile_test(
 ) -> Result<TestConnectionResult, AppError> {
     let input = profiles::validate(input)?;
     let secrets = Arc::clone(&secrets);
-    let password =
-        blocking(move || test_password(&secrets, profile_id.as_deref(), password.map(Secret::new)))
-            .await?;
+    let password = blocking(move || {
+        resolve_password(&secrets, profile_id.as_deref(), password.map(Secret::new))
+    })
+    .await?;
     connection_manager::test_connection(&input, password.as_ref()).await
 }
 
 /// Keyring and SQLite calls may block (D-Bus round trips, an unlock prompt).
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, AppError> + Send + 'static,
 ) -> Result<T, AppError> {
     tauri::async_runtime::spawn_blocking(f)
@@ -435,10 +453,10 @@ mod tests {
             pw("saved"),
         )
         .unwrap();
-        let typed = test_password(&secrets, Some(&p.id), pw("typed")).unwrap();
+        let typed = resolve_password(&secrets, Some(&p.id), pw("typed")).unwrap();
         assert_eq!(typed.unwrap().expose(), "typed");
-        let stored = test_password(&secrets, Some(&p.id), None).unwrap();
+        let stored = resolve_password(&secrets, Some(&p.id), None).unwrap();
         assert_eq!(stored.unwrap().expose(), "saved");
-        assert!(test_password(&secrets, None, None).unwrap().is_none());
+        assert!(resolve_password(&secrets, None, None).unwrap().is_none());
     }
 }

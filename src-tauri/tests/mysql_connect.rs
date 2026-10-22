@@ -60,12 +60,17 @@ async fn success_reports_server_facts_and_tls_state() {
     .await
     .expect("TLS required (self-signed accepted) connects");
     assert!(
-        encrypted.server_version.starts_with("8."),
+        encrypted.facts.server_version.starts_with("8."),
         "{}",
-        encrypted.server_version
+        encrypted.facts.server_version
     );
-    assert!(encrypted.current_user.starts_with(&format!("{user}@")));
-    assert!(encrypted.tls_cipher.is_some(), "session is encrypted");
+    assert!(
+        encrypted
+            .facts
+            .current_user
+            .starts_with(&format!("{user}@"))
+    );
+    assert!(encrypted.facts.tls_cipher.is_some(), "session is encrypted");
     eprintln!("required: {encrypted:?}");
 
     let plain = test_connection(
@@ -74,7 +79,7 @@ async fn success_reports_server_facts_and_tls_state() {
     )
     .await
     .expect("explicitly disabled TLS connects");
-    assert_eq!(plain.tls_cipher, None, "no TLS when disabled");
+    assert_eq!(plain.facts.tls_cipher, None, "no TLS when disabled");
 }
 
 #[tokio::test]

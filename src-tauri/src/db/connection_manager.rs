@@ -1,15 +1,24 @@
-//! Opening MySQL connections from a profile (B10). Per-tab sessions arrive with B11.
+//! MySQL connections from a profile (B10) and per-tab sessions (B11).
 //!
 //! The profile's TLS policy is applied exactly as chosen: nothing is retried with a
 //! weaker mode when the handshake fails (TECHNICAL_ARCHITECTURE §8).
+//!
+//! Sessions (TECHNICAL_ARCHITECTURE §4): each query tab owns one MySQL connection,
+//! identified by an app-generated id that every command must present. Operations on a
+//! session are serialised; a connection/protocol failure makes it unusable for good
+//! (no silent reconnect: session state such as transactions would be lost).
 
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Opts, OptsBuilder, SslOpts};
 use serde::Serialize;
 
-use crate::errors::{AppError, ErrorContext, Phase};
+use crate::errors::{AppError, ErrorCategory, ErrorContext, Phase};
 use crate::persistence::profiles::{ProfileInput, TlsMode};
 use crate::secrets::Secret;
 
@@ -37,11 +46,10 @@ pub fn ssl_opts(mode: TlsMode) -> Option<SslOpts> {
     }
 }
 
-/// Outcome of a successful connection test.
+/// What the server reported right after connecting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TestConnectionResult {
-    pub elapsed_ms: u64,
+pub struct ServerFacts {
     pub server_version: String,
     pub current_user: String,
     pub connection_id: u32,
@@ -50,72 +58,248 @@ pub struct TestConnectionResult {
     pub tls_cipher: Option<String>,
 }
 
-/// Connects with the profile's settings within its connect timeout, reads a few facts
-/// and disconnects. Errors carry the phase and elapsed time.
+/// Outcome of a successful connection test.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestConnectionResult {
+    pub elapsed_ms: u64,
+    #[serde(flatten)]
+    pub facts: ServerFacts,
+}
+
+fn ms(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Connects within the profile's connect timeout and reads the server facts. Errors
+/// carry the phase and elapsed time.
+pub async fn connect(
+    profile: &ProfileInput,
+    password: Option<&Secret>,
+) -> Result<(Conn, ServerFacts, u64), AppError> {
+    let started = Instant::now();
+    let limit = Duration::from_millis(u64::from(profile.connect_timeout_ms));
+    let opts = opts(profile, password);
+    let tls_mode = profile.tls_mode;
+
+    let attempt = async {
+        let mut conn = Conn::new(opts)
+            .await
+            .map_err(|e| AppError::from_mysql(&e, ErrorContext::CONNECT))?;
+        let facts = async {
+            let (version, user): (String, String) = conn
+                .query_first("SELECT VERSION(), CURRENT_USER()")
+                .await?
+                .unwrap_or_default();
+            let cipher: Option<(String, String)> = conn
+                .query_first("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
+                .await?;
+            Ok::<_, mysql_async::Error>((
+                version,
+                user,
+                cipher.map(|(_, c)| c).filter(|c| !c.is_empty()),
+            ))
+        }
+        .await;
+        match facts {
+            Ok((server_version, current_user, tls_cipher)) => {
+                let connection_id = conn.id();
+                Ok((
+                    conn,
+                    ServerFacts {
+                        server_version,
+                        current_user,
+                        connection_id,
+                        tls_mode,
+                        tls_cipher,
+                    },
+                ))
+            }
+            Err(e) => {
+                let _ = conn.disconnect().await;
+                Err(AppError::from_mysql(&e, ErrorContext::CONNECT))
+            }
+        }
+    };
+    match tokio::time::timeout(limit, attempt).await {
+        Ok(Ok((conn, facts))) => Ok((conn, facts, ms(started))),
+        Ok(Err(mut err)) => {
+            err.elapsed_ms = Some(ms(started));
+            Err(err)
+        }
+        Err(_) => {
+            Err(AppError::timeout(Phase::Connect, ms(started)).with_reason("connect_timeout"))
+        }
+    }
+}
+
+/// Connects, reads the server facts and disconnects.
 pub async fn test_connection(
     profile: &ProfileInput,
     password: Option<&Secret>,
 ) -> Result<TestConnectionResult, AppError> {
-    let started = Instant::now();
-    let elapsed = || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    let limit = Duration::from_millis(u64::from(profile.connect_timeout_ms));
-    let opts = opts(profile, password);
-
-    let connect = async {
-        let conn = Conn::new(opts)
-            .await
-            .map_err(|e| AppError::from_mysql(&e, ErrorContext::CONNECT))?;
-        Ok::<_, AppError>(conn)
-    };
-    let mut conn = match tokio::time::timeout(limit, connect).await {
-        Ok(Ok(conn)) => conn,
-        Ok(Err(mut err)) => {
-            err.elapsed_ms = Some(elapsed());
-            return Err(err);
-        }
-        Err(_) => {
-            return Err(AppError::timeout(Phase::Connect, elapsed()).with_reason("connect_timeout"));
-        }
-    };
-
-    let facts = async {
-        let (version, user): (String, String) = conn
-            .query_first("SELECT VERSION(), CURRENT_USER()")
-            .await?
-            .unwrap_or_default();
-        let cipher: Option<(String, String)> = conn
-            .query_first("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
-            .await?;
-        Ok::<_, mysql_async::Error>((
-            version,
-            user,
-            cipher.map(|(_, c)| c).filter(|c| !c.is_empty()),
-        ))
-    };
-    let result = tokio::time::timeout(limit, facts).await;
-    let id = conn.id();
+    let (conn, facts, elapsed_ms) = connect(profile, password).await?;
     // Best effort: the test outcome is already known.
     let _ = conn.disconnect().await;
-    match result {
-        Ok(Ok((server_version, current_user, tls_cipher))) => Ok(TestConnectionResult {
-            elapsed_ms: elapsed(),
-            server_version,
-            current_user,
-            connection_id: id,
-            tls_mode: profile.tls_mode,
-            tls_cipher,
-        }),
-        Ok(Err(e)) => {
-            let mut err = AppError::from_mysql(
-                &e,
-                ErrorContext {
-                    phase: Phase::Connect,
-                    statement_sent: false,
-                },
-            );
-            err.elapsed_ms = Some(elapsed());
-            Err(err)
+    Ok(TestConnectionResult { elapsed_ms, facts })
+}
+
+/// A session operation: borrows the connection for the duration of its future.
+pub type SessionOp<'c, T> =
+    Pin<Box<dyn Future<Output = Result<T, mysql_async::Error>> + Send + 'c>>;
+
+enum Slot {
+    Ready(Conn),
+    /// The connection failed; the session can only be closed.
+    Unusable(AppError),
+    Closed,
+}
+
+/// One MySQL connection with serialised access.
+pub struct Session {
+    pub id: String,
+    pub profile_id: String,
+    pub facts: ServerFacts,
+    slot: tokio::sync::Mutex<Slot>,
+}
+
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("id", &self.id)
+            .field("profile_id", &self.profile_id)
+            .field("connection_id", &self.facts.connection_id)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Errors after which the connection cannot be trusted any more.
+fn breaks_session(err: &AppError) -> bool {
+    matches!(
+        err.category,
+        ErrorCategory::Connection
+            | ErrorCategory::OutcomeUnknown
+            | ErrorCategory::Protocol
+            | ErrorCategory::Timeout
+    )
+}
+
+impl Session {
+    pub fn new(profile_id: impl Into<String>, conn: Conn, facts: ServerFacts) -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            profile_id: profile_id.into(),
+            facts,
+            slot: tokio::sync::Mutex::new(Slot::Ready(conn)),
         }
-        Err(_) => Err(AppError::timeout(Phase::Connect, elapsed()).with_reason("connect_timeout")),
+    }
+
+    /// Runs `op` on the connection, after any operation already running on this
+    /// session. `limit` bounds the whole operation; exceeding it, or a connection or
+    /// protocol failure, makes the session unusable. Server-side SQL errors do not.
+    pub async fn run<T>(
+        &self,
+        ctx: ErrorContext,
+        limit: Option<Duration>,
+        op: impl for<'c> FnOnce(&'c mut Conn) -> SessionOp<'c, T>,
+    ) -> Result<T, AppError> {
+        let started = Instant::now();
+        let mut slot = self.slot.lock().await;
+        let conn = match &mut *slot {
+            Slot::Ready(conn) => conn,
+            Slot::Unusable(err) => return Err(unusable(err)),
+            Slot::Closed => return Err(stale()),
+        };
+        let result = match limit {
+            Some(limit) => match tokio::time::timeout(limit, op(conn)).await {
+                Ok(r) => r.map_err(|e| AppError::from_mysql(&e, ctx)),
+                Err(_) => {
+                    Err(AppError::timeout(ctx.phase, ms(started)).with_reason("operation_timeout"))
+                }
+            },
+            None => op(conn).await.map_err(|e| AppError::from_mysql(&e, ctx)),
+        };
+        match result {
+            Ok(v) => Ok(v),
+            Err(mut err) => {
+                err.elapsed_ms = Some(ms(started));
+                if breaks_session(&err) {
+                    // The driver connection is dropped here (its own background cleanup).
+                    *slot = Slot::Unusable(err.clone());
+                }
+                Err(err)
+            }
+        }
+    }
+
+    pub async fn is_usable(&self) -> bool {
+        matches!(*self.slot.lock().await, Slot::Ready(_))
+    }
+
+    /// Disconnects; waits for a running operation on this session to finish first.
+    pub async fn close(&self) {
+        let mut slot = self.slot.lock().await;
+        if let Slot::Ready(conn) = std::mem::replace(&mut *slot, Slot::Closed) {
+            let _ = conn.disconnect().await;
+        }
+    }
+}
+
+fn unusable(cause: &AppError) -> AppError {
+    let mut e =
+        AppError::new(ErrorCategory::Connection, Phase::Execute).with_reason("session_unusable");
+    e.summary = "This session's connection failed and cannot be used any more".into();
+    e.driver_message = cause.driver_message.clone();
+    e
+}
+
+fn stale() -> AppError {
+    AppError::validation("session", "This session is closed or no longer exists")
+}
+
+/// All open query sessions, by app-generated id (Tauri state).
+#[derive(Default)]
+pub struct Sessions {
+    map: Mutex<HashMap<String, Arc<Session>>>,
+}
+
+impl Sessions {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Session>>> {
+        self.map.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn insert(&self, session: Session) -> Arc<Session> {
+        let session = Arc::new(session);
+        self.lock().insert(session.id.clone(), Arc::clone(&session));
+        session
+    }
+
+    /// The session for `id`, which must also belong to `profile_id` when given. Unknown
+    /// or mismatched ids are rejected, so a stale tab can never reach another session.
+    pub fn get(&self, id: &str, profile_id: Option<&str>) -> Result<Arc<Session>, AppError> {
+        let session = self.lock().get(id).cloned().ok_or_else(stale)?;
+        if profile_id.is_some_and(|p| p != session.profile_id) {
+            return Err(stale());
+        }
+        Ok(session)
+    }
+
+    pub async fn close(&self, id: &str) -> bool {
+        let session = self.lock().remove(id);
+        match session {
+            Some(s) => {
+                s.close().await;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn ids_for_profile(&self, profile_id: &str) -> Vec<String> {
+        self.lock()
+            .values()
+            .filter(|s| s.profile_id == profile_id)
+            .map(|s| s.id.clone())
+            .collect()
     }
 }

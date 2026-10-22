@@ -15,7 +15,14 @@
     </button>
     <app-brand-mark [size]="24" />
     <h1 class="brand">Threshold SQL</h1>
-    <span class="context" aria-live="polite">No connection</span>
+    <span class="context" aria-live="polite">
+      @if (explorer.activeProfile(); as p) {
+        <!-- Production is always filled and stays visible while it is the active profile. -->
+        <app-env-badge [env]="p.environment" [name]="p.name" [filled]="true" />
+      } @else {
+        No connection
+      }
+    </span>
     <span class="spacer"></span>
     <button appIconButton label="Settings" (click)="openSettings()">
       <app-icon name="gear" />
@@ -132,7 +139,7 @@
   </div>
 
   <footer class="status" data-region tabindex="-1" aria-label="Status">
-    <span>Not connected</span>
+    <span>{{ statusText() }}</span>
     <span class="spacer"></span>
     @if (browserPreview) {
       <span>Browser preview — no backend</span>

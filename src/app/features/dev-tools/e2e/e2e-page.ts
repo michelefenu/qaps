@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
 import { AppError } from '../../../core/errors/app-error';
 import { DEFAULT_PROFILE, ProfileInput, ProfilesIpc } from '../../../core/ipc/profiles.ipc';
+import { ExplorerIpc } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
 
 interface Step {
@@ -28,6 +29,7 @@ interface Step {
 export class E2ePage implements OnInit {
   private readonly profiles = inject(ProfilesIpc);
   private readonly settings = inject(SettingsIpc);
+  private readonly explorer = inject(ExplorerIpc);
   private readonly route = inject(ActivatedRoute);
   protected readonly steps = signal<Step[]>([]);
 
@@ -152,8 +154,48 @@ export class E2ePage implements OnInit {
       viaSession.currentUser.startsWith(`${input.username}@`),
     );
 
+    // B11: explorer and sessions on the same profile.
+    const facts = await this.explorer.open(id);
+    this.record('explorer open', facts.currentUser.startsWith(`${input.username}@`), facts);
+    const schemas = await this.explorer.schemas(id);
+    this.record(
+      'explorer schemas',
+      schemas.items.some((s) => s.name === 'threshold_test' && !s.system),
+      schemas,
+    );
+    const tables = await this.explorer.tables(id, 'threshold_test');
+    this.record(
+      'explorer tables + view',
+      tables.items.some((t) => t.name === 'codec_values' && t.kind === 'table') &&
+        tables.items.some((t) => t.name === 'codec_ids' && t.kind === 'view'),
+      tables,
+    );
+    const columns = await this.explorer.columns(id, 'threshold_test', 'codec_values');
+    this.record(
+      'explorer columns',
+      columns.items[0]?.name === 'id' &&
+        columns.items[0]?.key === 'PRI' &&
+        columns.items.length === 20,
+    );
+    const session = await this.explorer.sessionOpen(id);
+    this.record(
+      'session open',
+      session.sessionId.length === 36 && session.connectionId !== facts.connectionId,
+      session.sessionId,
+    );
+    this.record('session close', await this.explorer.sessionClose(session.sessionId));
+    this.record(
+      'closed session id is gone',
+      !(await this.explorer.sessionClose(session.sessionId)),
+    );
+
     const outcome = await this.profiles.delete(created.id);
     this.record('delete', outcome.deleted && !outcome.secretError, outcome);
+    await this.expectError(
+      'explorer closed with the profile',
+      this.explorer.schemas(id),
+      (e) => e.reason === 'not_connected',
+    );
     await this.expectError(
       'password gone after delete',
       this.profiles.test(input, null, created.id),

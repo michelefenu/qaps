@@ -13,6 +13,8 @@ use tauri::Manager;
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(streaming::StreamRegistry::default())
+        .manage(db::connection_manager::Sessions::default())
+        .manage(db::metadata::Explorer::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             app.manage(persistence::AppDb::open_in(&data_dir));
@@ -26,6 +28,13 @@ pub fn run() {
     #[cfg(not(feature = "ipc-bench"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         commands::app::app_version,
+        commands::explorer::explorer_open,
+        commands::explorer::explorer_close,
+        commands::explorer::explorer_schemas,
+        commands::explorer::explorer_tables,
+        commands::explorer::explorer_columns,
+        commands::explorer::session_open,
+        commands::explorer::session_close,
         commands::profiles::profiles_list,
         commands::profiles::profile_create,
         commands::profiles::profile_update,
@@ -42,6 +51,13 @@ pub fn run() {
         .on_page_load(commands::ipc_bench::on_page_load)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_version,
+            commands::explorer::explorer_open,
+            commands::explorer::explorer_close,
+            commands::explorer::explorer_schemas,
+            commands::explorer::explorer_tables,
+            commands::explorer::explorer_columns,
+            commands::explorer::session_open,
+            commands::explorer::session_close,
             commands::profiles::profiles_list,
             commands::profiles::profile_create,
             commands::profiles::profile_update,

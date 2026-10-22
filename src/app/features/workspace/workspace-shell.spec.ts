@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AppIpc } from '../../core/ipc/app.ipc';
-import { ProfilesIpc } from '../../core/ipc/profiles.ipc';
+import { DEFAULT_PROFILE, ProfilesIpc } from '../../core/ipc/profiles.ipc';
+import { ExplorerStore } from '../connections/explorer.store';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }));
@@ -80,5 +81,42 @@ describe('WorkspaceShell', () => {
     expect(document.activeElement).not.toBe(first);
     press(true);
     expect(document.activeElement).toBe(first);
+  });
+
+  it('labels the active production connection persistently in the header', async () => {
+    const prod = {
+      ...DEFAULT_PROFILE,
+      id: 'p9',
+      name: 'db-prod',
+      environment: 'production' as const,
+      sortOrder: 0,
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    };
+    TestBed.overrideProvider(ProfilesIpc, { useValue: { list: async () => [prod] } });
+    const { fixture, el } = await render(ok);
+    const explorer = TestBed.inject(ExplorerStore);
+    explorer.activeProfileId.set('p9');
+    explorer.connectionState.set({
+      p9: {
+        status: 'connected',
+        facts: {
+          serverVersion: '8.4.11',
+          currentUser: 'ops@%',
+          connectionId: 3,
+          tlsMode: 'verify_identity',
+          tlsCipher: 'TLS_AES_256_GCM_SHA384',
+        },
+      },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const badge = el.querySelector('header app-env-badge');
+    expect(badge?.textContent).toContain('Production');
+    expect(badge?.textContent).toContain('db-prod');
+    expect(badge?.classList).toContain('env-strong');
+    expect(el.querySelector('footer')?.textContent).toContain(
+      'Connected · MySQL 8.4.11 · ops@% · TLS verified',
+    );
   });
 });

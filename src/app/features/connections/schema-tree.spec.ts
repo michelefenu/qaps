@@ -1,0 +1,146 @@
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { AppError } from '../../core/errors/app-error';
+import { ExplorerIpc } from '../../core/ipc/explorer.ipc';
+import { DEFAULT_PROFILE, Profile } from '../../core/ipc/profiles.ipc';
+import { AppDialog } from '../../shared/ui/dialog';
+import { ConnectionsStore } from './connections.store';
+import { SchemaTree } from './schema-tree';
+
+const profile: Profile = {
+  ...DEFAULT_PROFILE,
+  id: 'p1',
+  name: 'dev',
+  username: 'app',
+  sortOrder: 0,
+  createdAtMs: 0,
+  updatedAtMs: 0,
+};
+const facts = {
+  serverVersion: '8.4.11',
+  currentUser: 'app@%',
+  connectionId: 1,
+  tlsMode: 'required' as const,
+  tlsCipher: 'X',
+};
+
+describe('SchemaTree', () => {
+  async function render(ipc: Partial<ExplorerIpc>, dialog: Partial<AppDialog> = {}) {
+    TestBed.configureTestingModule({
+      imports: [SchemaTree],
+      providers: [
+        { provide: ExplorerIpc, useValue: ipc },
+        { provide: ConnectionsStore, useValue: { profiles: () => [profile], remove: vi.fn() } },
+        { provide: AppDialog, useValue: dialog },
+      ],
+    });
+    const fixture = TestBed.createComponent(SchemaTree);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const items = () => Array.from(el.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      fixture.detectChanges();
+    };
+    const key = async (target: HTMLElement, k: string) => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      await settle();
+    };
+    return { fixture, el, items, key, settle };
+  }
+
+  const ipc: Partial<ExplorerIpc> = {
+    open: async () => facts,
+    schemas: async () => ({
+      items: [
+        { name: 'app', system: false },
+        { name: 'mysql', system: true },
+      ],
+      truncated: false,
+    }),
+    tables: async () => ({
+      items: [
+        { name: 'orders', kind: 'table', engine: 'InnoDB', comment: '' },
+        { name: 'v_orders', kind: 'view', engine: null, comment: '' },
+      ],
+      truncated: false,
+    }),
+    columns: async () => ({
+      items: [
+        { name: 'id', columnType: 'int', nullable: false, key: 'PRI', default: null, extra: '' },
+      ],
+      truncated: false,
+    }),
+  };
+
+  it('is a tree with one tab stop and expands lazily with the keyboard', async () => {
+    const { el, items, key } = await render(ipc);
+    expect(el.querySelector('[role="tree"]')?.getAttribute('aria-label')).toBe('Connections');
+    expect(items().map((i) => i.tabIndex)).toEqual([0]);
+    expect(items()[0].getAttribute('aria-expanded')).toBe('false');
+
+    await key(items()[0], 'ArrowRight'); // connect + expand
+    expect(items().map((i) => i.querySelector('.label')?.textContent?.trim())).toEqual([
+      'dev',
+      'app',
+      'mysql',
+    ]);
+    expect(items()[1].getAttribute('aria-level')).toBe('2');
+    expect(items()[2].classList).toContain('muted');
+
+    await key(items()[0], 'ArrowDown');
+    expect(document.activeElement).toBe(items()[1]);
+    await key(items()[1], 'Enter'); // expand schema
+    const labels = items().map((i) => i.querySelector('.label')?.textContent?.trim());
+    expect(labels).toEqual(['dev', 'app', 'Tables', 'orders', 'Views', 'v_orders', 'mysql']);
+    expect(items()[3].getAttribute('aria-level')).toBe('4');
+
+    await key(items()[3], 'ArrowRight'); // columns
+    expect(items()[4].textContent).toContain('id');
+    expect(items()[4].textContent).toContain('int · PK, not null');
+    await key(items()[4], 'ArrowLeft');
+    expect(document.activeElement).toBe(items()[3]);
+  });
+
+  it('shows connection failures as a row and asks for a password on authentication errors', async () => {
+    const auth: AppError = {
+      category: 'authentication',
+      summary: 's',
+      phase: 'authenticate',
+      retrySafety: 'safe',
+    };
+    const open = vi
+      .fn()
+      .mockImplementationOnce(() => Promise.reject(auth))
+      .mockImplementationOnce(async () => facts);
+    const dialogOpen = vi.fn(() => ({ closed: of('typed-pw') }));
+    const { items, key, settle } = await render(
+      { ...ipc, open },
+      { open: dialogOpen as unknown as AppDialog['open'] },
+    );
+    await key(items()[0], 'Enter');
+    await settle();
+    expect(dialogOpen).toHaveBeenCalled();
+    expect(open).toHaveBeenLastCalledWith('p1', 'typed-pw');
+    expect(items()[1].querySelector('.label')?.textContent?.trim()).toBe('app');
+  });
+
+  it('marks failures that are not about the password without prompting', async () => {
+    const refused: AppError = {
+      category: 'connection',
+      reason: 'refused',
+      summary: 's',
+      phase: 'connect',
+      retrySafety: 'safe',
+    };
+    const dialogOpen = vi.fn();
+    const { items, key } = await render(
+      { ...ipc, open: () => Promise.reject(refused) },
+      { open: dialogOpen },
+    );
+    await key(items()[0], 'Enter');
+    expect(dialogOpen).not.toHaveBeenCalled();
+    expect(items()[1].classList).toContain('error');
+    expect(items()[1].textContent).toContain('Connection refused');
+  });
+});

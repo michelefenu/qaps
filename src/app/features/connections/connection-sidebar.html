@@ -13,7 +13,7 @@
   />
 </label>
 
-<div class="list" aria-labelledby="connections-title">
+<div class="list">
   @if (!store.available) {
     <p class="empty">Browser preview: connection profiles need the desktop app.</p>
   } @else if (store.error(); as e) {
@@ -21,30 +21,7 @@
   } @else if (store.profiles().length === 0 && !store.loading()) {
     <p class="empty">No connections yet.</p>
   } @else {
-    <ul>
-      @for (p of visible(); track p.id) {
-        <li class="item">
-          <div class="main">
-            <span class="name">{{ p.name }}</span>
-            <span class="meta">{{ p.username }}&#64;{{ p.host }}:{{ p.port }}</span>
-          </div>
-          <app-env-badge class="badge" [env]="p.environment" />
-          <span class="actions">
-            <button appIconButton [label]="'Edit ' + p.name" (click)="edit(p)">
-              <app-icon name="gear" [size]="14" />
-            </button>
-            <button appIconButton [label]="'Delete ' + p.name" (click)="remove(p)">
-              <app-icon name="close" [size]="14" />
-            </button>
-          </span>
-        </li>
-      } @empty {
-        <li class="empty">No connection matches “{{ filter() }}”.</li>
-      }
-    </ul>
-  }
-  @if (notice(); as n) {
-    <p class="notice" role="status">{{ n }}</p>
+    <app-schema-tree [filter]="filter()" />
   }
 </div>
 

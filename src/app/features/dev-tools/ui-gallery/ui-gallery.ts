@@ -7,11 +7,12 @@ import { Icon } from '../../../shared/ui/icon';
 import { TabItem, TabStrip } from '../../../shared/ui/tab-strip';
 import { ProfileDialog } from '../../connections/profile-dialog';
 import { SettingsDialog } from '../../settings/settings-dialog';
+import { TreePreview } from './tree-preview';
 
 /** Dev-only gallery of the base components, for checking both themes (B08). */
 @Component({
   selector: 'app-ui-gallery',
-  imports: [Button, IconButton, Input, Select, EnvBadge, Icon, TabStrip],
+  imports: [Button, IconButton, Input, Select, EnvBadge, Icon, TabStrip, TreePreview],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ui-gallery.html',
   styleUrl: './ui-gallery.scss',

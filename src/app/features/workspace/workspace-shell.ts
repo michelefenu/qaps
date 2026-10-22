@@ -20,11 +20,14 @@ import {
 } from '../../core/layout/layout-prefs.service';
 import { Button, IconButton, Select } from '../../shared/ui/button';
 import { BrandMark } from '../../shared/ui/brand-mark';
+import { EnvBadge } from '../../shared/ui/env-badge';
 import { AppDialog } from '../../shared/ui/dialog';
 import { Icon } from '../../shared/ui/icon';
 import { Splitter } from '../../shared/ui/splitter';
 import { TabItem, TabStrip } from '../../shared/ui/tab-strip';
 import { ConnectionSidebar } from '../connections/connection-sidebar';
+import { ExplorerStore } from '../connections/explorer.store';
+import { describeError } from '../../core/errors/error-messages';
 import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { SettingsDialog } from '../settings/settings-dialog';
 
@@ -49,6 +52,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
   selector: 'app-workspace-shell',
   imports: [
     BrandMark,
+    EnvBadge,
     Button,
     IconButton,
     Select,
@@ -67,6 +71,7 @@ export class WorkspaceShell implements OnInit {
   private readonly ipc = inject(AppIpc);
   private readonly dialog = inject(AppDialog);
   private readonly layout = inject(LayoutPrefsService);
+  protected readonly explorer = inject(ExplorerStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly split = viewChild.required<ElementRef<HTMLElement>>('split');
   private readonly editor = viewChild(SqlEditor);
@@ -81,6 +86,27 @@ export class WorkspaceShell implements OnInit {
   };
   protected readonly splitHeight = signal(600);
   protected readonly version = signal<AppVersion | null>(null);
+  /** Status bar text for the active connection (UX_SPEC §2). */
+  protected readonly statusText = computed(() => {
+    const p = this.explorer.activeProfile();
+    const state = this.explorer.activeState();
+    if (!p || !state) return 'Not connected';
+    switch (state.status) {
+      case 'connecting':
+        return `Connecting to ${p.name}…`;
+      case 'error':
+        return `Not connected · ${describeError(state.error, { host: p.host, port: p.port, timeoutMs: p.connectTimeoutMs }).title}`;
+      case 'connected': {
+        const f = state.facts;
+        const tls = !f.tlsCipher
+          ? 'not encrypted'
+          : f.tlsMode === 'verify_identity' || f.tlsMode === 'verify_ca'
+            ? 'TLS verified'
+            : 'TLS not verified';
+        return `Connected · MySQL ${f.serverVersion} · ${f.currentUser} · ${tls}`;
+      }
+    }
+  });
   protected readonly backendError = signal<string | null>(null);
   /** `npm start` in a plain browser: no Tauri backend, which is expected. */
   protected readonly browserPreview = !isTauri();

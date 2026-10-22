@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B11 — Sessions + schema explorer
-**Next step:** B11, first task: `connection_manager.rs`: per-tab session, app-generated session IDs validated on every command, unusable-on-failure
+**Current batch:** B12 — Query tabs + editor
+**Next step:** B12, first task: Tabs bound to a connection/session; draft text kept per tab (saved locally on Ctrl/Cmd+S)
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -19,8 +19,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B08 | Design system + app layout | M1 | done | 570db99 |
 | B08b | Rename to Threshold SQL + brand palette/typography | M1 | in-progress | |
 | B09 | Persistence + error contract | M1 | done | 713c84a |
-| B10 | Connection profiles | M1 | done | |
-| B11 | Sessions + schema explorer | M1 | todo | |
+| B10 | Connection profiles | M1 | done | 914c814 |
+| B11 | Sessions + schema explorer | M1 | done | |
 | B12 | Query tabs + editor | M2 | todo | |
 | B13 | Query executor + state machine | M2 | todo | |
 | B14 | Stop, timeouts, failure modes | M2 | todo | |
@@ -45,6 +45,10 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B11
+- Added `Session`/`Sessions` (serialised, unusable on failure, validated ids), the per-profile metadata `Explorer` with bounded `information_schema` reads, and the explorer/session commands. Added the `ExplorerStore` and the ARIA `SchemaTree` with lazy loading, refresh, states and a password prompt. The header now shows the environment label and the status bar the server facts (D020).
+- M1 is complete except the protected-run confirmation, which comes with B13. New seed `03_views.sql` (recreate the DB when updating).
+
 ### 2026-10-22 — B10
 - Added the profile commands (keyring/session password handling with rollback, move and delete order), the connection test with an exact TLS policy and timeout, and the `describeError` wording. Added the profile dialog, the sidebar list and the confirm dialog (D019).
 - Real runs found two classification gaps: rustls errors wrapped in `io::Error`, and DNS failures as `Uncategorized`. Both are fixed. The end-to-end page also found full `Profile` objects being sent as input; fixed with `toProfileInput`.

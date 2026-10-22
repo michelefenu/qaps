@@ -159,13 +159,14 @@ Rules for every batch:
 
 ## B11 — Sessions + schema explorer
 **Depends on:** B10
-- [ ] `connection_manager.rs`: per-tab session, app-generated session IDs validated on every command, unusable-on-failure
-- [ ] Separate metadata connection so explorer never runs on a busy query session
-- [ ] `metadata.rs`: schemas, tables, views, columns (information_schema)
-- [ ] Schema tree UI: lazy expand, refresh, loading/error/empty states, environment badges
-- [ ] Persistent Production label in header
+- [x] `connection_manager.rs`: per-tab session, app-generated session IDs validated on every command, unusable-on-failure
+- [x] Separate metadata connection so explorer never runs on a busy query session
+- [x] `metadata.rs`: schemas, tables, views, columns (information_schema)
+- [x] Schema tree UI: lazy expand, refresh, loading/error/empty states, environment badges
+- [x] Persistent Production label in header
 
 **Verify:** M1 exit criteria in ROADMAP pass; tree refresh works while a query session is busy.
+**Result (2026-10-22):** passed. The explorer refresh took 3.3 ms while a session ran `SLEEP(3)` (`tests/mysql_explorer.rs`, 4 tests), and the `/dev/e2e` run passes 23/23 steps in the real app. The M1 exit criteria (distinct feedback for success, invalid password, unreachable, TLS failure and timeout; no passwords in the state DB) pass through B10. Logs are checked in B17, and protected-profile run confirmation comes with B13. Tests: 53 Rust unit, 19 Rust integration (MySQL + keyring), 44 Vitest (7 new).
 
 ---
 

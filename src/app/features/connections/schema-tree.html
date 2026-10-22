@@ -1,0 +1,113 @@
+<ul class="tree" role="tree" aria-label="Connections">
+  @for (row of rows(); track row.key) {
+    <li
+      class="row"
+      role="treeitem"
+      [class]="'row kind-' + row.kind"
+      [class.muted]="row.muted"
+      [class.error]="row.status === 'error'"
+      [attr.data-key]="row.key"
+      [attr.title]="row.title ?? (row.detail ? row.label + ' — ' + row.detail : row.label)"
+      [attr.aria-level]="row.level"
+      [attr.aria-expanded]="row.expandable ? row.expanded : null"
+      [attr.aria-disabled]="row.kind === 'status' && row.status !== 'error' ? true : null"
+      [tabindex]="row.key === tabStop() ? 0 : -1"
+      [style.--level]="row.level"
+      [attr.aria-selected]="row.key === tabStop()"
+      (click)="activate(row)"
+      (keydown)="onKeydown($event)"
+      (focus)="focusedKey.set(row.key)"
+    >
+      <span class="twisty" aria-hidden="true">
+        @if (row.expandable) {
+          <app-icon [name]="row.expanded ? 'chevronDown' : 'chevronRight'" [size]="12" />
+        }
+      </span>
+      @if (row.icon) {
+        <app-icon class="kind-icon" [name]="row.icon" [size]="14" />
+      }
+      <span class="label">{{ row.label }}</span>
+      @if (row.detail) {
+        <span class="detail">{{ row.detail }}</span>
+      }
+      @if (row.kind === 'profile') {
+        <app-env-badge class="badge" [env]="row.profile.environment" />
+      }
+      <span class="actions">
+        @switch (row.kind) {
+          @case ('profile') {
+            @if (connected(row.profile)) {
+              <button
+                appIconButton
+                tabindex="-1"
+                [label]="'Refresh ' + row.label"
+                (click)="$event.stopPropagation(); refresh(row)"
+              >
+                <app-icon name="refresh" [size]="13" />
+              </button>
+              <button
+                appIconButton
+                tabindex="-1"
+                [label]="'Disconnect ' + row.label"
+                (click)="$event.stopPropagation(); disconnect(row.profile)"
+              >
+                <app-icon name="power" [size]="13" />
+              </button>
+            }
+            <button
+              appIconButton
+              tabindex="-1"
+              [label]="'Edit ' + row.label"
+              (click)="$event.stopPropagation(); edit(row.profile)"
+            >
+              <app-icon name="gear" [size]="13" />
+            </button>
+            <button
+              appIconButton
+              tabindex="-1"
+              [label]="'Delete ' + row.label"
+              (click)="$event.stopPropagation(); remove(row.profile)"
+            >
+              <app-icon name="close" [size]="13" />
+            </button>
+          }
+          @case ('schema') {
+            <button
+              appIconButton
+              tabindex="-1"
+              [label]="'Refresh ' + row.label"
+              (click)="$event.stopPropagation(); refresh(row)"
+            >
+              <app-icon name="refresh" [size]="13" />
+            </button>
+          }
+          @case ('table') {
+            <button
+              appIconButton
+              tabindex="-1"
+              [label]="'Refresh ' + row.label"
+              (click)="$event.stopPropagation(); refresh(row)"
+            >
+              <app-icon name="refresh" [size]="13" />
+            </button>
+          }
+          @case ('status') {
+            @if (row.status === 'error') {
+              <button
+                appIconButton
+                tabindex="-1"
+                label="Retry"
+                (click)="$event.stopPropagation(); retry(row)"
+              >
+                <app-icon name="play" [size]="11" />
+              </button>
+            }
+          }
+        }
+      </span>
+    </li>
+  }
+</ul>
+@if (notice(); as n) {
+  <p class="notice" role="status">{{ n }}</p>
+}

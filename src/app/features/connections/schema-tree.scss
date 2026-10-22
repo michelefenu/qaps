@@ -1,0 +1,118 @@
+:host {
+  display: block;
+}
+
+.tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 26px;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + (var(--level) - 1) * 14px);
+  cursor: default;
+  font-size: var(--font-size-sm);
+  user-select: none;
+
+  &:hover {
+    background: var(--surface-2);
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+
+  &.muted .label {
+    color: var(--text-muted);
+  }
+
+  &.error .label {
+    color: var(--danger);
+  }
+
+  &.kind-profile {
+    min-height: 32px;
+    font-size: var(--font-size-md);
+  }
+
+  &.kind-group .label {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  &.kind-column .label {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+  }
+
+  &.kind-status .label {
+    font-style: italic;
+  }
+
+  .actions {
+    display: inline-flex;
+    margin-left: auto;
+    opacity: 0;
+  }
+
+  &:hover .actions,
+  &:focus-within .actions,
+  &:focus .actions {
+    opacity: 1;
+  }
+
+  .icon-btn {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.twisty {
+  display: inline-flex;
+  flex: none;
+  width: 12px;
+  color: var(--text-muted);
+}
+
+.kind-icon {
+  color: var(--text-muted);
+}
+
+.label {
+  /* Names never shrink for details; only very long names are cut. */
+  flex: 0 0 auto;
+  max-width: 75%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  /* Details take the remaining space and are cut first. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+  margin-left: var(--space-1);
+}
+
+.notice {
+  margin: var(--space-2) var(--space-3);
+  color: var(--danger);
+  font-size: var(--font-size-sm);
+}

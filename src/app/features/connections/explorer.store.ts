@@ -1,0 +1,188 @@
+import { computed, inject, Injectable, signal, WritableSignal } from '@angular/core';
+import { AppError } from '../../core/errors/app-error';
+import {
+  ColumnMeta,
+  ExplorerIpc,
+  Listing,
+  SchemaInfo,
+  ServerFacts,
+  TableInfo,
+} from '../../core/ipc/explorer.ipc';
+import { ConnectionsStore } from './connections.store';
+
+/** Load state of one tree node's children. */
+export type Load<T> =
+  | { status: 'loading' }
+  | { status: 'loaded'; items: T[]; truncated: boolean }
+  | { status: 'error'; error: AppError };
+
+export type ConnectionState =
+  | { status: 'connecting' }
+  | { status: 'connected'; facts: ServerFacts }
+  | { status: 'error'; error: AppError };
+
+const SEP = '\u0000';
+export const schemaKey = (profileId: string, schema: string) => `${profileId}${SEP}${schema}`;
+export const tableKey = (profileId: string, schema: string, table: string) =>
+  `${profileId}${SEP}${schema}${SEP}${table}`;
+
+/**
+ * Explorer state (B11): per-profile metadata connection, lazily loaded schemas, tables
+ * and columns, expansion, and the active profile shown in the header.
+ */
+@Injectable({ providedIn: 'root' })
+export class ExplorerStore {
+  private readonly ipc = inject(ExplorerIpc);
+  private readonly connections = inject(ConnectionsStore);
+
+  readonly connectionState = signal<Record<string, ConnectionState>>({});
+  readonly schemas = signal<Record<string, Load<SchemaInfo>>>({});
+  readonly tables = signal<Record<string, Load<TableInfo>>>({});
+  readonly columns = signal<Record<string, Load<ColumnMeta>>>({});
+  readonly expanded = signal<ReadonlySet<string>>(new Set());
+  readonly activeProfileId = signal<string | null>(null);
+
+  readonly activeProfile = computed(() => {
+    const id = this.activeProfileId();
+    return this.connections.profiles().find((p) => p.id === id) ?? null;
+  });
+  readonly activeState = computed(() => {
+    const id = this.activeProfileId();
+    return id ? (this.connectionState()[id] ?? null) : null;
+  });
+
+  isExpanded(key: string): boolean {
+    return this.expanded().has(key);
+  }
+
+  /** Opens the metadata connection and loads schemas. Returns the error, if any. */
+  async connect(profileId: string, password: string | null = null): Promise<AppError | null> {
+    this.activeProfileId.set(profileId);
+    this.setConnection(profileId, { status: 'connecting' });
+    try {
+      const facts = await this.ipc.open(profileId, password);
+      this.setConnection(profileId, { status: 'connected', facts });
+      this.setExpanded(profileId, true);
+      await this.loadSchemas(profileId);
+      return null;
+    } catch (err) {
+      const error = err as AppError;
+      this.setConnection(profileId, { status: 'error', error });
+      return error;
+    }
+  }
+
+  async disconnect(profileId: string): Promise<void> {
+    await this.ipc.close(profileId).catch(() => false);
+    this.connectionState.update((m) => {
+      const rest = { ...m };
+      delete rest[profileId];
+      return rest;
+    });
+    this.forget(profileId);
+    this.setExpanded(profileId, false);
+    if (this.activeProfileId() === profileId) this.activeProfileId.set(null);
+  }
+
+  async toggleSchema(profileId: string, schema: string): Promise<void> {
+    const key = schemaKey(profileId, schema);
+    const open = !this.isExpanded(key);
+    this.setExpanded(key, open);
+    if (open && this.tables()[key]?.status !== 'loaded') await this.loadTables(profileId, schema);
+  }
+
+  async toggleTable(profileId: string, schema: string, table: string): Promise<void> {
+    const key = tableKey(profileId, schema, table);
+    const open = !this.isExpanded(key);
+    this.setExpanded(key, open);
+    if (open && this.columns()[key]?.status !== 'loaded')
+      await this.loadColumns(profileId, schema, table);
+  }
+
+  /** Reloads a connection's schemas; expanded schemas/tables reload as well. */
+  async refreshConnection(profileId: string): Promise<void> {
+    if (this.connectionState()[profileId]?.status !== 'connected') {
+      await this.connect(profileId);
+      return;
+    }
+    await this.loadSchemas(profileId);
+    const prefix = `${profileId}${SEP}`;
+    const reloads: Promise<void>[] = [];
+    for (const key of this.expanded()) {
+      if (!key.startsWith(prefix)) continue;
+      const [, schema, table] = key.split(SEP);
+      reloads.push(
+        table === undefined
+          ? this.loadTables(profileId, schema)
+          : this.loadColumns(profileId, schema, table),
+      );
+    }
+    await Promise.all(reloads);
+  }
+
+  refreshSchema(profileId: string, schema: string): Promise<void> {
+    return this.loadTables(profileId, schema);
+  }
+
+  refreshTable(profileId: string, schema: string, table: string): Promise<void> {
+    return this.loadColumns(profileId, schema, table);
+  }
+
+  private async loadSchemas(profileId: string): Promise<void> {
+    await this.load(this.schemas, profileId, () => this.ipc.schemas(profileId));
+  }
+
+  private loadTables(profileId: string, schema: string): Promise<void> {
+    return this.load(this.tables, schemaKey(profileId, schema), () =>
+      this.ipc.tables(profileId, schema),
+    );
+  }
+
+  private loadColumns(profileId: string, schema: string, table: string): Promise<void> {
+    return this.load(this.columns, tableKey(profileId, schema, table), () =>
+      this.ipc.columns(profileId, schema, table),
+    );
+  }
+
+  private async load<T>(
+    target: WritableSignal<Record<string, Load<T>>>,
+    key: string,
+    fetch: () => Promise<Listing<T>>,
+  ): Promise<void> {
+    target.update((m) => ({ ...m, [key]: { status: 'loading' } }));
+    try {
+      const { items, truncated } = await fetch();
+      target.update((m) => ({ ...m, [key]: { status: 'loaded', items, truncated } }));
+    } catch (err) {
+      target.update((m) => ({ ...m, [key]: { status: 'error', error: err as AppError } }));
+    }
+  }
+
+  private setConnection(profileId: string, state: ConnectionState): void {
+    this.connectionState.update((m) => ({ ...m, [profileId]: state }));
+  }
+
+  private setExpanded(key: string, open: boolean): void {
+    this.expanded.update((s) => {
+      const next = new Set(s);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  /** Drops cached children of a profile (disconnect). */
+  private forget(profileId: string): void {
+    const prefix = `${profileId}${SEP}`;
+    const drop = <T>(m: Record<string, Load<T>>) =>
+      Object.fromEntries(
+        Object.entries(m).filter(([k]) => k !== profileId && !k.startsWith(prefix)),
+      );
+    this.schemas.update(drop);
+    this.tables.update(drop);
+    this.columns.update(drop);
+    this.expanded.update(
+      (s) => new Set([...s].filter((k) => k !== profileId && !k.startsWith(prefix))),
+    );
+  }
+}

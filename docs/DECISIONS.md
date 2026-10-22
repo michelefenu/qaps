@@ -278,3 +278,27 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - `tests/mysql_connect.rs` covers success (encrypted with `required`, plain with `disabled`), wrong password (`authentication` 1045), self-signed under `verify_identity` (`tls`), refused (`connection`/`refused`), unknown host (`connection`/`dns_or_io`) and unroutable (`timeout` at 1.5 s).
   - The `/dev/e2e` autorun (`THRESHOLD_E2E=1`, `ipc-bench` feature, seed user `threshold_e2e`) drives the real IPC through create → test with the saved password → wrong password → refused → TLS → validation → move to session → delete → password gone. All 15 steps pass, and it cleans up after itself.
   - A byte scan of `threshold.sqlite3`, its WAL and its SHM found the test password **0** times; the control username was found, as expected. There are no logs yet (B17), so the "no password in logs" half of Verify is re-checked there.
+
+## 2026-10-22 · D020 · Sessions and schema explorer (B11)
+- **Sessions** (`db/connection_manager.rs`):
+  - A `Session` is one MySQL connection with an app-generated UUID. Its `run(ctx, limit, op)` serialises operations through a tokio mutex.
+  - Connection, outcome-unknown, protocol and timeout failures make the session **permanently unusable** (`session_unusable`), with no silent reconnect, because transaction and session state would be lost. Server-side SQL errors (e.g. 1146) leave it usable.
+  - `Sessions` (Tauri state) holds the open sessions. `get(id, profile_id)` rejects unknown, closed or mismatched ids (`validation`/`session`), and ids are never reused, so a stale tab can't reach another session.
+  - Commands are `session_open` and `session_close`; B12/B13 bind them to tabs.
+  - `connect()` is shared by tests, sessions and the explorer.
+- **Explorer** (`db/metadata.rs`):
+  - One metadata session per profile (`Explorer`, Tauri state), separate from every query session. A broken metadata session is replaced on the next request, because metadata reads are the app's own queries, never user SQL.
+  - Reads are bounded to 30 s per query and use parameterised `information_schema` queries. Lists are capped at 5,000 items with a `truncated` flag.
+  - Schemas carry a `system` flag (information_schema, mysql, performance_schema, sys). Tables carry kind (table/view/system view), engine and comment. Columns carry `COLUMN_TYPE`, nullability, key, default (`None` ≠ `'NULL'`) and extra.
+  - Commands are `explorer_open` (typed password optional; remembered per the profile's storage only after a successful connect), `explorer_close`, `explorer_schemas`, `explorer_tables` and `explorer_columns`.
+  - Editing a profile closes its explorer connection. Deleting one also closes its query sessions.
+- **UI:**
+  - `ExplorerStore` keeps per-node load states (loading/loaded/error) and loads lazily; refresh reloads the expanded nodes.
+  - `SchemaTree` is a WAI-ARIA tree with one tab stop and selection that follows focus. Up/Down, Right/Left (expand, child, collapse, parent), Home/End and Enter/Space work, with Tables/Views groups. Loading, error (with retry), empty and truncated rows are tree items too, and system schemas are muted.
+  - An authentication failure opens a password prompt (except for `none` storage).
+  - The header shows the **active profile's environment badge with its name**. Production is always filled, so the label stays visible as long as that profile is active. The status bar shows the server version, user and TLS state from the server's own facts.
+- **Verification (Verify: "tree refresh works while a query session is busy"):**
+  - `tests/mysql_explorer.rs`: an explorer refresh took **3.3 ms** while a session ran `SLEEP(3)`, and a second op on that session waited for the first. Also covered: a SQL error keeps the session; an external `KILL` makes it unusable with no reconnect; stale or mismatched ids are rejected; schemas, tables, the view (`codec_ids`, new seed `03_views.sql`) and columns list correctly.
+  - The `/dev/e2e` run in the real app passes 23/23 steps, including explorer open/schemas/tables/columns, session open/close, and deleting a profile closing its explorer.
+  - The tree was reviewed in both themes through a fake-data preview on `/dev/ui`. That found and fixed profile names being squeezed out by details.
+- **Not in B11:** the M1 roadmap's "protected-profile confirmation" belongs to query execution (B13), the first place a statement runs on a protected profile.
