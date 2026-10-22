@@ -10,6 +10,10 @@ on:
         type: choice
         options: [CAIRN_IPC_BENCH, CAIRN_GRID_BENCH]
         default: CAIRN_IPC_BENCH
+      os:
+        description: Runner OSes (JSON list)
+        default: '["ubuntu-22.04", "macos-latest", "windows-latest"]'
+        required: true
       query:
         description: Query for the page (e.g. rows, columns, credits; see the page's params)
         default: rows=500000
@@ -27,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -75,7 +79,11 @@ jobs:
           [[ "$RUNNER_OS" == Linux ]] && run=(xvfb-run -a)
           for i in 1 2 3; do
             out="$RUNNER_TEMP/bench-$i.json"
-            env "$PAGE=$QUERY" CAIRN_IPC_BENCH_OUT="$out" "${run[@]}" "$bin"
-            cat "$out"
+            # The app's watchdog writes a timeout report with its stages and exits 2.
+            status=0
+            env "$PAGE=$QUERY" CAIRN_IPC_BENCH_OUT="$out" CAIRN_BENCH_TIMEOUT_SECS=180 \
+              "${run[@]}" "$bin" || status=$?
+            cat "$out" || echo "no report written (exit $status)"
+            [[ $status == 0 ]] || exit "$status"
             { echo '```json'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done

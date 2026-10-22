@@ -17,17 +17,18 @@ pub fn run() {
     ]);
 
     #[cfg(feature = "ipc-bench")]
-    let builder =
-        builder
-            .setup(commands::ipc_bench::setup)
-            .invoke_handler(tauri::generate_handler![
-                commands::app::app_version,
-                commands::stream::stream_ack,
-                commands::stream::stream_cancel,
-                commands::ipc_bench::ipc_bench_start,
-                commands::ipc_bench::ipc_bench_memory,
-                commands::ipc_bench::ipc_bench_report,
-            ]);
+    let builder = builder
+        .setup(commands::ipc_bench::setup)
+        .on_page_load(commands::ipc_bench::on_page_load)
+        .invoke_handler(tauri::generate_handler![
+            commands::app::app_version,
+            commands::stream::stream_ack,
+            commands::stream::stream_cancel,
+            commands::ipc_bench::ipc_bench_start,
+            commands::ipc_bench::ipc_bench_memory,
+            commands::ipc_bench::ipc_bench_report,
+            commands::ipc_bench::ipc_bench_stage,
+        ]);
 
     builder
         .run(tauri::generate_context!())

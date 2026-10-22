@@ -45,6 +45,9 @@ const DEFAULTS: BenchParams = {
   ackDelayMs: 0,
 };
 
+/** Reports an autorun milestone to the backend watchdog log (best effort). */
+const stage = (name: string) => invoke('ipc_bench_stage', { name }).catch(() => undefined);
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function jsHeapUsedMiB(): number | null {
@@ -76,6 +79,7 @@ export class IpcBench implements OnInit {
       if (value !== null && !Number.isNaN(Number(value))) this.params[key] = Number(value);
     }
     if (query.get('auto') === '1') {
+      await stage('ipc-bench started');
       const outcome = await this.run();
       await invoke('ipc_bench_report', { report: outcome });
     }

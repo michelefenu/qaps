@@ -30,6 +30,9 @@ ORDER BY total DESC
 LIMIT 100;
 `;
 
+/** Reports an autorun milestone to the backend watchdog log (best effort). */
+const stage = (name: string) => invoke('ipc_bench_stage', { name }).catch(() => undefined);
+
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /** Browser-only stand-in for the Rust synthetic generator (`npm start` preview). */
@@ -123,6 +126,7 @@ export class EditorGridLab implements OnInit {
     if (query.get('auto') === '1') {
       // Let the editor and grid views initialise first.
       await new Promise((r) => setTimeout(r, 0));
+      await stage('editor-grid started');
       const report = await this.runAll();
       await invoke('ipc_bench_report', { report });
     }
@@ -265,7 +269,9 @@ export class EditorGridLab implements OnInit {
         throw new Error('requestAnimationFrame is not firing (window hidden or screen locked?)');
       }
       const load = await this.load();
+      await stage('rows loaded');
       const scroll = await this.scrollTest();
+      await stage('scroll test done');
       const editor = await this.editorTest();
       const report = {
         page: 'editor-grid',

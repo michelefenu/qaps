@@ -4,12 +4,14 @@
 //! (`CAIRN_GRID_BENCH="rows=50000"` the editor/grid lab, B06); the page runs once, prints
 //! its report to stdout via `ipc_bench_report` and the app exits. `CAIRN_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
 //! builds have no console). While a stream runs, RSS of the backend and its WebView
-//! processes is sampled.
+//! processes is sampled. Autorun has a watchdog (`CAIRN_BENCH_TIMEOUT_SECS`, default 180):
+//! if no report arrives in time it writes `{"error":"timeout","stages":[…]}` and exits
+//! with status 2, so a hang in CI fails fast and shows how far it got.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
@@ -27,6 +29,34 @@ const AUTORUN_PAGES: [(&str, &str); 2] = [
 ];
 const REPORT_FILE_ENV: &str = "CAIRN_IPC_BENCH_OUT";
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
+const TIMEOUT_ENV: &str = "CAIRN_BENCH_TIMEOUT_SECS";
+
+/// Milestones of an autorun, for the watchdog's report.
+static STAGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static REPORTED: AtomicBool = AtomicBool::new(false);
+static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// Records a milestone (also on stderr).
+pub fn stage(name: impl Into<String>) {
+    let ms = STARTED.get_or_init(Instant::now).elapsed().as_millis();
+    let line = format!("+{ms}ms {}", name.into());
+    eprintln!("cairn bench: {line}");
+    STAGES.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+}
+
+/// Page milestones from the WebView.
+#[tauri::command]
+pub fn ipc_bench_stage(name: String) {
+    stage(format!("page: {name}"));
+}
+
+/// Builder hook: records WebView page loads.
+pub fn on_page_load<R: tauri::Runtime>(
+    _webview: &tauri::Webview<R>,
+    payload: &tauri::webview::PageLoadPayload<'_>,
+) {
+    stage(format!("page load {:?} {}", payload.event(), payload.url()));
+}
 
 /// Memory samplers of running or finished bench streams.
 #[derive(Default)]
@@ -106,17 +136,23 @@ pub async fn ipc_bench_memory(
 /// Prints the page's measurement to stdout; exits when started via the env variable.
 #[tauri::command]
 pub fn ipc_bench_report(app: AppHandle, report: serde_json::Value) {
-    println!("CAIRN_IPC_BENCH {report}");
-    if let Some(path) = std::env::var_os(REPORT_FILE_ENV)
-        && let Err(err) = std::fs::write(&path, format!("{report}\n"))
-    {
-        eprintln!("cannot write {}: {err}", path.to_string_lossy());
-    }
+    REPORTED.store(true, Ordering::Relaxed);
+    stage("report");
+    write_report(&report);
     if AUTORUN_PAGES
         .iter()
         .any(|(env, _)| std::env::var_os(env).is_some())
     {
         app.exit(0);
+    }
+}
+
+fn write_report(report: &serde_json::Value) {
+    println!("CAIRN_IPC_BENCH {report}");
+    if let Some(path) = std::env::var_os(REPORT_FILE_ENV)
+        && let Err(err) = std::fs::write(&path, format!("{report}\n"))
+    {
+        eprintln!("cannot write {}: {err}", path.to_string_lossy());
     }
 }
 
@@ -126,16 +162,37 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let autorun = AUTORUN_PAGES
         .iter()
         .find_map(|(env, path)| std::env::var(env).ok().map(|query| (*path, query)));
-    if let Some((path, query)) = autorun
-        && let Some(window) = app.get_webview_window("main")
-    {
-        let mut url = window.url()?;
-        url.set_path(path);
-        // `auto=0` in the variable wins: the first value of a query key is used.
-        url.set_query(Some(&format!("{query}&auto=1")));
-        window.navigate(url)?;
-    }
+    let Some((path, query)) = autorun else {
+        return Ok(());
+    };
+    stage("setup");
+    start_watchdog();
+    let window = app
+        .get_webview_window("main")
+        .ok_or("main window missing")?;
+    let mut url = window.url()?;
+    url.set_path(path);
+    // `auto=0` in the variable wins: the first value of a query key is used.
+    url.set_query(Some(&format!("{query}&auto=1")));
+    stage(format!("navigate {url}"));
+    window.navigate(url)?;
     Ok(())
+}
+
+fn start_watchdog() {
+    let secs = std::env::var(TIMEOUT_ENV)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(180);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(secs));
+        if !REPORTED.load(Ordering::Relaxed) {
+            stage(format!("watchdog: no report after {secs}s"));
+            let stages = STAGES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            write_report(&serde_json::json!({ "error": "timeout", "stages": stages }));
+            std::process::exit(2);
+        }
+    });
 }
 
 fn sample_memory(running: &AtomicBool) -> MemorySummary {
@@ -155,6 +212,8 @@ fn sample_memory(running: &AtomicBool) -> MemorySummary {
         let web: Vec<u64> = system
             .processes()
             .values()
+            // sysinfo lists Linux threads as processes; count each process once.
+            .filter(|p| p.thread_kind().is_none())
             .filter(|p| is_webview_process(&system, p, me, started))
             .map(|p| p.memory())
             .collect();
