@@ -148,3 +148,16 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   4. The `vite` advisory in dev tooling (`@angular/build` 22.2.x). It doesn't ship, but needs an upgrade decision.
 - **Carried into M1/M2 design:** blocking secret calls run off the UI thread (D011); credit-based streaming with 16 credits, a flush that doesn't depend on rAF, and the `net_write_timeout` risk (D009/D010); cancel state comes from the timeline, not the result shape, and sessions must be serialised (D008); the multi-statement default (D007).
 - **Exit rule:** M0 counts as exited once items 1–3 have run and either pass or produce recorded decisions. Item 4 is tracked separately.
+
+## 2026-10-22 · D013 · Cross-platform M0 runs (update to D012)
+- **CI run 39734905094** (B04–B07): all 9 jobs green. On Linux the B04 cancellation tests and the B03 codec tests ran against the compose MySQL. `OS keyring tests` passed on all three OSes, which gives the **first Windows Credential Manager round trip**. The macOS runner's Keychain round trip passed. On Linux the no-session case was reported unavailable; unlike the container, the runner has a user bus with no Secret Service ("result not returned from SS API"). The gnome-keyring round trip passed.
+- **Manual `IPC bench` workflow** (runs 39735249318/39735253537, then Windows reruns 39742776682/39742782389): the 500k-row stream and the 50k-row grid complete on Linux, macOS and Windows with bounded memory. Numbers are in BENCHMARKS.
+- **Fixes this needed:**
+  - On Windows the WebView2 URL is still `about:blank` during `setup`, so navigating from there built an invalid `about:` URL and the app hung. Autorun now redirects with a relative `location.replace` after the start page's `Finished` load event.
+  - `sysinfo` lists Linux threads as processes, which inflated WebKitGTK RSS to ~11 GB. Threads are now filtered out.
+  - The bench now has a watchdog (`CAIRN_BENCH_TIMEOUT_SECS`, default 180) that writes a stage log and exits 2.
+  - The workflow has an `os` input so a single OS can be rerun.
+- **Findings for later batches:**
+  - On the Windows runner IPC throughput is only ~17k rows/s, against ~41k on the Linux runner and ~170k on the macOS runner. Batches are ~47 KiB, above Tauri's 8 KiB direct-eval threshold, so they travel over the fetch-based channel. B13/B15 should profile WebView2 with real hardware and try larger batches or raw payloads. First rows on Windows still arrive in 69–99 ms.
+  - Windows `requestAnimationFrame` on the runner has a 15.6 ms period, so occasional 31 ms frames are timer granularity as much as jank. Typing showed no jank at all.
+- **M0 status:** D012 items 1 and 3 are done. **Item 2, the real-key shortcut check on each OS, is the only verification still open**, plus the separately tracked `vite` advisory.

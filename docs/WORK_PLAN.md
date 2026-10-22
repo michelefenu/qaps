@@ -78,11 +78,11 @@ Rules for every batch:
 - [x] Tauri `Channel` streaming of batches (≤100 rows or ~64 KiB, whichever first)
 - [x] Credit/ack scheme: frontend acks batches; backend pauses when in-flight credits are exhausted
 - [x] Synthetic generator (no DB) for 50k/500k rows of mixed width
-- [ ] Measure throughput + memory on WebKitGTK, WKWebView, WebView2; record in BENCHMARKS (WKWebView done; WebKitGTK/WebView2 via the manual `IPC bench` workflow)
+- [x] Measure throughput + memory on WebKitGTK, WKWebView, WebView2; record in BENCHMARKS (M5 desktop plus the three CI runners, D013)
 - [x] Decide batch size / credit defaults → DECISIONS
 
 **Verify:** 500k-row stream completes on each OS without unbounded memory growth; numbers recorded.
-**Result (2026-10-21):** macOS passes. The 500k-row stream completes in ~1.6 s at ~316k rows/s, and 2M rows show no growth (backend flat at 102 MiB; WebView Q2 252 / Q4 263 MiB). There are 6 streaming unit tests plus 1 for the generator in Rust, and 3 Vitest tests for ack ordering. Linux and Windows are **pending**: `.github/workflows/ipc-bench.yml` (manual) is ready but hasn't run yet.
+**Result (2026-10-21):** macOS passes. The 500k-row stream completes in ~1.6 s at ~316k rows/s, and 2M rows show no growth (backend flat at 102 MiB; WebView Q2 252 / Q4 263 MiB). There are 6 streaming unit tests plus 1 for the generator in Rust, and 3 Vitest tests for ack ordering. **Update 2026-10-22:** the 500k-row stream completes with bounded memory on the Linux (41k rows/s), Windows (17k rows/s) and macOS (173k rows/s) CI runners (D013).
 
 ## B06 — Editor + grid in webviews spike
 **Depends on:** B05
@@ -93,7 +93,7 @@ Rules for every batch:
 - [x] Record scroll smoothness / render time in BENCHMARKS (macOS; Linux/Windows via the manual workflow)
 
 **Verify:** on all three OSes editor input works and 50k rows scroll smoothly.
-**Result (2026-10-21):** macOS, automated part passes. 50k rows show first rows in 29–40 ms and are fully loaded in 0.56 s. Smooth scroll has 0 jank frames out of 300 (p99 ≤ 19 ms); fling p99 is 31–34 ms. Typing in a 5,000-line document has p99 18–19 ms. Completion becomes active and the synthetic Run/Save/Esc reach the keymap. Vitest: 10 tests. **Pending:** typing and shortcuts with real keys on macOS (manual), and Linux/Windows (manual workflow plus the manual key check).
+**Result (2026-10-21):** macOS, automated part passes. 50k rows show first rows in 29–40 ms and are fully loaded in 0.56 s. Smooth scroll has 0 jank frames out of 300 (p99 ≤ 19 ms); fling p99 is 31–34 ms. Typing in a 5,000-line document has p99 18–19 ms. Completion becomes active and the synthetic Run/Save/Esc reach the keymap. Vitest: 10 tests. **Update 2026-10-22:** the automated part also runs on the Linux, Windows and macOS CI runners: 50k rows load, scroll and type, completion works and synthetic shortcuts arrive (D013). **Pending:** the real-key shortcut and typing check on each OS.
 
 ## B07 — Keyring spike + M0 exit review
 **Depends on:** B01
@@ -103,7 +103,7 @@ Rules for every batch:
 - [x] **M0 exit review:** list any unresolved blocker; write summary entry in DECISIONS
 
 **Verify:** credential round-trip works on each OS; fallback path exercised; M0 exit entry written.
-**Result (2026-10-22):** 6 unit tests cover the round trip, a locked store with no silent fallback, explicit session-only, a missing store, redaction and key validation. The macOS Keychain round trip passes. Linux (bookworm container) passes the no-D-Bus (unavailable), unlocked gnome-keyring (round trip) and locked gnome-keyring (prompt dismissed → unavailable) scenarios. The M0 exit entry is written (D012). **Pending:** the Windows round trip (CI `OS keyring tests` step, after a push).
+**Result (2026-10-22):** 6 unit tests cover the round trip, a locked store with no silent fallback, explicit session-only, a missing store, redaction and key validation. The macOS Keychain round trip passes. Linux (bookworm container) passes the no-D-Bus (unavailable), unlocked gnome-keyring (round trip) and locked gnome-keyring (prompt dismissed → unavailable) scenarios. The M0 exit entry is written (D012). **Update 2026-10-22:** the Windows Credential Manager and macOS runner round trips pass in CI run 39734905094 (D013).
 
 ---
 

@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** M0 verification (B05–B07 cross-platform runs), then B08 — Design system + app layout
-**Next step:** Push, then check CI (B04 Linux tests, OS keyring tests on 3 OSes) and run the manual `IPC bench` workflow (both pages). Do the real-key check (D012 items 1–3). Then start B08
+**Current batch:** B08 — Design system + app layout (M0 waits only on the real-key check)
+**Next step:** B08, first task (see WORK_PLAN). Open M0 item: the real-key shortcut check with `CAIRN_GRID_BENCH="auto=0"` on each OS (D012/D013)
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -13,9 +13,9 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B02 | CI skeleton (3-OS matrix) | M0 | done | b7277fe, b8ed877 |
 | B03 | Driver + value codec spike | M0 | done | 00ee962 |
 | B04 | Cancellation spike | M0 | done | 6f2901c |
-| B05 | IPC batching + backpressure spike | M0 | in-progress | f6954ea |
+| B05 | IPC batching + backpressure spike | M0 | done | f6954ea |
 | B06 | Editor + grid in webviews spike | M0 | in-progress | 68ed053 |
-| B07 | Keyring spike + M0 exit review | M0 | in-progress | |
+| B07 | Keyring spike + M0 exit review | M0 | done | 8314312 |
 | B08 | Design system + app layout | M1 | todo | |
 | B09 | Persistence + error contract | M1 | todo | |
 | B10 | Connection profiles | M1 | todo | |
@@ -36,14 +36,18 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
 - `npm audit` reports a high-severity advisory in `vite` 8.3.0–8.3.2, pulled in by `@angular/build` 22.2.x. It is dev-server only. The fix is an `@angular/build` update, which needs its own decision.
-- B05 Verify on Linux and Windows hasn't run. It needs a push, then a manual dispatch of the `IPC bench` workflow (pushes happen only on request). The workflow is untested: xvfb on Linux, and whether a release GUI binary on Windows runs headless on the runner.
-- B04 integration tests and the new OS keyring CI step haven't run yet, because they aren't pushed. The B03 tests passed on Linux CI (run 39630347350).
-- B07: the Windows Credential Manager round trip is pending the CI `OS keyring tests` step. A locked macOS keychain and a locked Windows profile are manual checks.
-- M0 isn't formally exited until D012 items 1–3 are done.
+- B07: a locked macOS keychain and a locked Windows profile are manual checks (not automated).
+- Windows runner IPC throughput is low (~17k rows/s); profile WebView2 on real hardware in B13/B15 (D013).
+- M0 isn't formally exited until the real-key shortcut check is done on each OS (D013).
 - Is the name "Cairn" free to use? A trademark/name check is needed before any public release (README).
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — CI and cross-platform runs
+- Pushed B04–B07. CI run 39734905094 is green on all 9 jobs, with the first Linux CI run of the B04 tests and the keyring round trip on all three OSes, Windows included.
+- Ran the manual `IPC bench` workflow. Fixed a silent Windows hang (`about:blank` URL during setup), inflated Linux RSS (threads counted as processes), and added a watchdog plus an `os` input. Windows reruns 39742776682/39742782389 are green, and CI run 39742770595 is green.
+- B05 and B07 are done. B06 waits only on the real-key check. Numbers are in BENCHMARKS (D013).
+
 ### 2026-10-22 — B07
 - Added `secrets/`: `SecretStore` over `keyring-core` with Keychain, Credential Manager and Secret Service stores, explicit session-only fallback, zeroized and redacted secrets (D011).
 - macOS Keychain round trip passes. Linux was checked in a Debian container with `dev/linux/keyring-check.sh` (Colima shares only `$HOME`, so the script lives in the repo). Unavailable, unlocked and locked all behave as designed; a locked keyring triggers an unlock prompt.

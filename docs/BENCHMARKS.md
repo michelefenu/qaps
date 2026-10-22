@@ -5,9 +5,10 @@ The numbers here are targets, not promises (PRODUCT_SPEC §6). Every measurement
 ## Reference machines
 | ID | OS / version | Webview | CPU | RAM | Notes |
 |---|---|---|---|---|---|
-| _tbd_ | Linux | WebKitGTK | | | |
+| gh-linux | Ubuntu 22.04 (GitHub `ubuntu-22.04` runner), xvfb, no GPU | WebKitGTK 2.x (UA Safari 605.1.15) | 4 vCPU (hosted) | 16 GiB | CI VM, software rendering, about 20 fps rAF |
 | mac-m5 | macOS 26.6.2 | WKWebView | Apple M5 Pro | 24 GiB | MySQL 8.4 in Colima (2 vCPU, 4 GiB), loopback |
-| _tbd_ | Windows | WebView2 | | | |
+| gh-windows | Windows Server (GitHub `windows-latest`) | WebView2 / Edge 155 | 4 vCPU (hosted) | 16 GiB | CI VM, no GPU, ~64 Hz timer (15.6 ms frames) |
+| gh-macos | macOS (GitHub `macos-latest`, arm64) | WKWebView | 3 vCPU (hosted) | 7 GiB | CI VM |
 
 ## IPC batch throughput (B05)
 | Machine | Rows | Batch size / credits | Rows/s | Peak memory (backend / webview) | Date · commit |
@@ -25,8 +26,9 @@ The numbers here are targets, not promises (PRODUCT_SPEC §6). Every measurement
 | mac-m5 | 500k × **40 cols** (955 MiB JSON) | 100 / 64 KiB / 4 | 87k, 167 MiB/s | 102 / 284 MiB | 2026-10-21 · B05 |
 | mac-m5 | 100k × 10, text ≤ 20,000 chars (capped at 8 KiB) | 100 / 64 KiB / 4 | 42k, 278 MiB/s | 102 / 253 MiB | 2026-10-21 · B05 |
 | mac-m5 | 500k × 10, 1 ms simulated render per batch | 100 / 64 KiB / 4 | 67k | 102 / 211 MiB (Q2 170, Q4 194) | 2026-10-21 · B05 |
-| _Linux / WebKitGTK_ | | | pending: run the manual `IPC bench` workflow | | |
-| _Windows / WebView2_ | | | pending: run the manual `IPC bench` workflow | | |
+| gh-linux | 500k × 10 | 100 / 64 KiB / 16 | 41k (40–42k) | 154 / 397 MiB (Q2 375–388, Q4 383–390) | 2026-10-22 · run 39738205435 |
+| gh-windows | 500k × 10 | 100 / 64 KiB / 16 | 17.4k (16.7–17.6k) | 35 / 404 MiB (Q2 366–375, Q4 357–392), 6 WebView2 processes | 2026-10-22 · run 39742776682 |
+| gh-macos | 500k × 10 | 100 / 64 KiB / 16 | 173k (154–175k) | 97 / 272 MiB (Q2 178–223, Q4 229–271) | 2026-10-22 · run 39735249318 |
 
 Method: release build with `--features ipc-bench`, run as `CAIRN_IPC_BENCH="<query>" src-tauri/target/release/cairn`. The synthetic generator needs no DB. The page touches every cell, keeps no rows, and acks after each batch. Rows/s is wall time on the page, from `ipc_bench_start` to `finished`; the figure is the median of 3 runs (range in brackets). Memory is RSS sampled every 100 ms in the backend. The macOS WebView figure is the `WebContent` process started after the app, so it includes WebKit's baseline (~90 MiB). Q2 and Q4 are the average RSS over the second and the last quarter of the run; similar values mean no growth with rows streamed.
 
@@ -40,8 +42,11 @@ Method: release build with `--features ipc-bench`, run as `CAIRN_IPC_BENCH="<que
 | mac-m5 | 50k × **40**, credits 16 | 32–39 ms | 1.48 s to all rows. Smooth 0 jank, fling p99 35 ms | — | 2026-10-21 · B06 |
 | mac-m5 | **200k** × 10, credits 16 | 32–40 ms | 2.14 s to all rows. Smooth 0–1 jank, fling p99 32 ms | — | 2026-10-21 · B06 |
 | mac-m5, screen locked (no rAF) | 50k × 10, credits 4 / 16 | 525 ms | 30.1 s / 9.0 s to all rows, via the 250 ms flush fallback. No stall | — | 2026-10-21 · B06 |
-| _Linux / WebKitGTK_ | | | pending: manual `IPC bench` workflow, page `CAIRN_GRID_BENCH` | | |
-| _Windows / WebView2_ | | | pending: same workflow | | |
+| gh-linux (xvfb, ~20 fps) | 50k × 10, credits 16 | 222–594 ms | 2.4–3.1 s to all rows. Frames median 49 ms: smooth p99 58–61 ms, 0–1 jank. Fling p99 ~100 ms, 3–4 jank. Typing p99 49–65 ms, 12–15 jank out of 200 | — | 2026-10-22 · run 39735253537 |
+| gh-windows | 50k × 10, credits 16 | 69–99 ms | 2.1–3.7 s to all rows. Frames median 15.6 ms: smooth p95 15.7–31 / max 31–47 ms, 9–26 jank out of 300. Fling max 47–63 ms. **Typing p99 15.7 ms, 0 jank** | — | 2026-10-22 · run 39742782389 |
+| gh-macos | 50k × 10, credits 16 | 255–309 ms | 0.9–1.0 s to all rows. Smooth p99 19–30 ms, 0–3 jank. Fling p99 42–73 ms. Typing p99 20 ms | — | 2026-10-22 · run 39735253537 |
+
+CI runner numbers come from shared VMs without a GPU. They prove the code paths run on every webview and that memory stays bounded; they are not desktop performance. Linux under xvfb renders in software at about 20 fps, so judge it relative to its own median frame.
 
 Method: `CAIRN_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/cairn` (release, `--features ipc-bench`), window 1280×768 at DPR 2. The rows come from the synthetic stream. "First rows" runs from `ipc_bench_start` to the first painted frame. Timings are `requestAnimationFrame` intervals; WKWebView runs at 60 Hz here, so the median is 16.7 ms. A jank frame is one longer than 1.5× the median. The three scroll scenarios: *smooth* is 60 px/frame for 300 frames (wheel/trackpad); *fling* is 2,000 px/frame for 200 frames; *jumps* is `ensureIndexVisible` to scattered rows, 100 frames. Each row shows 3 runs.
 
