@@ -418,7 +418,25 @@ export class E2ePage implements OnInit {
     }
   }
 
+  /**
+   * Angular component styles and CodeMirror arrive as runtime `<style>` elements; a CSP
+   * that blocks them leaves the app unstyled (found after B17, D027).
+   */
+  private styleProbe(): void {
+    const style = document.createElement('style');
+    style.textContent = '.csp-probe { width: 123px; }';
+    const probe = document.createElement('div');
+    probe.className = 'csp-probe';
+    document.head.appendChild(style);
+    document.body.appendChild(probe);
+    const width = getComputedStyle(probe).width;
+    style.remove();
+    probe.remove();
+    this.record('runtime <style> elements apply under the CSP', width === '123px', { width });
+  }
+
   private async run(): Promise<Step[]> {
+    this.styleProbe();
     const env = (name: string) => invoke<string | null>('ipc_bench_env', { name });
     const [host, port, user, password] = await Promise.all([
       env('THRESHOLD_E2E_HOST'),

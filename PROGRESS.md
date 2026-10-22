@@ -26,7 +26,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B14 | Stop, timeouts, failure modes | M2 | done | d898a0d |
 | B15 | Results grid + export | M2 | done | faa5900 |
 | B16 | Query history | M3 | done | 69e0d24 |
-| B17 | Messages, error details, diagnostics, logs | M3 | done | |
+| B17 | Messages, error details, diagnostics, logs | M3 | done | 38907c1 |
 | B18 | Accessibility + polish | M3 | todo | |
 | B19 | Integration test suite | M4 | todo | |
 | B20 | Packaging + release | M4 | todo | |
@@ -47,6 +47,10 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — Fix: unstyled app window (D027)
+- The user reported the real window rendering as unstyled stacked HTML. Cause: Tauri's CSP nonces in `style-src` disable `'unsafe-inline'`, which blocked Angular's runtime component `<style>` elements. Fixed with `dangerousDisableAssetCspModification: ["style-src"]`. A new e2e CSP probe failed before the fix and passes after it (`/dev/e2e` 52/52 in both the release build and `tauri dev`).
+- Every earlier "checked visually" note applied to the browser preview only. The Tauri window still needs a by-eye pass (B18).
+
 ### 2026-10-22 — B17
 - Added structured JSON logs (daily rotation, 7 files, this crate only) with ids, transitions, durations, counters and error codes. Never SQL, secrets, hosts, users, paths or server messages (D026).
 - The Messages panel is now a per-tab log (capped at 100, clearable). Errors have collapsible details, and Copy diagnostics opens a previewed, redacted report with opt-ins for host/user and the server message. Added Test connection to connect failures, next to Reconnect.
