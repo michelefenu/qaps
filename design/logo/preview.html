@@ -24,11 +24,702 @@
   .lockup.light { background:var(--chiaro); color:var(--laguna-scura); } .lockup.light .word { color:#2f3237; }
   .word { font-size:22px; font-weight:650; letter-spacing:-.01em; }
   .desc { font-size:22px; font-weight:400; opacity:.65; letter-spacing:.04em; }
+  .old-wrap { opacity:.55; }
+  .ctx { display:flex; gap:28px; flex-wrap:wrap; padding:16px; background:var(--chrome); border:1px solid #384547; margin-bottom:16px; }
+  .ctx-item { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .tab { display:flex; align-items:center; gap:6px; padding:5px 10px; background:var(--ossidiana); color:var(--laguna); font-size:12px; border-top:2px solid var(--laguna); }
+  .tab span { color:var(--orbace); }
+  .ctx-label { font-size:12px; color:#b0afa5; }
 </style></head>
 <body>
 <h1>Threshold SQL — symbol concepts</h1>
-<p class="lead">Round 2 (after feedback: C read as a police light). Concepts built on what a threshold <em>is</em>: the line you cross and the light that comes through an opening. Monochrome (<code>currentColor</code>); shown in Nur Laguna on Ossidiana and Basalto on Orbace Chiaro.</p>
-<div class="grid"><section class="card"><h2>D · Light spill</h2><p>Door frame; light falls through the opening onto the floor in perspective: the moment of crossing.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+<p class="lead">Round 3b: <strong>B · Broken jamb</strong>, keeping the bottom open (closing it with a sill turned the shape into a letter or a box). 8×8 pixel grid, crisp at 16/24/32/48 px. Top strip: 16 px tab icon and 64 px app icon.</p>
+<div class="ctx"><div class="ctx-item"><div class="tab"><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span>Threshold SQL</span></div><img src="b1-broken-jamb-app-icon.svg" width="64" height="64" alt=""><span class="ctx-label">B</span></div><div class="ctx-item"><div class="tab"><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><span>Threshold SQL</span></div><img src="b6-floating-sill-app-icon.svg" width="64" height="64" alt=""><span class="ctx-label">B6</span></div><div class="ctx-item"><div class="tab"><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><span>Threshold SQL</span></div><img src="b7-low-break-app-icon.svg" width="64" height="64" alt=""><span class="ctx-label">B7</span></div><div class="ctx-item"><div class="tab"><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><span>Threshold SQL</span></div><img src="b8-high-break-app-icon.svg" width="64" height="64" alt=""><span class="ctx-label">B8</span></div><div class="ctx-item"><div class="tab"><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span>Threshold SQL</span></div><img src="b9-wide-app-icon.svg" width="64" height="64" alt=""><span class="ctx-label">B9</span></div></div>
+<div class="grid"><section class="card"><h2>B · Broken jamb (round 1)</h2><p>Reference: right jamb breaks at mid-height and steps outward; open at the bottom.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B · Broken jamb (round 1)</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B · Broken jamb (round 1)</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div></section><section class="card"><h2>B6 · Floating sill</h2><p>B shortened, standing above a separate threshold line: the bottom stays open, the threshold is drawn.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B6 · Floating sill</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B6 · Floating sill</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="0" width="30" height="6"/>
+    <rect x="6" y="6" width="6" height="30"/>
+    <rect x="30" y="0" width="6" height="18"/>
+    <rect x="36" y="18" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div></section><section class="card"><h2>B7 · Low break</h2><p>The jamb breaks lower, at two thirds: a tall frame with a short displaced foot.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B7 · Low break</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B7 · Low break</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="24"/>
+    <rect x="36" y="30" width="6" height="18"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div></section><section class="card"><h2>B8 · High break</h2><p>The jamb breaks high, at one third: most of the side has moved.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B8 · High break</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B8 · High break</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="12"/>
+    <rect x="36" y="18" width="6" height="30"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div></section><section class="card"><h2>B9 · Wide</h2><p>Wider opening (4 cells) so it reads as a doorway, not a narrow letter.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B9 · Wide</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, B9 · Wide</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="0" y="6" width="36" height="6"/>
+    <rect x="0" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div></section></div>
+<h3>Round 3a — closed bottom (dropped)</h3>
+<div class="old-wrap"><div class="grid"><section class="card"><h2>B2 · On the sill</h2><p>Wider frame; the displaced segment steps out and rests on a sill: grounded as a doorway. (closed bottom: reads as a letter or box, dropped)</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div></section><section class="card"><h2>B3 · Interrupted</h2><p>As B2 with a one-cell gap before the step: the line is visibly broken and displaced. (closed bottom: reads as a letter or box, dropped)</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="30" width="6" height="12"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div></section><section class="card"><h2>B4 · Stepping in</h2><p>The lower segment steps inward, into the opening, as if the threshold has been crossed. (closed bottom: reads as a letter or box, dropped)</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="30" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div></section><section class="card"><h2>B5 · Long lintel</h2><p>Lintel runs over the displaced segment: the frame stays closed on top, only the jamb moves. (closed bottom: reads as a letter or box, dropped)</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="42" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="12"/>
+    <rect x="42" y="24" width="6" height="18"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div></section></div></div>
+<h3>Round 2</h3>
+<div class="old-wrap"><div class="grid"><section class="card"><h2>D · Light spill</h2><p>Door frame; light falls through the opening onto the floor in perspective: the moment of crossing.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
     <path d="M12 4h24v26h-4V8H16v22h-4z"/>
     <path d="M16 33h16l10 11H6z"/>
   </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
@@ -199,6 +890,7 @@
     <path d="M32 14h4v18h-4z"/>
     <path d="M32 16.5A15.5 15.5 0 0 0 16.5 32" fill="none" stroke="currentColor" stroke-width="3"/>
   </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div></section></div>
+</div>
 <h3>Round 1</h3>
 <div class="grid"><section class="card old"><h2>A · Ajar</h2><p>Door frame on a sill; the leaf line sits off-centre.</p><div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
     <rect x="6" y="6" width="36" height="6"/>
