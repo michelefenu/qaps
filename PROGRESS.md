@@ -30,8 +30,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B18 | Accessibility + polish | M3 | in-progress | |
 | B19 | Integration test suite | M4 | done | d96e957, 75ded95 |
 | B20 | Packaging + release | M4 | in-progress | c8c7403 |
-| B21 | Schema context per tab | post-MVP | done | |
-| B22 | Schema-aware autocomplete | post-MVP | todo | |
+| B21 | Schema context per tab | post-MVP | done | 93e95ca |
+| B22 | Schema-aware autocomplete | post-MVP | done | |
 | B23 | MariaDB compatibility tests | post-MVP | todo | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
@@ -51,6 +51,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B22
+- Added schema-aware completion: tables, referenced and aliased columns, and schemas, from the metadata connection, async so it never blocks typing (D032).
+- e2e fixes: keep the window in front (occluded-window timer throttling had faked a 1 s UI lag), 3% slack for the VM clock in the `SLEEP` checks, and history cleanup moved last. Earlier runs had left e2e entries in the owner's History; they're removed now and the owner's 4 entries are untouched.
+- Verify passed: `/dev/e2e` 57 of 58 (the retention step correctly skips because of the owner's own entries), including "completion lists real tables and an alias's columns" (20 columns of `codec_values`). Frontend 169/169.
+
 ### 2026-10-22 — B21
 - The toolbar's Schema select now works: it lists schemas from the metadata connection, switches the tab's session with a quoted `USE` (or opens the next session in it), and follows a typed `USE` via a new `schemaChanged` stream message. The status bar shows the schema, and drafts store it (schema v4) (D031).
 - Verify passed: `/dev/e2e` 56 of 57 (the one miss is the history guard refusing to wipe the owner's 5 entries, as before), with the new schema steps all green. Rust 88 unit tests plus `mysql_query` 14/14; frontend 164/164. The real window shows the select.

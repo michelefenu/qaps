@@ -203,6 +203,12 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     };
     stage("setup");
     start_watchdog();
+    // Timing checks need a visible window: WebKit throttles timers to ~1 s in a window
+    // hidden behind others (seen in the B22 e2e run). Keep autoruns in front.
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_always_on_top(true);
+        let _ = window.set_focus();
+    }
     // `auto=0` in the variable wins: the first value of a query key is used.
     *PENDING_PAGE.lock().unwrap_or_else(|e| e.into_inner()) =
         Some(format!("{path}?{query}&auto=1"));

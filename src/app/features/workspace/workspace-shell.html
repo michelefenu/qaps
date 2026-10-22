@@ -235,6 +235,7 @@
             <app-sql-editor
               class="editor"
               [initialDoc]="tab.text"
+              [names]="completionNames()"
               (docChange)="onTextChange($event)"
               (save)="saveDraft()"
               (run)="run($event)"

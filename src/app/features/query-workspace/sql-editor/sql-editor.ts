@@ -15,6 +15,7 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
+import { NameSource, schemaCompletionSource } from './schema-completion';
 import { EditorState, Extension, Prec } from '@codemirror/state';
 import {
   drawSelection,
@@ -121,6 +122,8 @@ export class SqlEditor implements OnInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly initialDoc = input('');
+  /** Table/column names for completion (B22); `null` = keywords only. */
+  readonly names = input<NameSource | null>(null);
   /** Mod-Enter: the selection if non-empty, otherwise the whole document. */
   readonly run = output<RunRequest>();
   readonly save = output<string>();
@@ -175,6 +178,10 @@ export class SqlEditor implements OnInit, OnDestroy {
       autocompletion(),
       highlightActiveLine(),
       sql({ dialect: MySQL, upperCaseKeywords: true }),
+      // Next to lang-sql's keyword completion, not instead of it (B22).
+      EditorState.languageData.of(() => [
+        { autocomplete: schemaCompletionSource(() => this.names()) },
+      ]),
       Prec.highest(appKeymap),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap]),
       EditorView.contentAttributes.of({ 'aria-label': 'SQL editor' }),

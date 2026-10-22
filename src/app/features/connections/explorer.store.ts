@@ -78,19 +78,54 @@ export class ExplorerStore {
    * Failures stay in `schemas()`; nothing is thrown.
    */
   async ensureSchemas(profileId: string): Promise<void> {
-    const state = this.connectionState()[profileId]?.status;
-    if (state === 'connecting' || this.schemas()[profileId]?.status === 'loaded') return;
-    if (state !== 'connected') {
-      this.setConnection(profileId, { status: 'connecting' });
-      try {
-        const facts = await this.ipc.open(profileId, null);
-        this.setConnection(profileId, { status: 'connected', facts });
-      } catch (err) {
-        this.setConnection(profileId, { status: 'error', error: err as AppError });
-        return;
-      }
+    if (this.schemas()[profileId]?.status === 'loaded') return;
+    if (await this.openQuietly(profileId)) await this.loadSchemas(profileId);
+  }
+
+  /**
+   * Table names of `schema` for completion (B22): cached once loaded, `[]` when the
+   * metadata connection or the read fails. Never throws.
+   */
+  async tableNames(profileId: string, schema: string): Promise<string[]> {
+    const key = schemaKey(profileId, schema);
+    if (this.tables()[key]?.status !== 'loaded' && (await this.openQuietly(profileId))) {
+      if (this.tables()[key]?.status !== 'loading') await this.loadTables(profileId, schema);
     }
-    await this.loadSchemas(profileId);
+    const load = this.tables()[key];
+    return load?.status === 'loaded' ? load.items.map((t) => t.name) : [];
+  }
+
+  /** Column names of `schema.table` for completion (B22); same rules as `tableNames`. */
+  async columnNames(profileId: string, schema: string, table: string): Promise<string[]> {
+    const key = tableKey(profileId, schema, table);
+    if (this.columns()[key]?.status !== 'loaded' && (await this.openQuietly(profileId))) {
+      if (this.columns()[key]?.status !== 'loading')
+        await this.loadColumns(profileId, schema, table);
+    }
+    const load = this.columns()[key];
+    return load?.status === 'loaded' ? load.items.map((c) => c.name) : [];
+  }
+
+  /** The schema names already known for `profileId` (no I/O). */
+  knownSchemas(profileId: string): string[] {
+    const load = this.schemas()[profileId];
+    return load?.status === 'loaded' ? load.items.map((s) => s.name) : [];
+  }
+
+  /** Opens the metadata connection without selecting the profile; `true` when open. */
+  private async openQuietly(profileId: string): Promise<boolean> {
+    const state = this.connectionState()[profileId]?.status;
+    if (state === 'connected') return true;
+    if (state === 'connecting') return false;
+    this.setConnection(profileId, { status: 'connecting' });
+    try {
+      const facts = await this.ipc.open(profileId, null);
+      this.setConnection(profileId, { status: 'connected', facts });
+      return true;
+    } catch (err) {
+      this.setConnection(profileId, { status: 'error', error: err as AppError });
+      return false;
+    }
   }
 
   async disconnect(profileId: string): Promise<void> {

@@ -54,6 +54,7 @@ import {
   PHASE_LABELS,
 } from '../query-workspace/query-state';
 import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor';
+import { NameSource } from '../query-workspace/sql-editor/schema-completion';
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
 import { ShortcutsDialog } from './shortcuts';
@@ -383,6 +384,20 @@ export class WorkspaceShell implements OnInit {
       this.selectedResultTab.set('messages');
     }
   }
+
+  /** Names for editor completion (B22): the current tab's schema via the explorer. */
+  protected readonly completionNames = computed<NameSource | null>(() => {
+    const tab = this.currentTab();
+    const profileId = tab?.profileId;
+    if (!profileId) return null;
+    const explorer = this.explorer;
+    return {
+      schema: tab.schema,
+      schemas: () => explorer.knownSchemas(profileId),
+      tables: (schema) => explorer.tableNames(profileId, schema),
+      columns: (schema, table) => explorer.columnNames(profileId, schema, table),
+    };
+  });
 
   /** Schemas offered for the current tab: the explorer's list plus the tab's own. */
   protected readonly schemaOptions = computed(() => {

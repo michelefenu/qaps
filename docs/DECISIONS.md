@@ -440,3 +440,15 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - The status bar shows "Schema: x". The select is disabled without a connection, while running, and while the session needs Reconnect.
 - **Tests:** `leading_keyword` and `quote_identifier` unit tests, the draft round trip, `mysql_query::a_typed_use_reports_the_new_schema`, store and shell specs, and e2e: opening in `information_schema`, switching back so an unqualified `codec_values` resolves, a typed `USE`, and refusing an unknown schema.
 
+## 2026-10-22 · D032 · Schema-aware completion (B22) and e2e hygiene
+- **Completion source** (`sql-editor/schema-completion.ts`): an async CodeMirror source added through `EditorState.languageData`, next to lang-sql's keyword completion. It reads a `NameSource` for the current tab (schema, known schemas, `tables(schema)`, `columns(schema, table)`), built by the shell over `ExplorerStore.tableNames`/`columnNames`/`knownSchemas`. Those use the explorer's metadata connection (opened quietly, never the tab's session; D020), its existing bounded listings, and the per-key `Load` cache, and return `[]` on failure. Typing never waits: CodeMirror shows the result when it arrives and drops it if the input moved on (`ctx.aborted`).
+- **Behaviour:**
+  - A bare word offers the schema's tables, the columns of up to 5 tables named after FROM/JOIN/UPDATE/INTO (`referencedTables`, a light regex scan, never used to run anything), then the schema names.
+  - `qualifier.` resolves an alias first, then a schema name (its tables), then a table (named in the text, or else tried in the tab's schema).
+  - Nothing is offered inside strings or comments, or without a connection; with no known schema only schema names are offered.
+  - Boosts put columns above tables and schemas.
+- **e2e hygiene:**
+  - The e2e window is kept in front (`always_on_top`, focus) for autoruns: WebKit throttles timers to about 1 s in an occluded window, which showed up as a 984 ms "UI lag".
+  - The `SLEEP(3)` checks allow 3% slack, because the Colima VM clock running MySQL runs about 0.2% fast (measured).
+  - The B21/B18 e2e steps had recorded history after the history cleanup and left 3 entries per run in the owner's real database. Cleanup now runs last (in `finally`) and removes every entry of a `^e2e \d{13}( \(session\))?$` profile, earlier runs' leftovers included. The 4 owner entries were left alone, and the retention step correctly still skips because of them.
+

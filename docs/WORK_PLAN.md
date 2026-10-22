@@ -302,9 +302,9 @@ Rules for every batch:
 
 ## B22 — Schema-aware autocomplete
 **Depends on:** B21
-- [ ] CodeMirror SQL completion fed from the explorer's tables and columns for the tab's schema (lazy, bounded)
-- [ ] Refreshes on schema change or explorer refresh; never blocks typing
-- [ ] Tests and an e2e check
+- [x] CodeMirror SQL completion fed from the explorer's tables and columns for the tab's schema (lazy, bounded)
+- [x] Refreshes on schema change or explorer refresh; never blocks typing
+- [x] Tests and an e2e check
 
 **Verify:** completion lists `codec_values` and its columns after choosing `threshold_test`.
 

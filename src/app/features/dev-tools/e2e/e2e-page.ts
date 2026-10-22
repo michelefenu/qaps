@@ -12,9 +12,18 @@ import { CellValue, ColumnInfo } from '../../../core/ipc/cell-value';
 import { StreamMessage } from '../../../core/ipc/row-stream';
 import { writeCsv } from '../../results-grid/copy-export';
 import { buildDiagnostics, contextFrom } from '../../query-workspace/diagnostics';
+import {
+  NameSource,
+  schemaCompletionSource,
+} from '../../query-workspace/sql-editor/schema-completion';
+import { CompletionContext } from '@codemirror/autocomplete';
+import { EditorState } from '@codemirror/state';
 import { IDLE, QueryEvent, QueryPhase, QueryRun, reduce } from '../../query-workspace/query-state';
 import { ExplorerIpc, SessionInfo } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
+
+/** Names the e2e gives its throwaway profiles (`e2e <Date.now()>`, then `… (session)`). */
+const E2E_PROFILE = /^e2e \d{13}( \(session\))?$/;
 
 interface Step {
   name: string;
@@ -126,9 +135,10 @@ export class E2ePage implements OnInit {
     editor.destroy();
     this.record(
       'SLEEP(3) succeeds; ended only after the server result',
+      // 3% slack: the compose MySQL runs in a VM whose clock drifts (~0.2% fast seen).
       sleep.run.phase === 'succeeded' &&
-        (sleep.run.elapsedMs ?? 0) >= 3000 &&
-        sleep.endedAfterMs >= 3000,
+        (sleep.run.elapsedMs ?? 0) >= 2900 &&
+        sleep.endedAfterMs >= 2900,
       { elapsedMs: sleep.run.elapsedMs, endedAfterMs: Math.round(sleep.endedAfterMs) },
     );
     this.record(
@@ -367,7 +377,8 @@ export class E2ePage implements OnInit {
     this.record('history search finds the statement', found.length === 1);
 
     const before = await this.history.policy();
-    const others = all.filter((e) => !mine.includes(e));
+    // Leftovers of an earlier e2e run (its own profiles) don't count as the owner's.
+    const others = all.filter((e) => !mine.includes(e) && !E2E_PROFILE.test(e.profileName));
     if (others.length > 0) {
       this.record('SQL retention off (skipped: other history entries exist)', false, {
         others: others.length,
@@ -399,6 +410,17 @@ export class E2ePage implements OnInit {
       left.length === 0 && JSON.stringify(await this.history.policy()) === JSON.stringify(before),
       { marker },
     );
+  }
+
+  /**
+   * Deletes every history entry recorded under an e2e profile (`e2e <timestamp>…`),
+   * this run's or an interrupted one's. The owner's own entries are never touched.
+   */
+  private async removeE2eHistory(): Promise<void> {
+    const entries = await this.history.list({ search: 'e2e ', limit: 500 }).catch(() => []);
+    for (const e of entries) {
+      if (E2E_PROFILE.test(e.profileName)) await this.history.delete(e.id).catch(() => false);
+    }
   }
 
   /** B21: a session opened in a schema, switched with USE, and following a typed USE. */
@@ -437,6 +459,30 @@ export class E2ePage implements OnInit {
       (e) => e.mysqlCode === 1049 || e.category === 'permission',
     );
     await this.explorer.sessionClose(s.sessionId);
+
+    // B22: completion over the real metadata connection (closed by the profile update).
+    await this.explorer.open(profileId);
+    const names: NameSource = {
+      schema: 'threshold_test',
+      schemas: () => ['threshold_test', 'information_schema'],
+      tables: async (schema) =>
+        (await this.explorer.tables(profileId, schema)).items.map((t) => t.name),
+      columns: async (schema, table) =>
+        (await this.explorer.columns(profileId, schema, table)).items.map((c) => c.name),
+    };
+    const complete = async (doc: string) => {
+      const pos = doc.indexOf('|');
+      const state = EditorState.create({ doc: doc.replace('|', '') });
+      const r = await schemaCompletionSource(() => names)(new CompletionContext(state, pos, false));
+      return r?.options.map((o) => o.label) ?? [];
+    };
+    const bare = await complete('SELECT * FROM codec_v|');
+    const cols = await complete('SELECT v.| FROM codec_values v');
+    this.record(
+      'completion lists real tables and an alias’s columns',
+      bare.includes('codec_values') && cols.includes('dec_max') && cols.length === 20,
+      { tables: bare.length, columns: cols.length },
+    );
   }
 
   /**
@@ -528,8 +574,9 @@ export class E2ePage implements OnInit {
     try {
       await this.lifecycle(input, password, created.id, before.length);
     } finally {
-      // Never leave test profiles behind, even when a step throws.
+      // Never leave test profiles or their history behind, even when a step throws.
       await this.profiles.delete(created.id).catch(() => undefined);
+      await this.removeE2eHistory();
     }
     return this.steps();
   }

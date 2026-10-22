@@ -1,0 +1,147 @@
+import { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+
+/**
+ * Names for the current tab (B22): the tab's schema's tables and their columns, from
+ * the explorer's metadata connection. Every call may be slow or fail; sources return
+ * `[]` rather than throwing, and the editor never waits on them while typing.
+ */
+export interface NameSource {
+  /** The tab's schema; `null` = none known yet (no table completion then). */
+  schema: string | null;
+  schemas(): string[];
+  tables(schema: string): Promise<string[]>;
+  columns(schema: string, table: string): Promise<string[]>;
+}
+
+/** At most this many tables named in FROM/JOIN contribute their columns to a bare word. */
+const MAX_REFERENCED = 5;
+
+const unquote = (name: string) =>
+  name.startsWith('`') && name.endsWith('`') ? name.slice(1, -1).replaceAll('``', '`') : name;
+
+/**
+ * Tables named after FROM/JOIN/UPDATE/INTO and their aliases, e.g. `FROM orders o JOIN
+ * app.users AS u`. A light scan, not a parser: good enough for suggestions, never used
+ * to run anything.
+ */
+export function referencedTables(sql: string): {
+  table: string;
+  schema: string | null;
+  alias: string | null;
+}[] {
+  const out: { table: string; schema: string | null; alias: string | null }[] = [];
+  const name = '(`(?:[^`]|``)+`|[\\w$]+)';
+  const re = new RegExp(
+    `\\b(?:FROM|JOIN|UPDATE|INTO)\\s+${name}(?:\\.${name})?(?:\\s+(?:AS\\s+)?(?!(?:ON|USING|WHERE|JOIN|LEFT|RIGHT|INNER|OUTER|CROSS|GROUP|ORDER|LIMIT|SET|VALUES|SELECT|UNION|HAVING|WINDOW|FOR|LOCK)\\b)${name})?`,
+    'gi',
+  );
+  for (const m of sql.matchAll(re)) {
+    const [first, second, alias] = [m[1], m[2], m[3]].map((v) => (v ? unquote(v) : null));
+    out.push(
+      second ? { schema: first, table: second, alias } : { schema: null, table: first!, alias },
+    );
+  }
+  return out;
+}
+
+/** A CodeMirror completion source over `names()`; `null` = this tab has no connection. */
+export function schemaCompletionSource(names: () => NameSource | null) {
+  return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
+    const source = names();
+    if (!source) return null;
+    const doc = ctx.state.doc.toString();
+
+    // `qualifier.part`: columns of a table or alias, or tables of a schema.
+    const dotted = ctx.matchBefore(/(`(?:[^`]|``)+`|[\w$]+)\.[\w$]*$/);
+    if (dotted) {
+      const dot = dotted.text.lastIndexOf('.');
+      const qualifier = unquote(dotted.text.slice(0, dot));
+      const from = dotted.from + dot + 1;
+      // An alias first, then a schema name, then a table (named in the text or not).
+      const refs = referencedTables(doc);
+      const same = (a: string | null) => a?.toLowerCase() === qualifier.toLowerCase();
+      const aliased = refs.find((r) => same(r.alias));
+      const isSchema = source.schemas().some(same);
+      const ref = aliased ?? (isSchema ? undefined : refs.find((r) => same(r.table)));
+      let options: Completion[] = [];
+      if (ref) {
+        const schema = ref.schema ?? source.schema;
+        if (schema) {
+          options = (await source.columns(schema, ref.table)).map((c) => column(c, ref.table));
+        }
+      } else if (isSchema) {
+        options = (await source.tables(qualifier)).map(table);
+      } else if (source.schema) {
+        // Not referenced (yet): try it as a table of the tab's schema.
+        options = (await source.columns(source.schema, qualifier)).map((c) => column(c, qualifier));
+      }
+      if (ctx.aborted || options.length === 0) return null;
+      return { from, options, validFor: /^[\w$]*$/ };
+    }
+
+    const word = ctx.matchBefore(/[\w$]+$/);
+    if (!word && !ctx.explicit) return null;
+    // Not inside a string or a comment.
+    const before = doc.slice(0, ctx.pos);
+    if (insideQuoteOrComment(before)) return null;
+    const options: Completion[] = [];
+    if (source.schema) {
+      options.push(...(await source.tables(source.schema)).map(table));
+      const refs = referencedTables(doc).slice(0, MAX_REFERENCED);
+      for (const r of refs) {
+        const schema = r.schema ?? source.schema;
+        const cols = await source.columns(schema, r.table);
+        options.push(...cols.map((c) => column(c, r.table)));
+      }
+    }
+    options.push(...source.schemas().map(schemaOption));
+    if (ctx.aborted || options.length === 0) return null;
+    return { from: word?.from ?? ctx.pos, options: dedupe(options), validFor: /^[\w$]*$/ };
+  };
+}
+
+function table(name: string): Completion {
+  return { label: name, type: 'type', detail: 'table', boost: 2 };
+}
+
+function column(name: string, table: string): Completion {
+  return { label: name, type: 'property', detail: table, boost: 3 };
+}
+
+function schemaOption(name: string): Completion {
+  return { label: name, type: 'namespace', detail: 'schema', boost: -1 };
+}
+
+function dedupe(options: Completion[]): Completion[] {
+  const seen = new Set<string>();
+  return options.filter((o) => {
+    const key = `${o.label}\u0000${o.detail}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Whether the end of `text` is inside a quoted string, quoted name or comment. */
+function insideQuoteOrComment(text: string): boolean {
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\' && quote !== '`') i++;
+      else if (c === quote) quote = text[i + 1] === quote ? (i++, quote) : null;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') quote = c;
+    else if (c === '#' || (c === '-' && text[i + 1] === '-' && /\s|$/.test(text[i + 2] ?? ''))) {
+      const nl = text.indexOf('\n', i);
+      if (nl === -1) return true;
+      i = nl;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      if (close === -1) return true;
+      i = close + 1;
+    }
+  }
+  return quote !== null;
+}
