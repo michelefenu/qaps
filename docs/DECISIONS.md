@@ -472,3 +472,9 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Decision:** update `@angular/build`/`@angular/cli` to 22.2.4 (patch) and add `"overrides": {"vite": "8.3.5"}` to `package.json`, a patch release outside the advisory range. `npm audit` now reports 0 vulnerabilities. Checked: production build, the 169 unit tests, lint, typecheck, `ng serve` (serves the app) and the release app's smoke run (9/9).
 - **Remove the override** once `@angular/build` itself depends on a fixed Vite; a later Angular update that pins a newer Vite would otherwise be held back by it.
 
+## 2026-10-22 · D035 · Multiple result sets (B24)
+- `QueryResults` keeps `sets` (one entry per result set that has columns) and renders one `ResultsGrid` per set (`viewChildren`). The sink's `setColumns` adds a set, shows it (the newest while streaming), waits for its grid to render and routes that set's rows to it. A set without columns (the OK packet ending a `CALL`) adds nothing. A new run clears the sets. The row/byte cap still counts across the whole query in Rust (D024); this only changes where the rows go.
+- With two or more sets, an ARIA tablist "Result 1 · Result 2 …" sits in the result toolbar (Left/Right/Home/End, automatic activation). Hidden grids stay mounted, so switching is instant and selection is kept per set. "N rows loaded in result K", copy and "Export loaded rows (CSV)…" act on the shown set. Query info still lists every set with its summary. `ResultsGrid.loaded` is now a signal for the label. This replaces D024's "the grid shows the last set" notice.
+- **Seed:** `04_procedures.sql` adds `two_sets()` (two SELECTs) and grants `EXECUTE` to `threshold_e2e`. On an existing volume it's applied with `docker compose exec`.
+- **Tests:** a shell spec (two sets plus the OK packet → 2 grids, a switcher, arrow keys, export of the shown set) and an e2e on MySQL and MariaDB (`CALL two_sets()` → 3 column messages, 2 with columns, 3 rows).
+

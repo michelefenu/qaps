@@ -316,3 +316,12 @@ Rules for every batch:
 
 **Verify:** suites green on MariaDB or each gap documented in the support matrix.
 
+## B24 — Multiple result sets
+**Depends on:** B15
+- [x] Each result set with columns keeps its own grid (the row cap still counts across the query)
+- [x] A "Result 1 · 2 · 3" switcher (ARIA tabs) above the grid; the newest set is shown while streaming
+- [x] Copy and CSV export act on the shown set; Query info lists every set
+- [x] Tests (sink routing, switcher) and an e2e with a multi-result statement
+
+**Verify:** a statement returning two result sets shows both, each exportable, in the real app.
+

@@ -731,4 +731,71 @@ describe('WorkspaceShell', () => {
     await w.settle();
     expect(sessionUseSchema).toHaveBeenCalledWith('s1', 'p1', 'reports');
   });
+
+  it('keeps each result set in its own grid with a switcher; export follows the shown set', async () => {
+    const written: string[] = [];
+    TestBed.overrideProvider(ExportIpc, {
+      useValue: {
+        begin: async () => ({ exportId: 'e1', fileName: 'r.csv' }),
+        write: async (_id: string, chunk: string) => written.push(chunk),
+        finish: async () => 1,
+      },
+    });
+    const w = await workspace();
+    w.type('CALL two_sets()');
+    w.toggle().click();
+    await w.settle();
+    const col = (name: string) => ({ ...idColumn, name });
+    await w.emit({ kind: 'columns', resultIndex: 0, columns: [col('a')] as never, elapsedMs: 1 });
+    await w.emit({ kind: 'batch', seq: 0, rows: [[{ t: 'int', v: 1 }]], rowsTotal: 1 });
+    await w.emit({ kind: 'resultEnd', resultIndex: 0, affectedRows: 0, warnings: 0, elapsedMs: 1 });
+    await w.emit({
+      kind: 'columns',
+      resultIndex: 1,
+      columns: [col('b'), col('c')] as never,
+      elapsedMs: 2,
+    });
+    await w.emit({
+      kind: 'batch',
+      seq: 1,
+      rows: [
+        [
+          { t: 'int', v: 2 },
+          { t: 'int', v: 3 },
+        ],
+        [
+          { t: 'int', v: 4 },
+          { t: 'int', v: 5 },
+        ],
+      ],
+      rowsTotal: 3,
+    });
+    await w.emit({ kind: 'resultEnd', resultIndex: 1, affectedRows: 0, warnings: 0, elapsedMs: 2 });
+    // The procedure's final OK packet: a set without columns adds no grid.
+    await w.emit({ kind: 'columns', resultIndex: 2, columns: [], elapsedMs: 3 });
+    await w.emit(ended('succeeded', { rows: 3 }));
+    await new Promise((r) => setTimeout(r, 300));
+    await w.settle();
+
+    const view = () => w.el.querySelectorAll('app-query-results')[1] as HTMLElement;
+    const tabs = () =>
+      Array.from(
+        view().querySelectorAll<HTMLButtonElement>('[aria-label="Result sets"] [role="tab"]'),
+      );
+    expect(tabs().map((t) => t.textContent?.trim())).toEqual(['Result 1', 'Result 2']);
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(view().querySelectorAll('app-results-grid').length).toBe(2);
+    expect(view().querySelector('.loaded')?.textContent).toContain('2 rows loaded in result 2');
+
+    tabs()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await w.settle();
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    expect(view().querySelector('.loaded')?.textContent).toContain('1 row loaded in result 1');
+
+    Array.from(view().querySelectorAll<HTMLButtonElement>('.bar button'))
+      .find((b) => b.textContent?.includes('Export loaded rows'))!
+      .click();
+    await w.settle();
+    expect(written.join('')).toBe('a\r\n1\r\n');
+  });
 });

@@ -465,6 +465,20 @@ export class E2ePage implements OnInit {
     );
     await this.explorer.sessionClose(s.sessionId);
 
+    // B24: one statement, two result sets and the procedure's closing OK packet.
+    const s2 = await this.explorer.sessionOpen(profileId, null, 'threshold_test');
+    const multi = await this.collect(profileId, s2.sessionId, 'CALL two_sets()', undefined, true);
+    const sets = multi.messages.filter((m) => m.kind === 'columns');
+    this.record(
+      'CALL returns two result sets with their rows',
+      multi.end.outcome === 'succeeded' &&
+        sets.length === 3 &&
+        sets.filter((m) => m.kind === 'columns' && m.columns.length > 0).length === 2 &&
+        multi.end.rows === 3,
+      { sets: sets.length, rows: multi.end.rows },
+    );
+    await this.explorer.sessionClose(s2.sessionId);
+
     // B22: completion over the real metadata connection (closed by the profile update).
     await this.explorer.open(profileId);
     const names: NameSource = {

@@ -111,6 +111,8 @@ export class ResultsGrid {
   private frame: number | null = null;
   private fallback: ReturnType<typeof setTimeout> | null = null;
   private count = 0;
+  /** Rows in the grid, as a signal for labels (B24). */
+  readonly loaded = signal(0);
 
   constructor() {
     this.ready = new Promise((resolve) => (this.resolveReady = resolve));
@@ -131,6 +133,7 @@ export class ResultsGrid {
     this.pending = [];
     this.flushWaiters();
     this.count = 0;
+    this.loaded.set(0);
     this.columns = columns;
     this.selectedCount.set(0);
     this.focused.set(null);
@@ -217,6 +220,7 @@ export class ResultsGrid {
     if (this.api && this.pending.length > 0) {
       this.api.applyTransaction({ add: this.pending });
       this.count += this.pending.length;
+      this.loaded.set(this.count);
       this.pending = [];
     }
     this.flushWaiters();

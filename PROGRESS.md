@@ -32,7 +32,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B20 | Packaging + release | M4 | in-progress | c8c7403 |
 | B21 | Schema context per tab | post-MVP | done | 93e95ca |
 | B22 | Schema-aware autocomplete | post-MVP | done | 7014eb9 |
-| B23 | MariaDB compatibility tests | post-MVP | done | |
+| B23 | MariaDB compatibility tests | post-MVP | done | a60d151 |
+| B24 | Multiple result sets | post-MVP | done | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
@@ -49,6 +50,10 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B24
+- Each result set now gets its own grid, with an ARIA "Result 1 · 2" switcher; copy and export act on the shown set, and OK-only sets add nothing. Added a seed procedure `two_sets()` (D035).
+- Verify: shell spec (two sets, switcher, keyboard, export) and `/dev/e2e` 58 of 59 on both MySQL and MariaDB with the new CALL step (the guard skip as before). Frontend 170/170. Not checked by eye in the window: the terminal can't click.
+
 ### 2026-10-22 — First-rows timing resolved
 - Rebuilt the B06 commit next to HEAD: 34–39 ms vs 36–41 ms to first rows, the same. The B15 "regression" was an occluded window throttling frames (BENCHMARKS). Blocker removed.
 

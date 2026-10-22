@@ -2,12 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   OnDestroy,
   OnInit,
   signal,
-  viewChild,
+  viewChildren,
 } from '@angular/core';
 import { copyText } from '../../core/clipboard';
 import { AppError } from '../../core/errors/app-error';
@@ -15,6 +16,7 @@ import { describeError } from '../../core/errors/error-messages';
 import { ExportIpc } from '../../core/ipc/export.ipc';
 import { Button } from '../../shared/ui/button';
 import { Skeleton } from '../../shared/ui/skeleton';
+import { ColumnInfo } from '../../core/ipc/cell-value';
 import { cellRaw } from '../results-grid/cell-display';
 import { countPartial, toTsv, writeCsv } from '../results-grid/copy-export';
 import { ResultsGrid } from '../results-grid/results-grid';
@@ -38,21 +40,40 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
   template: `
     @if (hasRows()) {
       <div class="bar" role="toolbar" aria-label="Result actions">
+        @if (sets().length > 1) {
+          <!-- B24: one grid per result set; arrows move between them (ARIA tabs). -->
+          <div class="sets" role="tablist" aria-label="Result sets">
+            @for (set of sets(); track set.index; let i = $index) {
+              <button
+                type="button"
+                role="tab"
+                class="set"
+                [class.selected]="i === shown()"
+                [attr.aria-selected]="i === shown()"
+                [tabindex]="i === shown() ? 0 : -1"
+                (click)="show(i)"
+                (keydown)="onSetKeydown($event, i)"
+              >
+                Result {{ i + 1 }}
+              </button>
+            }
+          </div>
+        }
         <span class="loaded">{{ loadedLabel() }}</span>
-        <button appButton size="sm" [disabled]="!grid().focused()" (click)="copyCell()">
+        <button appButton size="sm" [disabled]="!grid()?.focused()" (click)="copyCell()">
           Copy cell
         </button>
-        <button appButton size="sm" [disabled]="!grid().focused()" (click)="copyRow()">
+        <button appButton size="sm" [disabled]="!grid()?.focused()" (click)="copyRow()">
           Copy row
         </button>
         <button
           appButton
           size="sm"
-          [disabled]="grid().selectedCount() === 0"
+          [disabled]="(grid()?.selectedCount() ?? 0) === 0"
           [title]="'Copy the selected rows (' + modKey + '+C)'"
           (click)="copySelected()"
         >
-          Copy selected ({{ grid().selectedCount().toLocaleString('en-US') }})
+          Copy selected ({{ (grid()?.selectedCount() ?? 0).toLocaleString('en-US') }})
         </button>
         <span class="spacer"></span>
         <button
@@ -71,14 +92,15 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
           loaded rows only. Change the limits in Settings.
         </div>
       }
-      @if (rowSets() > 1) {
-        <div class="banner subtle" role="status">
-          This statement returned {{ rowSets() }} result sets with rows; the grid shows the last one
-          (result set {{ shownSet() }}). Query info lists them all.
-        </div>
-      }
     }
-    <app-results-grid class="grid" [class.hidden]="!hasRows()" [selectable]="true" />
+    @for (set of sets(); track set.index; let i = $index) {
+      <app-results-grid
+        class="grid"
+        [class.hidden]="i !== shown()"
+        [selectable]="true"
+        [attr.aria-label]="sets().length > 1 ? 'Result ' + (i + 1) : null"
+      />
+    }
     @if (!hasRows()) {
       <p class="empty">{{ placeholder() }}</p>
       @if (active()) {
@@ -129,6 +151,25 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     .grid {
       flex: 1;
     }
+    .sets {
+      display: inline-flex;
+      gap: 2px;
+      margin-right: var(--space-2);
+    }
+    .set {
+      padding: 2px var(--space-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-1);
+      color: var(--text);
+      font: inherit;
+      font-size: var(--font-size-sm);
+      cursor: pointer;
+    }
+    .set.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
     .hidden {
       display: none;
     }
@@ -156,7 +197,16 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
 export class QueryResults implements OnInit, OnDestroy {
   private readonly runs = inject(QueryRunsStore);
   private readonly exports = inject(ExportIpc);
-  protected readonly grid = viewChild.required(ResultsGrid);
+  private readonly grids = viewChildren(ResultsGrid);
+  /** Result sets with columns, in arrival order (B24); each has its own grid. */
+  protected readonly sets = signal<{ index: number; columns: ColumnInfo[] }[]>([]);
+  /** The set on screen; the newest one while a statement streams. */
+  protected readonly shown = signal(0);
+  protected readonly grid = computed(() => this.grids()[this.shown()] ?? null);
+  /** The grid receiving rows (the newest set). */
+  private current: ResultsGrid | null = null;
+  private nextSet = 0;
+  private gridWaiters: (() => void)[] = [];
   readonly tabId = input.required<string>();
   /** Base for the export file name, e.g. the tab title. */
   readonly exportName = input('results');
@@ -164,16 +214,7 @@ export class QueryResults implements OnInit, OnDestroy {
   protected readonly modKey = isMac() ? '⌘' : 'Ctrl';
   private readonly run = computed(() => this.runs.runs()[this.tabId()] ?? null);
   protected readonly active = computed(() => isActive(this.run()?.phase ?? 'idle'));
-  /** Result sets that had columns; the grid shows the last of them. */
-  protected readonly rowSets = computed(
-    () => this.run()?.results.filter((r) => r.columns.length > 0).length ?? 0,
-  );
-  protected readonly shownSet = computed(() => {
-    const results = this.run()?.results ?? [];
-    for (let i = results.length - 1; i >= 0; i--) if (results[i].columns.length > 0) return i + 1;
-    return 0;
-  });
-  protected readonly hasRows = computed(() => this.rowSets() > 0);
+  protected readonly hasRows = computed(() => this.sets().length > 0);
   protected readonly truncation = computed(() => this.run()?.truncation ?? null);
   protected readonly truncationText = computed(() => {
     const t = this.truncation();
@@ -186,8 +227,9 @@ export class QueryResults implements OnInit, OnDestroy {
     );
   });
   protected readonly loadedLabel = computed(() => {
-    const n = this.run()?.rows ?? 0;
-    return `${n.toLocaleString('en-US')} ${n === 1 ? 'row' : 'rows'} loaded`;
+    const n = this.grid()?.loaded() ?? 0;
+    const label = `${n.toLocaleString('en-US')} ${n === 1 ? 'row' : 'rows'} loaded`;
+    return this.sets().length > 1 ? `${label} in result ${this.shown() + 1}` : label;
   });
   protected readonly placeholder = computed(() => {
     const run = this.run();
@@ -204,16 +246,68 @@ export class QueryResults implements OnInit, OnDestroy {
   protected readonly feedback = signal<{ text: string; error?: boolean } | null>(null);
 
   private readonly sink: ResultSink = {
-    reset: () => {
+    reset: async () => {
       this.feedback.set(null);
-      return this.grid().setColumns([]);
+      this.sets.set([]);
+      this.shown.set(0);
+      this.current = null;
     },
-    // A result set without columns (an OK packet, e.g. the end of a CALL) keeps the
-    // rows already shown.
-    setColumns: (columns) =>
-      columns.length > 0 ? this.grid().setColumns(columns) : Promise.resolve(),
-    appendRows: (rows) => this.grid().appendRows(rows),
+    // A result set without columns (an OK packet, e.g. the end of a CALL) adds nothing.
+    setColumns: async (columns) => {
+      if (columns.length === 0) return;
+      const position = this.sets().length;
+      this.sets.update((sets) => [...sets, { index: this.nextSet++, columns }]);
+      this.shown.set(position);
+      const grid = await this.gridAt(position);
+      this.current = grid;
+      await grid.setColumns(columns);
+    },
+    appendRows: async (rows) => {
+      await this.current?.appendRows(rows);
+    },
   };
+
+  constructor() {
+    // Grids are created by the template after a set is added; wake whoever waits.
+    effect(() => {
+      this.grids();
+      const waiters = this.gridWaiters;
+      this.gridWaiters = [];
+      waiters.forEach((wake) => wake());
+    });
+  }
+
+  /** The grid for set `position`, once the template has rendered it. */
+  private async gridAt(position: number): Promise<ResultsGrid> {
+    while (!this.grids()[position]) {
+      await new Promise<void>((wake) => this.gridWaiters.push(wake));
+    }
+    return this.grids()[position];
+  }
+
+  protected show(position: number): void {
+    if (position >= 0 && position < this.sets().length) this.shown.set(position);
+  }
+
+  /** Left/Right/Home/End move between result sets (automatic activation). */
+  protected onSetKeydown(event: KeyboardEvent, position: number): void {
+    const last = this.sets().length - 1;
+    const next =
+      event.key === 'ArrowRight'
+        ? Math.min(last, position + 1)
+        : event.key === 'ArrowLeft'
+          ? Math.max(0, position - 1)
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    this.show(next);
+    const tabs = (event.currentTarget as HTMLElement).parentElement?.querySelectorAll('button');
+    (tabs?.[next] as HTMLElement | undefined)?.focus();
+  }
 
   ngOnInit(): void {
     this.runs.attach(this.tabId(), this.sink);
@@ -231,12 +325,12 @@ export class QueryResults implements OnInit, OnDestroy {
     if (!target?.closest('app-results-grid')) return;
     event.preventDefault();
     if (event.shiftKey) void this.copyRow();
-    else if (this.grid().selectedCount() > 0) void this.copySelected();
+    else if ((this.grid()?.selectedCount() ?? 0) > 0) void this.copySelected();
     else void this.copyCell();
   }
 
   protected async copyCell(): Promise<void> {
-    const focused = this.grid().focusedCell();
+    const focused = this.grid()?.focusedCell();
     if (!focused) return;
     const cell = focused.row[focused.column];
     // A single cell is copied bare: its raw value, or `NULL`.
@@ -244,12 +338,12 @@ export class QueryResults implements OnInit, OnDestroy {
   }
 
   protected async copyRow(): Promise<void> {
-    const focused = this.grid().focusedCell();
+    const focused = this.grid()?.focusedCell();
     if (focused) await this.copy(toTsv([focused.row]), 'row', countPartial([focused.row]));
   }
 
   protected async copySelected(): Promise<void> {
-    const rows = this.grid().selectedRows();
+    const rows = this.grid()?.selectedRows() ?? [];
     if (rows.length === 0) return;
     const what = rows.length === 1 ? 'row' : `${rows.length.toLocaleString('en-US')} rows`;
     await this.copy(toTsv(rows), what, countPartial(rows));
@@ -265,7 +359,9 @@ export class QueryResults implements OnInit, OnDestroy {
       if (!started) return;
       exportId = started.exportId;
       const id = exportId;
-      const source = this.grid().source();
+      const grid = this.grid();
+      if (!grid) return;
+      const source = grid.source();
       const { rows, partialCells } = await writeCsv(
         source,
         (chunk) => this.exports.write(id, chunk),

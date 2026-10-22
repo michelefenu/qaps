@@ -43,7 +43,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 
 ## Known limitations
 
-- **One statement per run.** Scripts, `DELIMITER` and multi-statement batches are rejected before anything runs (D021). With several result sets (e.g. `CALL`), the grid shows the last set that has rows.
+- **One statement per run.** Scripts, `DELIMITER` and multi-statement batches are rejected before anything runs (D021). A statement with several result sets (e.g. `CALL`) shows each in its own grid, with a Result 1 · 2 · … switcher.
 - **Results are capped** (default 100,000 rows / 32 MiB, configurable). Past the cap the rest is read and discarded. Copy and CSV export cover the loaded rows only, and text over 8 KiB and binary values are previews.
 - **Autocomplete** covers keywords and the tab schema's tables and columns, including aliases. It doesn't parse SQL: suggestions come from a light scan of FROM/JOIN. The toolbar's Schema select switches the tab's session, and a typed `USE` moves it too.
 - **No editing of result data**, no visual table designer, no import.
