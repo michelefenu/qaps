@@ -54,12 +54,39 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Associazione Proxy",
+    "copyright": "© 2026 Threshold SQL contributors",
+    "category": "DeveloperTool",
+    "shortDescription": "A fast, reliable SQL client",
+    "longDescription": "Threshold SQL is a desktop MySQL client focused on responsive UX, dependable query execution and honest feedback: it never presents an uncertain database outcome as a confirmed success or failure.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "section": "database"
+      },
+      "rpm": {
+        "release": "1"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }

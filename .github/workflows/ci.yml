@@ -129,10 +129,12 @@ jobs:
               src-tauri/target/release/bundle/deb/*.deb
               src-tauri/target/release/bundle/appimage/*.AppImage
               src-tauri/target/release/bundle/rpm/*.rpm
+          # One universal .dmg for Apple silicon and Intel (D030).
           - os: macos-latest
             artifact: threshold-sql-macos
+            target: universal-apple-darwin
             paths: |
-              src-tauri/target/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - os: windows-latest
             artifact: threshold-sql-windows
             paths: |
@@ -156,7 +158,11 @@ jobs:
 
       - name: Install Rust toolchain
         working-directory: src-tauri
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          if [[ "${{ matrix.target }}" == universal-apple-darwin ]]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          fi
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -171,7 +177,7 @@ jobs:
 
       # Unsigned build: no signing identity or certificates are configured (decided in B20).
       - name: tauri build
-        run: npx tauri build --ci
+        run: npx tauri build --ci ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -179,3 +185,70 @@ jobs:
           path: ${{ matrix.paths }}
           if-no-files-found: error
           retention-days: 14
+
+  # Install → smoke → uninstall of each package actually built above (B20, D030). The
+  # installed app checks itself (THRESHOLD_SMOKE_OUT) and exits; see dev/release/.
+  smoke:
+    name: Install smoke (${{ matrix.kind }})
+    needs: [build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: deb, os: ubuntu-22.04, artifact: threshold-sql-linux }
+          - { kind: appimage, os: ubuntu-22.04, artifact: threshold-sql-linux }
+          - { kind: rpm, os: ubuntu-22.04, artifact: threshold-sql-linux }
+          - { kind: dmg, os: macos-latest, artifact: threshold-sql-macos }
+          - { kind: msi, os: windows-latest, artifact: threshold-sql-windows }
+          - { kind: nsis, os: windows-latest, artifact: threshold-sql-windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: artifacts
+
+      - name: deb on Ubuntu 22.04
+        if: matrix.kind == 'deb'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+          dev/release/smoke-linux.sh deb artifacts/deb/*.deb
+
+      - name: AppImage on Ubuntu 22.04
+        if: matrix.kind == 'appimage'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth \
+            libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
+          dev/release/smoke-linux.sh appimage artifacts/appimage/*.AppImage
+
+      # Fedora in a container; WebKitGTK's sandbox can't start as root there.
+      - name: rpm on Fedora 41
+        if: matrix.kind == 'rpm'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w \
+            -e WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 fedora:41 bash -c '
+              dnf install -y -q xorg-x11-server-Xvfb xauth which findutils >/dev/null &&
+              dev/release/smoke-linux.sh rpm artifacts/rpm/*.rpm'
+
+      - name: dmg on macOS
+        if: matrix.kind == 'dmg'
+        run: dev/release/smoke-macos.sh artifacts/*.dmg
+
+      - name: MSI on Windows
+        if: matrix.kind == 'msi'
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem artifacts -Recurse -Filter *.msi | Select-Object -First 1
+          ./dev/release/smoke-windows.ps1 -Kind msi -File $f.FullName
+
+      - name: NSIS on Windows
+        if: matrix.kind == 'nsis'
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem artifacts -Recurse -Filter *-setup.exe | Select-Object -First 1
+          ./dev/release/smoke-windows.ps1 -Kind nsis -File $f.FullName
+

@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B20 — Packaging + release
-**Next step:** B20, first task per WORK_PLAN. Still open: B18's manual keyboard and VoiceOver run, deferred by the owner (checklist in WORK_PLAN B18); remind them. Deferred by the owner (2026-10-22): B18's manual keyboard-only run and VoiceOver check (checklist in WORK_PLAN B18). Remind the owner at the start of each session, and close B18 once they've done it.
+**Current batch:** B20 — Packaging + release (in progress)
+**Next step:** Run the CI `Install smoke` jobs: needs a push, which the owner must allow. Then signing, once the owner has certificates (D030). Still open: B18's manual keyboard and VoiceOver run, deferred by the owner (checklist in WORK_PLAN B18); remind them.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -29,7 +29,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B17 | Messages, error details, diagnostics, logs | M3 | done | 38907c1 |
 | B18 | Accessibility + polish | M3 | in-progress | |
 | B19 | Integration test suite | M4 | done | d96e957, 75ded95 |
-| B20 | Packaging + release | M4 | todo | |
+| B20 | Packaging + release | M4 | in-progress | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
@@ -48,6 +48,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B20 (part 1)
+- Added package metadata and per-OS settings (universal macOS `.dmg`, embedded WebView2 bootstrapper, per-user NSIS), a smoke mode built into every build (`THRESHOLD_SMOKE_OUT`, 9 self-checks; it caught a reverted D027), install/smoke/uninstall scripts for each OS and a CI `Install smoke` matrix. Also README install notes, support matrix and known limitations, and the acceptance walk: 29 of 30 ticked with evidence (D030).
+- Verified locally: universal `.dmg` on macOS 26; `.deb`, AppImage and `.rpm` built in an arm64 Ubuntu 22.04 container and each installed, smoke-tested and removed in fresh Ubuntu 22.04 / Fedora 41 containers.
+- Not done: the CI smoke jobs (unpushed), so Windows is untested, and signing (needs the owner's certificates). The publisher "Associazione Proxy" needs the owner's confirmation.
+
 ### 2026-10-22 — B19
 - Added toxiproxy to the dev compose file and to CI, with `tests/mysql_network.rs`: reset mid-statement, reset while streaming, a silent link against the deadline, and a slow connect. Added MySQL cases for permission denied, Stop on `SLEEP(30)` in under 5 s, 300k rows with bounded in-flight batches, and Verify CA. Added frontend specs mapping IPC errors for all 26 methods (D029).
 - The silent-link test found a real hang: a deadline whose KILL can't reach the server waited forever. Fixed: an unreachable server means waiting the grace period, then abandoning the statement (`timed_out`/`outcome_unknown`, session discarded, Reconnect offered).

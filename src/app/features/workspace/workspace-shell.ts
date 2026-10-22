@@ -39,6 +39,9 @@ import { describeError } from '../../core/errors/error-messages';
 import { Profile, ProfilesIpc, toProfileInput } from '../../core/ipc/profiles.ipc';
 import { SessionInfo } from '../../core/ipc/explorer.ipc';
 import { QueryIpc, RunningQuery } from '../../core/ipc/query.ipc';
+import { SettingsIpc } from '../../core/ipc/settings.ipc';
+import { HistoryIpc } from '../../core/ipc/history.ipc';
+import { runSmokeIfRequested } from '../../core/smoke';
 import { QueryTabsStore, TabMessage } from '../query-workspace/query-tabs.store';
 import { QueryResults } from '../query-workspace/query-results';
 import { QueryRunsStore } from '../query-workspace/query-runs.store';
@@ -107,6 +110,8 @@ export class WorkspaceShell implements OnInit {
   private readonly ipc = inject(AppIpc);
   private readonly profilesIpc = inject(ProfilesIpc);
   private readonly queryIpc = inject(QueryIpc);
+  private readonly settingsIpc = inject(SettingsIpc);
+  private readonly historyIpc = inject(HistoryIpc);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly announcer = inject(Announcer);
   private readonly dialog = inject(AppDialog);
@@ -256,6 +261,14 @@ export class WorkspaceShell implements OnInit {
     } catch (err) {
       this.backendError.set(String(err));
     }
+    // Packaged-build smoke test (B20): a no-op unless THRESHOLD_SMOKE_OUT is set.
+    void runSmokeIfRequested({
+      host: this.host.nativeElement,
+      version: () => this.ipc.appVersion(),
+      settings: () => this.settingsIpc.getAll(),
+      profiles: () => this.profilesIpc.list(),
+      history: () => this.historyIpc.list({ limit: 1 }),
+    });
   }
 
   protected toggleSidebar(): void {

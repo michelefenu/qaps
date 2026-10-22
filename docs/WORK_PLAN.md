@@ -277,11 +277,11 @@ Rules for every batch:
 
 ## B20 — Packaging + release
 **Depends on:** B19, B02
-- [ ] Linux: .deb, .AppImage, .rpm; document runtime deps
-- [ ] macOS: .dmg; decide signing/notarisation (DECISIONS)
-- [ ] Windows: .msi/NSIS; decide code signing; WebView2 bootstrapper
-- [ ] Install/uninstall smoke test on each OS
-- [ ] Support matrix + known limitations in README
-- [ ] Walk the full MVP acceptance checklist in ROADMAP and tick it
+- [x] Linux: .deb, .AppImage, .rpm; document runtime deps
+- [x] macOS: .dmg; decide signing/notarisation (DECISIONS)
+- [x] Windows: .msi/NSIS; decide code signing; WebView2 bootstrapper
+- [ ] Install/uninstall smoke test on each OS (macOS + Linux done locally; CI `Install smoke` jobs, including Windows, still to run)
+- [x] Support matrix + known limitations in README
+- [x] Walk the full MVP acceptance checklist in ROADMAP and tick it
 
 **Verify:** artefacts install and run on each OS; acceptance checklist complete or gaps documented.

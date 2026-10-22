@@ -86,6 +86,8 @@ pub fn run() {
         commands::query::renderer_reset,
         commands::settings::settings_get_all,
         commands::settings::settings_set,
+        commands::smoke::smoke_requested,
+        commands::smoke::smoke_report,
         commands::stream::stream_ack,
         commands::stream::stream_cancel,
     ]);
@@ -125,6 +127,8 @@ pub fn run() {
             commands::query::renderer_reset,
             commands::settings::settings_get_all,
             commands::settings::settings_set,
+            commands::smoke::smoke_requested,
+            commands::smoke::smoke_report,
             commands::stream::stream_ack,
             commands::stream::stream_cancel,
             commands::ipc_bench::ipc_bench_start,

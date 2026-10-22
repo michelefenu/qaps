@@ -10,4 +10,5 @@ pub mod ipc_bench;
 pub mod profiles;
 pub mod query;
 pub mod settings;
+pub mod smoke;
 pub mod stream;

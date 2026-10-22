@@ -2,13 +2,62 @@
 
 > **Name:** Threshold SQL (provisional until the availability check below)  
 > **Tagline:** A fast, reliable SQL client.  
-> **Status:** M0 technical spikes done; M1 application shell in progress (see [PROGRESS](PROGRESS.md)).
+> **Status:** MVP feature-complete (M1–M3), release hardening in progress (M4). Preview builds are unsigned. See [PROGRESS](PROGRESS.md).
 
 Threshold SQL is a cross-platform (Linux, macOS, Windows) desktop SQL client, starting with MySQL and MariaDB, built around three priorities: **responsive UX, dependable query execution, and honest feedback**. It should feel quick without hiding what's happening, and it should never present an uncertain database outcome as a confirmed success or failure.
 
 Brand direction, palette and typography: [docs/BRAND.md](docs/BRAND.md). The project was called *Cairn* until 2026-10-22 (D015).
 
 The name is provisional: GitHub, domains, app stores and trademarks must be checked before it is used publicly.
+
+## Install (preview builds)
+
+Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certificates exist (D030).
+
+| OS | Package | Notes |
+|---|---|---|
+| Ubuntu/Debian | `.deb` | `sudo apt install ./Threshold\ SQL_<version>_amd64.deb` pulls in WebKitGTK 4.1 and GTK 3 |
+| Fedora/RHEL | `.rpm` | `sudo dnf install ./Threshold\ SQL-<version>-1.x86_64.rpm` |
+| Other Linux | `.AppImage` | `chmod +x`, then run. Needs WebKitGTK 4.1 and GTK 3 on the system, and FUSE 2 (or set `APPIMAGE_EXTRACT_AND_RUN=1`) |
+| macOS 11+ | `.dmg` (universal) | Unsigned: the first time, Control-click the app → Open (or `xattr -dr com.apple.quarantine "/Applications/Threshold SQL.app"`) |
+| Windows 10/11 | `.msi` (per machine) or `-setup.exe` (NSIS, per user) | SmartScreen warns about the unknown publisher (More info → Run anyway). The WebView2 bootstrapper is embedded; Windows 11 already has WebView2 |
+
+**Runtime dependencies:**
+- Linux: WebKitGTK 4.1 and GTK 3 (declared by the `.deb`/`.rpm`). A Secret Service provider (GNOME Keyring or KWallet) to remember passwords; without one, passwords are kept for the session only.
+- macOS: none beyond the OS (WKWebView, Keychain).
+- Windows: WebView2 Runtime (installed by the bootstrapper if missing) and Credential Manager.
+
+**Install smoke test:** `dev/release/smoke-{linux,macos}.sh` and `smoke-windows.ps1` install a package, run the installed app with `THRESHOLD_SMOKE_OUT=report.json` (it opens, checks itself, writes the report and exits), then uninstall it. CI runs them for every package (`Install smoke` jobs).
+
+## Support matrix
+
+| | Supported in this MVP | Tested |
+|---|---|---|
+| Server | MySQL 8.0 and 8.4 | 8.4 in CI and local integration tests |
+| MariaDB | Not advertised yet: it connects, but no compatibility tests | — |
+| Linux | Ubuntu 22.04+, Debian 12+, Fedora 40+ (x86_64) | Install smoke: Ubuntu 22.04 (deb, AppImage) and Fedora 41 (rpm), locally in arm64 containers; CI on x86_64 |
+| macOS | 11 Big Sur or later; one universal `.dmg` (Apple silicon and Intel) | Install smoke on macOS 26 (Apple silicon); CI on the latest macOS runner |
+| Windows | 10 (with WebView2) and 11, x64 | CI on the latest Windows runner (MSI and NSIS) |
+| TLS | Verify identity (default), Verify CA, Required, Disabled (explicit) | All four in integration tests |
+| Credentials | System keychain, session only, or none | macOS Keychain, Linux Secret Service, Windows Credential Manager in CI |
+
+## Known limitations
+
+- **One statement per run.** Scripts, `DELIMITER` and multi-statement batches are rejected before anything runs (D021). With several result sets (e.g. `CALL`), the grid shows the last set that has rows.
+- **Results are capped** (default 100,000 rows / 32 MiB, configurable). Past the cap the rest is read and discarded. Copy and CSV export cover the loaded rows only, and text over 8 KiB and binary values are previews.
+- **No schema-aware autocomplete** yet (keywords only). The toolbar's Schema selector is a placeholder; use `USE` or qualified names.
+- **No editing of result data**, no visual table designer, no import.
+- **Cancellation uses `KILL QUERY`** on a separate connection: an account that can't kill its own threads, or a network that drops, shows "cancellation could not be confirmed / delivered" instead of pretending it worked (D022, D029).
+- **Unsigned builds:** Gatekeeper and SmartScreen warn on first launch.
+- **Accessibility:** the keyboard-only and VoiceOver run of the PRODUCT_SPEC tasks is still pending (B18).
+- **Name:** "Threshold SQL" is provisional until the availability check below.
+
+## Development
+
+- Prerequisites: the Tauri prerequisites for your OS, Node 24, and Rust via `rustup` (the version is pinned in `src-tauri/rust-toolchain.toml`; keep a default toolchain installed too, since the Tauri CLI also calls `rustc` from the repository root).
+- Local database: `docker compose -f dev/docker-compose.yml up -d --wait` starts MySQL 8.4 on `127.0.0.1:33306` (user `threshold` / password `threshold`, schema `threshold_test`) and toxiproxy.
+- Run: `npx tauri dev`. Tests: `npm test`; `cd src-tauri && cargo test`, with `THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test THRESHOLD_TEST_TOXIPROXY=127.0.0.1:8474` for the MySQL suites.
+- Shortcuts: [UX_SPEC §6](docs/UX_SPEC.md), or `⌘/` / `Ctrl+/` in the app.
 
 ## Decisions at a glance
 
@@ -44,7 +93,7 @@ The name is provisional: GitHub, domains, app stores and trademarks must be chec
 
 **The interface must describe reality, not merely display activity.** “Cancellation requested” is different from “query cancelled”; “connection lost during a write” is different from “write failed”. When the client cannot know the final database state, it must say so clearly.
 
-## Initial developer setup
+## References
 
 Use the official Tauri prerequisites for your OS: Linux relies on WebKitGTK and native system dependencies, macOS on Xcode Command Line Tools (WKWebView), Windows on MSVC build tools and WebView2. Keep toolchain versions pinned by lockfiles and CI, and test the packaged app rather than only the browser development build.
 
