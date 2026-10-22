@@ -1,12 +1,14 @@
-# Cairn — MVP project brief
+# Threshold SQL — MVP project brief
 
-> **Working name:** Cairn  
-> **Tagline:** Explore data. Stay in control.  
-> **Status:** Product/UX/technical baseline — not yet a generated application scaffold.
+> **Name:** Threshold SQL (provisional until the availability check below)  
+> **Tagline:** A fast, reliable SQL client.  
+> **Status:** M0 technical spikes done; M1 application shell in progress (see [PROGRESS](PROGRESS.md)).
 
-Cairn is a cross-platform (Linux, macOS, Windows) desktop MySQL client built around three priorities: **responsive UX, dependable query execution, and honest feedback**. It should feel quick without hiding what's happening, and it should never present an uncertain database outcome as a confirmed success or failure.
+Threshold SQL is a cross-platform (Linux, macOS, Windows) desktop SQL client, starting with MySQL and MariaDB, built around three priorities: **responsive UX, dependable query execution, and honest feedback**. It should feel quick without hiding what's happening, and it should never present an uncertain database outcome as a confirmed success or failure.
 
-The name is provisional. A lightweight web search did not reveal an obvious MySQL desktop client named Cairn, but other software projects use the name. Check GitHub, domains, app stores and relevant trademarks before adopting it publicly.
+Brand direction, palette and typography: [docs/BRAND.md](docs/BRAND.md). The project was called *Cairn* until 2026-10-22 (D015).
+
+The name is provisional: GitHub, domains, app stores and trademarks must be checked before it is used publicly.
 
 ## Decisions at a glance
 
@@ -54,4 +56,4 @@ Use the official Tauri prerequisites for your OS: Linux relies on WebKitGTK and 
 
 ## Research note on the name
 
-Quarry is intentionally excluded: https://www.quarrydb.app/ is an existing SQLite client/builder and describes a Tauri 2 + Angular + Rust stack. Cairn is only a working name, not a trademark-clearance conclusion.
+Quarry is intentionally excluded: https://www.quarrydb.app/ is an existing SQLite client/builder and describes a Tauri 2 + Angular + Rust stack. Threshold SQL is only a working name, not a trademark-clearance conclusion.

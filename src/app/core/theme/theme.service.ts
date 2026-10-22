@@ -2,7 +2,7 @@ import { DOCUMENT, effect, inject, Injectable, signal } from '@angular/core';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
-const STORAGE_KEY = 'cairn.theme';
+const STORAGE_KEY = 'threshold.theme';
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
 /**

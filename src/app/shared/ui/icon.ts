@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-/** Stroke icons on a 24×24 grid (drawn for Cairn; no third-party set). */
+/** Stroke icons on a 24×24 grid (drawn for Threshold SQL; no third-party set). */
 const PATHS = {
   play: 'M7 5v14l11-7z',
   stop: 'M7 7h10v10H7z',

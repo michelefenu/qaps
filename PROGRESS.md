@@ -1,6 +1,6 @@
 # Progress
 
-**Current batch:** B09 — Persistence + error contract
+**Current batch:** B09 — Persistence + error contract (B08b open only for logo and name check)
 **Next step:** B09, first task: `persistence/`: rusqlite DB in app-data dir, migration runner, schema v1 (profiles, settings, history placeholder). Still open from M0: the real-key shortcut check (D013)
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
@@ -16,7 +16,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B05 | IPC batching + backpressure spike | M0 | done | f6954ea |
 | B06 | Editor + grid in webviews spike | M0 | in-progress | 68ed053 |
 | B07 | Keyring spike + M0 exit review | M0 | done | 8314312 |
-| B08 | Design system + app layout | M1 | done | |
+| B08 | Design system + app layout | M1 | done | 570db99 |
+| B08b | Rename to Threshold SQL + brand palette/typography | M1 | in-progress | |
 | B09 | Persistence + error contract | M1 | todo | |
 | B10 | Connection profiles | M1 | todo | |
 | B11 | Sessions + schema explorer | M1 | todo | |
@@ -33,16 +34,24 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
+- GitHub repo is still `michelefenu/cairn`. Renaming it is the owner's action (GitHub keeps a redirect); afterwards run `git remote set-url origin git@github.com:michelefenu/<new>.git`. The local folder `~/GIT/cairn` can stay or be renamed (Claude Code's project memory is tied to the folder path).
+- Logo and app icon: the default Tauri icons are still in use. Concepts come next (BRAND §5).
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
 - `npm audit` reports a high-severity advisory in `vite` 8.3.0–8.3.2, pulled in by `@angular/build` 22.2.x. It is dev-server only. The fix is an `@angular/build` update, which needs its own decision.
 - B07: a locked macOS keychain and a locked Windows profile are manual checks (not automated).
 - Windows runner IPC throughput is low (~17k rows/s); profile WebView2 on real hardware in B13/B15 (D013).
 - M0 isn't formally exited until the real-key shortcut check is done on each OS (D013).
-- Is the name "Cairn" free to use? A trademark/name check is needed before any public release (README).
+- Is the name "Threshold SQL" free to use? GitHub, domains and trademarks must be checked before any public release (BRAND §10).
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B08b (rename)
+- The project is renamed from Cairn to Threshold SQL (D015). The full identifier rename covers crate `threshold-sql`/`threshold_lib`, bundle id `it.associazioneproxy.thresholdsql`, `THRESHOLD_*` env vars, the `threshold_test` DB with users `threshold`/`threshold_low` (recreate with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`), `threshold.*` storage keys and `threshold-sql-*` CI artefacts.
+- Brand doc saved as `docs/BRAND.md`. The tagline is "A fast, reliable SQL client." All three platforms stay.
+- Palette changed to the brand colours (dark exact, light derived), and Inter plus JetBrains Mono are bundled with ligatures off. Contrast passes, and both themes were checked in Chrome.
+- Open: logo concepts, the name availability check and the GitHub repo rename.
+
 ### 2026-10-22 — B08
 - Added design tokens with light/dark/system themes and a WCAG contrast check (`dev/design/contrast.py`), the `shared/ui` components (button, icon button, input, select, tab strip, env badge, icons, splitter, CDK dialog) and the workspace shell from UX_SPEC §2 with F6 region cycling. CodeMirror and AG Grid are themed from the tokens (D014).
 - Checked visually in Chrome through `npm start` with the browser extension (light/dark, dialog, Tab order, F6). The Tauri window still can't be screenshotted from the terminal.
@@ -60,7 +69,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - The B06 real-key check from the previous session is still to do.
 
 ### 2026-10-21 — B06
-- Added the CodeMirror 6 `SqlEditor`, the AG Grid `ResultsGrid` (frame-coupled flush plus a 250 ms fallback), `cellText`/`cellClasses`, and the `/dev/editor-grid` lab, which autoruns via `CAIRN_GRID_BENCH`. `auto=0` opens the lab for manual use.
+- Added the CodeMirror 6 `SqlEditor`, the AG Grid `ResultsGrid` (frame-coupled flush plus a 250 ms fallback), `cellText`/`cellClasses`, and the `/dev/editor-grid` lab, which autoruns via `THRESHOLD_GRID_BENCH`. `auto=0` opens the lab for manual use.
 - Found and fixed a throughput cap of one batch per frame in `RowStreamConsumer`. Default credits went from 4 to 16 (D010).
 - Found that a locked screen stops rAF and so stalled the stream (risking `net_write_timeout`). Fixed with the fallback flush; the lab now detects missing frames.
 - Measured on macOS (BENCHMARKS: grid, editor, bundle). Manual real-key checks and Linux/Windows are pending.
@@ -70,11 +79,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - Per user feedback, commits stay local and are pushed only on request.
 - Added `streaming/` (batcher, credit gate, registry, channel sink), the `stream_ack`/`stream_cancel` commands, an async `RowSink`, a `truncated` cell for text/JSON over 8 KiB, the Angular `RowStreamConsumer`, and the bench page at `/dev/ipc-bench`. The synthetic generator, memory sampler and autorun sit behind the `ipc-bench` cargo feature (D009).
 - Measured on macOS (BENCHMARKS). The defaults stay at 100 rows / 64 KiB / 4 credits.
-- To run the bench: `npx tauri build --features ipc-bench --no-bundle && CAIRN_IPC_BENCH="rows=500000" src-tauri/target/release/cairn`.
+- To run the bench: `npx tauri build --features ipc-bench --no-bundle && THRESHOLD_IPC_BENCH="rows=500000" src-tauri/target/release/threshold-sql`.
 - Left for the next session: get Linux/Windows numbers from the manual workflow, then start B06.
 
 ### 2026-10-21 — B04
-- Added `db/cancellation.rs`: `request_cancel` over a short-lived control connection, `confirm` with a 5 s grace period, and typed `CancelError` (D008). Added the low-privilege user `cairn_low` in `dev/seed/02_users.sql`. After a seed change, recreate the DB with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`.
+- Added `db/cancellation.rs`: `request_cancel` over a short-lived control connection, `confirm` with a 5 s grace period, and typed `CancelError` (D008). Added the low-privilege user `threshold_low` in `dev/seed/02_users.sql`. After a seed change, recreate the DB with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`.
 - Finding: a killed `SLEEP` or `BENCHMARK` ends *normally*, so the cancelled state must come from the cancel timeline (D008).
 - Verify passed locally, with Stop → confirmed at 2–4 ms (BENCHMARKS).
 - Left for the next session: start B05. It needs the Tauri app running in all three webviews; Linux and Windows measurements need access to those machines.
@@ -82,7 +91,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 ### 2026-10-21 — B03
 - Installed Colima, Docker CLI and Compose with Homebrew (`colima start --cpu 2 --memory 4`). The compose plugin is symlinked into `~/.docker/cli-plugins`.
 - Added `dev/docker-compose.yml` (MySQL 8.4 on `127.0.0.1:33306`, UTC) and the `dev/seed/01_codec_values.sql` fixture. Added `db/value_codec.rs` (`CellValue`, `ColumnInfo`) and the streaming core in `db/query_executor.rs` (`RowSink`, `stream_text_query`, `stream_result`). `db` is now `pub`, so the integration tests in `src-tauri/tests/` can reach it (D007).
-- Verify passed locally. The integration tests need `CAIRN_TEST_MYSQL_URL=mysql://cairn:cairn@127.0.0.1:33306/cairn_test`; without it they skip. CI starts the compose DB on the Linux Rust job.
+- Verify passed locally. The integration tests need `THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test`; without it they skip. CI starts the compose DB on the Linux Rust job.
 - Left for the next session: start B04. The compose DB doubles as its target; B04 will need a second, low-privilege user for the permission test.
 
 ### 2026-10-21 — B02

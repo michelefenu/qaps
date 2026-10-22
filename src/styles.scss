@@ -1,5 +1,7 @@
 @use 'styles/tokens';
 @use 'styles/controls';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
 
 *,
 *::before,
@@ -34,6 +36,8 @@ code,
 kbd,
 pre {
   font-family: var(--font-mono);
+  // Show SQL exactly as typed: no `>=` → `≥` style ligatures.
+  font-variant-ligatures: none;
 }
 
 ::selection {

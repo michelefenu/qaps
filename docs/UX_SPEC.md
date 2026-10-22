@@ -2,16 +2,16 @@
 
 ## 1. Experience direction
 
-**Quiet, precise, dense where useful, never noisy.** Cairn should resemble a focused developer tool rather than a generic admin dashboard. Use restrained surfaces, clear hierarchy, visible keyboard affordances and stable layout. Avoid ornamental gradients, large empty cards and modal dialogs for routine actions.
+**Quiet, precise, dense where useful, never noisy.** Threshold SQL should resemble a focused developer tool rather than a generic admin dashboard. Use restrained surfaces, clear hierarchy, visible keyboard affordances and stable layout. Avoid ornamental gradients, large empty cards and modal dialogs for routine actions.
 
 ### Visual language
 
-- Neutral graphite/slate surfaces, with warm amber/copper as the primary accent.
+- Brand direction is in [BRAND](BRAND.md): deep graphite/charcoal/dark-steel surfaces, signal amber (`#D9A15B`) as the single primary accent for focus, selection and key actions (never as decoration), and oxidised green only for small secondary details.
 - Theme modes: System, Light and Dark.
 - Environment identity is explicit text plus colour/icon, never colour alone: Local, Development, Staging, Production.
 - Production is the strongest warning colour and uses a persistent label in the header.
 - Use one spacing scale based on 4 px, with an 8 px rhythm for major gaps.
-- UI typography should be compact but readable; SQL and tabular data use a legible monospace font.
+- UI typography should be compact but readable: Inter for the UI, JetBrains Mono for SQL and code, both bundled. Monospace text never uses ligatures, so SQL shows exactly what was typed.
 - Motion is functional, brief and respects reduced-motion preferences.
 - All interactive controls have visible keyboard focus and meaningful accessible names.
 
@@ -19,7 +19,7 @@
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ Cairn   [PRODUCTION • db-prod]                         Search / actions  ⚙     │
+│ Threshold SQL   [PRODUCTION • db-prod]                         Search / actions  ⚙     │
 ├─────────────────────┬─────────────────────────────────────────────────────────┤
 │ CONNECTIONS         │ [ query-1.sql ] [ users.sql ] [+]                        │
 │                     ├─────────────────────────────────────────────────────────┤
@@ -74,7 +74,7 @@ Show a concise summary as the primary message, then place implementation detail 
 ### Example: query timeout
 
 **Query exceeded the 60-second execution limit**  
-Cairn requested cancellation. Waiting for confirmation from MySQL…
+Threshold SQL requested cancellation. Waiting for confirmation from MySQL…
 
 Details (collapsed):
 - Phase: Query execution
@@ -88,7 +88,7 @@ If confirmed, replace the pending status with **Query cancelled by MySQL**. If n
 ### Example: lost connection during a write
 
 **Connection lost before the operation could be confirmed**  
-The database may have completed some or all of the operation. Cairn has not retried it. Reconnect and inspect the affected data before running it again.
+The database may have completed some or all of the operation. Threshold SQL has not retried it. Reconnect and inspect the affected data before running it again.
 
 Actions: `Reconnect` · `Copy diagnostics`  
 Do not show a one-click Retry action in this state.

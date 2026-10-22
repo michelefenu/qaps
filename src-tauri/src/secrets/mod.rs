@@ -17,8 +17,8 @@ use std::sync::{Arc, Mutex};
 use keyring_core::{CredentialStore, Error as KeyringError};
 use zeroize::Zeroizing;
 
-/// Service name under which Cairn's entries are stored (the bundle identifier).
-pub const SERVICE: &str = "it.associazioneproxy.cairn";
+/// Service name under which Threshold SQL's entries are stored (the bundle identifier).
+pub const SERVICE: &str = "it.associazioneproxy.thresholdsql";
 
 const MAX_ACCOUNT_LEN: usize = 200;
 
@@ -46,7 +46,7 @@ impl fmt::Debug for Secret {
 pub enum Persistence {
     /// The OS credential store.
     Keyring,
-    /// Process memory only; gone when Cairn exits. Only on explicit user choice.
+    /// Process memory only; gone when Threshold SQL exits. Only on explicit user choice.
     Session,
 }
 

@@ -26,7 +26,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 
 ## 2026-10-21 · D005 · App shell security baseline (B01)
 - **Decision:**
-  - The bundle identifier is `it.associazioneproxy.cairn`. It can be changed until the first public release.
+  - The bundle identifier is `it.associazioneproxy.thresholdsql`. It can be changed until the first public release.
   - The production CSP is `default-src 'self'`, with `connect-src` limited to `ipc:`/`http://ipc.localhost`, `object-src 'none'`, and no remote origins. `devCsp` adds only `ws://localhost:4200` for the dev server.
   - `style-src` allows `'unsafe-inline'` because Angular component styles and CodeMirror inject `<style>` elements. Revisit this in B06 or B08.
   - `freezePrototype` is turned on.
@@ -39,7 +39,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Decision:** One GitHub Actions workflow, `.github/workflows/ci.yml`, runs on pushes to `main`, on pull requests and by hand. It has three jobs, each on `ubuntu-22.04`, `macos-latest` and `windows-latest`:
   - `frontend`: `npm ci`, lint, typecheck, Prettier check, Vitest (jsdom, headless).
   - `rust`: `cargo fmt --check`, `clippy --all-targets --locked -D warnings`, `cargo test --locked`. It builds the frontend first because `tauri::generate_context!` needs `frontendDist` to exist.
-  - `build`: runs after the other two and does an unsigned `tauri build --ci`. It uploads `cairn-linux` (deb, AppImage, rpm), `cairn-macos` (dmg) and `cairn-windows` (msi, NSIS) with 14-day retention.
+  - `build`: runs after the other two and does an unsigned `tauri build --ci`. It uploads `threshold-sql-linux` (deb, AppImage, rpm), `threshold-sql-macos` (dmg) and `threshold-sql-windows` (msi, NSIS) with 14-day retention.
 - Node comes from `actions/setup-node` with the npm cache. Rust comes from `rustup toolchain install`, which reads `src-tauri/rust-toolchain.toml`. `Swatinem/rust-cache` caches `src-tauri/target`, with separate keys for check and bundle builds.
 - The Linux job installs the Tauri 2 prerequisites: WebKitGTK 4.1, libsoup 3, GTK 3, ayatana-appindicator, librsvg, libxdo, OpenSSL.
 - Workflow permissions are `contents: read`. A newer push to the same ref cancels the run in progress.
@@ -79,7 +79,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - **Defaults:** batches hold at most **100 rows** and close once they reach **64 KiB**. A row is never added to a non-empty batch if it would push the batch past 64 KiB, so only a single oversized row can exceed it. Each stream gets **4 credits**, i.e. at most 4 unacked batches in flight. Text and JSON cells over **8 KiB** become `truncated{bytes, preview}` in the IPC layer; the codec itself stays lossless.
   - Acks for unknown or repeated `seq` values are ignored, so the WebView can't inflate its credits. `stream_cancel` closes the gate, which ends a producer waiting for credits. WebView values are clamped (`StreamLimits::sanitized`).
   - `RowSink` is now async (native async fn in traits). `stream_result` returns `StreamError::{Mysql, SinkClosed}`, and on `SinkClosed` the caller must cancel the statement (B13/B14).
-  - The bench tooling sits behind the `ipc-bench` cargo feature: the synthetic generator, `ipc_bench_*` commands, a `sysinfo` RSS sampler, `CAIRN_IPC_BENCH` autorun and `CAIRN_IPC_BENCH_OUT`. Release bundles don't enable it. The Angular page lives at the lazy route `/dev/ipc-bench`. CI clippy and tests now use `--all-features`. `.github/workflows/ipc-bench.yml` is manual (`workflow_dispatch`) and covers all three OSes.
+  - The bench tooling sits behind the `ipc-bench` cargo feature: the synthetic generator, `ipc_bench_*` commands, a `sysinfo` RSS sampler, `THRESHOLD_IPC_BENCH` autorun and `THRESHOLD_IPC_BENCH_OUT`. Release bundles don't enable it. The Angular page lives at the lazy route `/dev/ipc-bench`. CI clippy and tests now use `--all-features`. `.github/workflows/ipc-bench.yml` is manual (`workflow_dispatch`) and covers all three OSes.
 - **Reason (macOS, BENCHMARKS):**
   - The defaults reach ~316k rows/s (141 MiB/s), so 50k rows arrive in ~0.18 s. IPC won't be the bottleneck next to grid rendering (B06).
   - More credits than 2 add nothing on loopback, and 1 credit costs 35%. 4 leaves headroom for a renderer with uneven frame times, and WebView memory grows slightly with each extra credit.
@@ -105,7 +105,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - `Mod-s` saves, with `preventDefault`.
   - `Escape` is observed only: CodeMirror still closes completion and simplifies the selection, and Esc never stops a query.
   - `Mod-l` focuses the editor from anywhere. It doesn't conflict, because CodeMirror binds select-line to `Alt-l` (`Ctrl-l` on macOS), not `Mod-l`.
-  - Synthetic key events confirm the keymap wiring on macOS. **Whether the OS or webview intercepts these keys has to be checked by hand on each OS** with `/dev/editor-grid` (`CAIRN_GRID_BENCH="auto=0"`): any key that never appears in the page's log is intercepted. Tauri's default macOS menu uses Cmd+Q/W/H/M/C/V/X/A/Z, so none of these collide.
+  - Synthetic key events confirm the keymap wiring on macOS. **Whether the OS or webview intercepts these keys has to be checked by hand on each OS** with `/dev/editor-grid` (`THRESHOLD_GRID_BENCH="auto=0"`): any key that never appears in the page's log is intercepted. Tauri's default macOS menu uses Cmd+Q/W/H/M/C/V/X/A/Z, so none of these collide.
 - **Findings:**
   - With a fast async consumer the WebView's RSS settles higher, around 786 MiB at 450k rows/s with 1 ms async work per batch. It is stable from 2M to 6M rows, so it is garbage-collector headroom under a very high allocation rate, not a leak. Without async work it stays around 300 MiB. B15's memory budget should be set with this in mind.
   - `npm audit` flags `vite` 8.3.0–8.3.2 (dev server, through `@angular/build`). It doesn't ship; tracked in PROGRESS.
@@ -113,7 +113,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 ## 2026-10-22 · D011 · Credential storage (B07)
 - **Decision:**
   - `secrets/` uses `keyring-core` 1.0.1 directly, without the all-in-one `keyring` crate, which its maintainers advise apps not to link. It is paired with one native store per OS: `apple-native-keyring-store` 1.0.2 (`keychain`), `windows-native-keyring-store` 1.1.0, and `zbus-secret-service-keyring-store` 1.0.1 (`crypto-rust`, a pure-Rust D-Bus client, so there is no `libdbus` build dependency).
-  - The adapter owns its store (`store.build(service, account)`) and doesn't set keyring-core's process-global default. Entries go under service `it.associazioneproxy.cairn`; account keys (e.g. `profile/<id>`) are validated.
+  - The adapter owns its store (`store.build(service, account)`) and doesn't set keyring-core's process-global default. Entries go under service `it.associazioneproxy.thresholdsql`; account keys (e.g. `profile/<id>`) are validated.
   - `SecretStore` API: `save(account, Secret, Persistence::{Keyring | Session})`, `load`, `delete` and `keyring_status`.
   - **No silent fallback.** If the store is missing, locked or refuses access, the caller gets `SecretError::KeyringUnavailable{reason}` and nothing is stored anywhere. Session-only storage happens only when the caller explicitly asks for `Persistence::Session`. It lives in process memory and is zeroed on drop (`zeroize`). A later successful keyring save replaces the session copy.
   - `load` checks the session copy first, then the OS store; `Ok(None)` means nothing is saved. `delete` treats an unreachable store as an error, because an entry might still exist there. This matches UX_SPEC: never claim a secret was removed when it wasn't.
@@ -125,7 +125,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
     - With gnome-keyring unlocked, the Secret Service round trip passes.
     - With gnome-keyring **locked**, the store starts an **interactive unlock prompt** (`gcr-prompter`). It was dismissed for lack of a display and reported as `KeyringUnavailable` ("prompt dismissed").
   - Consequence for B10: every secret call can block on a user prompt, so it must run in `spawn_blocking`, never on the UI or main thread. A dismissed prompt should lead to the session-only offer.
-  - Windows (Credential Manager) hasn't run yet. The CI step `OS keyring tests` covers it on macOS and Windows with `CAIRN_TEST_KEYRING=1`, and on Linux with the no-session plus gnome-keyring scenarios.
+  - Windows (Credential Manager) hasn't run yet. The CI step `OS keyring tests` covers it on macOS and Windows with `THRESHOLD_TEST_KEYRING=1`, and on Linux with the no-session plus gnome-keyring scenarios.
   - Not automated, so check by hand: a locked macOS login keychain, and a locked Windows profile.
 - **Not yet wired into Tauri state or commands.** That happens in B10 together with profiles.
 
@@ -143,7 +143,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 
 - **Unresolved, none blocking the design:**
   1. Linux/Windows numbers for IPC throughput and grid/editor frame timings (manual `IPC bench` workflow, both pages). The workflow has never run: xvfb on Linux and a headless GUI binary on Windows are unproven.
-  2. A real-key check of Ctrl/Cmd+Enter, +S, +L and Esc on each OS (`CAIRN_GRID_BENCH="auto=0"`).
+  2. A real-key check of Ctrl/Cmd+Enter, +S, +L and Esc on each OS (`THRESHOLD_GRID_BENCH="auto=0"`).
   3. Windows Credential Manager round trip, plus the B04 tests on Linux CI. Both are covered by CI once pushed.
   4. The `vite` advisory in dev tooling (`@angular/build` 22.2.x). It doesn't ship, but needs an upgrade decision.
 - **Carried into M1/M2 design:** blocking secret calls run off the UI thread (D011); credit-based streaming with 16 credits, a flush that doesn't depend on rAF, and the `net_write_timeout` risk (D009/D010); cancel state comes from the timeline, not the result shape, and sessions must be serialised (D008); the multi-statement default (D007).
@@ -155,7 +155,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Fixes this needed:**
   - On Windows the WebView2 URL is still `about:blank` during `setup`, so navigating from there built an invalid `about:` URL and the app hung. Autorun now redirects with a relative `location.replace` after the start page's `Finished` load event.
   - `sysinfo` lists Linux threads as processes, which inflated WebKitGTK RSS to ~11 GB. Threads are now filtered out.
-  - The bench now has a watchdog (`CAIRN_BENCH_TIMEOUT_SECS`, default 180) that writes a stage log and exits 2.
+  - The bench now has a watchdog (`THRESHOLD_BENCH_TIMEOUT_SECS`, default 180) that writes a stage log and exits 2.
   - The workflow has an `os` input so a single OS can be rerun.
 - **Findings for later batches:**
   - On the Windows runner IPC throughput is only ~17k rows/s, against ~41k on the Linux runner and ~170k on the macOS runner. Batches are ~47 KiB, above Tauri's 8 KiB direct-eval threshold, so they travel over the fetch-based channel. B13/B15 should profile WebView2 with real hardware and try larger batches or raw payloads. First rows on Windows still arrive in 69–99 ms.
@@ -172,10 +172,31 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
     - `appButton` (primary, secondary, ghost, danger; sm/md) and `appIconButton`, whose required `label` becomes the aria-label and tooltip.
     - `appInput` and `appSelect` (native `<select>`, so it is accessible on every webview).
     - `TabStrip`: WAI-ARIA tabs with one tab stop, arrows/Home/End and Delete to close. Close buttons aren't separate tab stops.
-    - `EnvBadge`: text plus icon plus colour, with production always filled. `Icon`: an inline SVG set drawn for Cairn.
+    - `EnvBadge`: text plus icon plus colour, with production always filled. `Icon`: an inline SVG set drawn for Threshold SQL.
     - `Splitter`: a WAI-ARIA window splitter that works with the pointer and the keyboard.
     - `AppDialog`/`DialogFrame` on the CDK dialog, which handles the focus trap and focus restore. The accessible name is passed explicitly.
   - Added `@angular/cdk` 22.2.3 and `@lezer/highlight` 1.2.5, both exact. The latter was already a transitive dependency and is now imported directly.
   - **Shell** (`features/workspace`): header (sidebar toggle with `aria-expanded`, brand, connection context, settings), a resizable and collapsible sidebar (200–480 px), the query tab strip, toolbar, editor/results split (15–85 %), results tabs (Results, Messages, Query info) and the status bar. All regions are labelled landmarks. **F6/Shift+F6** cycle the regions and **Ctrl/Cmd+L** focuses the editor. Layout prefs persist like the theme. There's no fake data: connections and results show empty states until B10–B15. Outside Tauri, the status bar reads "Browser preview — no backend".
   - **Routes:** the workspace is lazy, so the initial bundle is 247 kB and CodeMirror is a 393 kB lazy chunk. `/dev/ui` is a component gallery for checking both themes.
 - **Verification (Chrome via `npm start`, Chromium engine):** the layout matches UX_SPEC §2 in light and dark. The Settings dialog switches themes live. Syntax colours are readable in dark. Tab order is header → sidebar → splitter → query tab → new tab → editor → splitter → result tabs, then wraps, and every stop shows the focus ring. F6 visits all five regions. Checking in the native webviews (WKWebView/WebKitGTK/WebView2) is left to the real-key session in D013.
+
+## 2026-10-22 · D015 · Rename to Threshold SQL and brand application (B08b)
+- **Decision:** the product is **Threshold SQL** (formerly *Cairn*; name still provisional until availability is checked). The brand direction is recorded in [BRAND](BRAND.md).
+- **Scope of the rename:** everything, since nothing has shipped.
+  - Product name and window title: "Threshold SQL".
+  - Cargo package `threshold-sql`, lib `threshold_lib`, so the binary is `threshold-sql`.
+  - npm/Angular project `threshold-sql`, build output `dist/threshold-sql/browser`.
+  - Bundle identifier and keyring service `it.associazioneproxy.thresholdsql`.
+  - Env vars `THRESHOLD_TEST_MYSQL_URL`, `THRESHOLD_TEST_KEYRING`, `THRESHOLD_TEST_NO_KEYRING`, `THRESHOLD_IPC_BENCH`, `THRESHOLD_GRID_BENCH`, `THRESHOLD_IPC_BENCH_OUT`, `THRESHOLD_BENCH_TIMEOUT_SECS`.
+  - Dev DB `threshold_test` with users `threshold`/`threshold_low`, storage keys `threshold.theme`/`threshold.layout`, CI artefacts `threshold-sql-{linux,macos,windows}`.
+  - Earlier docs and log entries were updated to the new name. "cairn" survives only in the historical `cairn-mvp/` folder references and the B01 output quote.
+- **Positioning:** D001 stands, so Linux, macOS and Windows stay in the MVP. The public description therefore doesn't name a platform: **"A fast, reliable SQL client."** The first databases are MySQL and MariaDB. "SQL" in the name leaves room for more engines without another rename.
+- **Visual identity in the design system** (amends D014):
+  - The dark theme uses the brand palette exactly: `#111416` background, `#191E21` surfaces, `#252C30` elevated, `#E8EAE7` text, `#A0A8AA` muted, `#D9A15B` amber accent.
+  - The light theme is derived: cool concrete surfaces, with the amber darkened to `#8C5A1C` so it carries white text.
+  - Oxidised green (`#7E9D92`) is used only for the Local environment.
+  - Syntax colours are cool (steel blue keywords, sage strings) so amber stays a signal for focus, selection and primary actions.
+  - `dev/design/contrast.py` passes every pair in both themes.
+  - **Inter** (UI) and **JetBrains Mono** (SQL/code) are bundled through `@fontsource-variable/*` 5.3.0 (OFL, ~316 kB of woff2 across all subsets; the webview loads only the subsets it needs). This satisfies CSP `font-src 'self'`.
+  - **Ligatures are disabled** for monospace text, so `>=` stays two characters, as typed.
+- **Not done yet:** the logo and app icon (BRAND §5: an opening in a rectangular frame with a shifted or broken vertical line) still use the default Tauri icons. The name availability check (GitHub, domains, trademarks) and the GitHub repository rename are the owner's actions.

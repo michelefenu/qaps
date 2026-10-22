@@ -1,7 +1,7 @@
 #!/bin/bash
 # Linux Secret Service check for the keyring adapter (B07), runnable from macOS via Docker:
 #
-#   docker run --rm -v "$PWD":/repo -v cairn-linux-target:/target -v cairn-linux-cargo:/root/.cargo \
+#   docker run --rm -v "$PWD":/repo -v threshold-linux-target:/target -v threshold-linux-cargo:/root/.cargo \
 #     debian:bookworm /repo/dev/linux/keyring-check.sh
 #
 # Scenarios: no D-Bus session (unavailable), gnome-keyring unlocked (round trip),
@@ -26,8 +26,8 @@ run() {
 export -f run
 
 echo "== 1. no D-Bus session"
-env -u DBUS_SESSION_BUS_ADDRESS CAIRN_TEST_NO_KEYRING=1 bash -c run
+env -u DBUS_SESSION_BUS_ADDRESS THRESHOLD_TEST_NO_KEYRING=1 bash -c run
 echo "== 2. gnome-keyring, unlocked login keyring"
-dbus-run-session -- bash -c 'printf test-password | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1; sleep 1; CAIRN_TEST_KEYRING=1 run'
+dbus-run-session -- bash -c 'printf test-password | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1; sleep 1; THRESHOLD_TEST_KEYRING=1 run'
 echo "== 3. gnome-keyring started, keyring locked (no unlock)"
-dbus-run-session -- bash -c 'gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1; sleep 1; CAIRN_TEST_NO_KEYRING=1 run'
+dbus-run-session -- bash -c 'gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1; sleep 1; THRESHOLD_TEST_NO_KEYRING=1 run'

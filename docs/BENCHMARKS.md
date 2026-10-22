@@ -30,7 +30,7 @@ The numbers here are targets, not promises (PRODUCT_SPEC §6). Every measurement
 | gh-windows | 500k × 10 | 100 / 64 KiB / 16 | 17.4k (16.7–17.6k) | 35 / 404 MiB (Q2 366–375, Q4 357–392), 6 WebView2 processes | 2026-10-22 · run 39742776682 |
 | gh-macos | 500k × 10 | 100 / 64 KiB / 16 | 173k (154–175k) | 97 / 272 MiB (Q2 178–223, Q4 229–271) | 2026-10-22 · run 39735249318 |
 
-Method: release build with `--features ipc-bench`, run as `CAIRN_IPC_BENCH="<query>" src-tauri/target/release/cairn`. The synthetic generator needs no DB. The page touches every cell, keeps no rows, and acks after each batch. Rows/s is wall time on the page, from `ipc_bench_start` to `finished`; the figure is the median of 3 runs (range in brackets). Memory is RSS sampled every 100 ms in the backend. The macOS WebView figure is the `WebContent` process started after the app, so it includes WebKit's baseline (~90 MiB). Q2 and Q4 are the average RSS over the second and the last quarter of the run; similar values mean no growth with rows streamed.
+Method: release build with `--features ipc-bench`, run as `THRESHOLD_IPC_BENCH="<query>" src-tauri/target/release/threshold-sql`. The synthetic generator needs no DB. The page touches every cell, keeps no rows, and acks after each batch. Rows/s is wall time on the page, from `ipc_bench_start` to `finished`; the figure is the median of 3 runs (range in brackets). Memory is RSS sampled every 100 ms in the backend. The macOS WebView figure is the `WebContent` process started after the app, so it includes WebKit's baseline (~90 MiB). Q2 and Q4 are the average RSS over the second and the last quarter of the run; similar values mean no growth with rows streamed.
 
 ## Grid render and scroll, 50k rows (B06, B15)
 | Machine | Rows × cols | Time to first rows | Scroll smoothness | Memory | Date · commit |
@@ -48,7 +48,7 @@ Method: release build with `--features ipc-bench`, run as `CAIRN_IPC_BENCH="<que
 
 CI runner numbers come from shared VMs without a GPU. They prove the code paths run on every webview and that memory stays bounded; they are not desktop performance. Linux under xvfb renders in software at about 20 fps, so judge it relative to its own median frame.
 
-Method: `CAIRN_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/cairn` (release, `--features ipc-bench`), window 1280×768 at DPR 2. The rows come from the synthetic stream. "First rows" runs from `ipc_bench_start` to the first painted frame. Timings are `requestAnimationFrame` intervals; WKWebView runs at 60 Hz here, so the median is 16.7 ms. A jank frame is one longer than 1.5× the median. The three scroll scenarios: *smooth* is 60 px/frame for 300 frames (wheel/trackpad); *fling* is 2,000 px/frame for 200 frames; *jumps* is `ensureIndexVisible` to scattered rows, 100 frames. Each row shows 3 runs.
+Method: `THRESHOLD_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/threshold-sql` (release, `--features ipc-bench`), window 1280×768 at DPR 2. The rows come from the synthetic stream. "First rows" runs from `ipc_bench_start` to the first painted frame. Timings are `requestAnimationFrame` intervals; WKWebView runs at 60 Hz here, so the median is 16.7 ms. A jank frame is one longer than 1.5× the median. The three scroll scenarios: *smooth* is 60 px/frame for 300 frames (wheel/trackpad); *fling* is 2,000 px/frame for 200 frames; *jumps* is `ensureIndexVisible` to scattered rows, 100 frames. Each row shows 3 runs.
 
 ## Editor (B06)
 | Machine | Scenario | Result | Date · commit |

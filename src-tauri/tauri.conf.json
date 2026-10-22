@@ -1,10 +1,10 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Cairn",
+  "productName": "Threshold SQL",
   "version": "0.1.0",
-  "identifier": "it.associazioneproxy.cairn",
+  "identifier": "it.associazioneproxy.thresholdsql",
   "build": {
-    "frontendDist": "../dist/cairn/browser",
+    "frontendDist": "../dist/threshold-sql/browser",
     "devUrl": "http://localhost:4200",
     "beforeDevCommand": "npm run start",
     "beforeBuildCommand": "npm run build"
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Cairn",
+        "title": "Threshold SQL",
         "width": 1280,
         "height": 800,
         "minWidth": 900,

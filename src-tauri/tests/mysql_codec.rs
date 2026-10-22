@@ -1,13 +1,13 @@
 //! B03 integration test: streams the `codec_values` seed table (dev/seed) and checks
 //! exact round-trip of every special value over both the text and binary protocols.
 //!
-//! Needs the compose database and `CAIRN_TEST_MYSQL_URL`; it is skipped when the variable
+//! Needs the compose database and `THRESHOLD_TEST_MYSQL_URL`; it is skipped when the variable
 //! is unset (see dev/docker-compose.yml).
 
-use cairn_lib::db::query_executor::{RowSink, SinkClosed, stream_result, stream_text_query};
-use cairn_lib::db::value_codec::{CellValue, ColumnInfo, ColumnKind};
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Opts};
+use threshold_lib::db::query_executor::{RowSink, SinkClosed, stream_result, stream_text_query};
+use threshold_lib::db::value_codec::{CellValue, ColumnInfo, ColumnKind};
 
 /// Test-only sink that records what it receives (a real sink forwards batches).
 #[derive(Default)]
@@ -33,11 +33,11 @@ impl RowSink for Recorder {
 }
 
 async fn connect() -> Option<Conn> {
-    let Ok(url) = std::env::var("CAIRN_TEST_MYSQL_URL") else {
-        eprintln!("CAIRN_TEST_MYSQL_URL not set; skipping MySQL integration test");
+    let Ok(url) = std::env::var("THRESHOLD_TEST_MYSQL_URL") else {
+        eprintln!("THRESHOLD_TEST_MYSQL_URL not set; skipping MySQL integration test");
         return None;
     };
-    let opts = Opts::from_url(&url).expect("valid CAIRN_TEST_MYSQL_URL");
+    let opts = Opts::from_url(&url).expect("valid THRESHOLD_TEST_MYSQL_URL");
     Some(Conn::new(opts).await.expect("connect to test MySQL"))
 }
 

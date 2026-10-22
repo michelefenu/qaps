@@ -37,7 +37,7 @@ Rules for every batch:
 - [x] Commit lockfiles
 
 **Verify:** `tauri dev` opens the window on macOS and shows the version from Rust; `ng build`, `ng lint`, `cargo clippy -- -D warnings`, `cargo test` pass.
-**Result (2026-10-21):** passed on macOS 26.6.2. The window showed "Backend: cairn 0.1.0" (confirmed by the user). Lint, typecheck, format check, Vitest (2 tests), clippy `-D warnings` and cargo test (2 tests) all pass. The release `tauri build --bundles app` produced `Cairn.app` at 9.76 MiB.
+**Result (2026-10-21):** passed on macOS 26.6.2. The window showed "Backend: cairn 0.1.0" (confirmed by the user). Lint, typecheck, format check, Vitest (2 tests), clippy `-D warnings` and cargo test (2 tests) all pass. The release `tauri build --bundles app` produced `Threshold SQL.app` at 9.76 MiB.
 
 ## B02 — CI skeleton (3-OS matrix)
 **Depends on:** B01
@@ -49,7 +49,7 @@ Rules for every batch:
 - [x] Cache cargo and node modules
 
 **Verify:** a push runs green on all three OSes and produces three artefacts.
-**Result (2026-10-21):** passed. CI run 39625141217 on commit `b8ed877`: all 9 jobs green (frontend, Rust and bundle on ubuntu-22.04, macos-latest and windows-latest). Three artefacts were uploaded: `cairn-linux` 86.7 MB (deb, AppImage, rpm), `cairn-macos` 3.3 MB (aarch64 dmg) and `cairn-windows` 4.7 MB (msi, NSIS). The first run (39623372225) failed `format:check` on Windows because of CRLF checkouts; `.gitattributes` fixed it.
+**Result (2026-10-21):** passed. CI run 39625141217 on commit `b8ed877`: all 9 jobs green (frontend, Rust and bundle on ubuntu-22.04, macos-latest and windows-latest). Three artefacts were uploaded: `threshold-sql-linux` 86.7 MB (deb, AppImage, rpm), `threshold-sql-macos` 3.3 MB (aarch64 dmg) and `threshold-sql-windows` 4.7 MB (msi, NSIS). The first run (39623372225) failed `format:check` on Windows because of CRLF checkouts; `.gitattributes` fixed it.
 
 ## B03 — Driver + value codec spike
 **Depends on:** B01
@@ -118,7 +118,19 @@ Rules for every batch:
 - [x] Visible focus styles; accessible names
 
 **Verify:** layout matches UX_SPEC §2 in both themes; keyboard Tab cycles visibly through regions.
-**Result (2026-10-22):** passed in Chrome through `npm start`: screenshots in light and dark, a live theme switch from the Settings dialog, a recorded Tab order with a visible focus ring on every stop, and F6 visiting all five regions. 23 Vitest tests (13 new: theme, layout prefs, tab strip, splitter, env badge, shell landmarks/sidebar/tabs/F6). The contrast check passes in both themes. Lint, typecheck and clippy are clean, and the Tauri build loads and routes (`CAIRN_IPC_BENCH` smoke test). Native-webview visual checks are part of the pending real-key session (D013).
+**Result (2026-10-22):** passed in Chrome through `npm start`: screenshots in light and dark, a live theme switch from the Settings dialog, a recorded Tab order with a visible focus ring on every stop, and F6 visiting all five regions. 23 Vitest tests (13 new: theme, layout prefs, tab strip, splitter, env badge, shell landmarks/sidebar/tabs/F6). The contrast check passes in both themes. Lint, typecheck and clippy are clean, and the Tauri build loads and routes (`THRESHOLD_IPC_BENCH` smoke test). Native-webview visual checks are part of the pending real-key session (D013).
+
+## B08b — Rename to Threshold SQL + brand palette and typography
+**Depends on:** B08
+- [x] Rename Cairn → Threshold SQL everywhere: product name, window title, docs, crate/package/Angular project names, bundle id, keyring service, env vars, test DB/users, storage keys, CI artefacts (D015)
+- [x] New tagline without platform: "A fast, reliable SQL client."; brand doc saved as `docs/BRAND.md`
+- [x] Tokens re-themed to the brand palette (dark exact, light derived); contrast re-checked
+- [x] Bundle Inter and JetBrains Mono (OFL) locally; no ligatures in code
+- [ ] Logo/app icon: 2–3 symbol concepts around the "threshold" opening (BRAND §5); replaces the default Tauri icons
+- [ ] Name availability check (GitHub, domains, trademarks) and GitHub repository rename: owner's action
+
+**Verify:** no `cairn` left except historical references; all checks and tests pass under the new names; both themes reviewed.
+**Result (2026-10-22):** `git grep -i cairn` matches only the historical `cairn-mvp/` folder references, the B01 quote and the D015 note. Lint, typecheck, Prettier, 23 Vitest, clippy (both feature sets), and 29 unit + 7 MySQL + 2 OS keyring Rust tests pass under the new names, against the recreated `threshold_test` DB and the `it.associazioneproxy.thresholdsql` Keychain service. Contrast passes in both themes. Dark and light were reviewed in Chrome. The logo and the name check are still open.
 
 ## B09 — Persistence + error contract
 **Depends on:** B07
@@ -143,7 +155,7 @@ Rules for every batch:
 
 ## B11 — Sessions + schema explorer
 **Depends on:** B10
-- [ ] `connection_manager.rs`: per-tab session, Cairn-generated session IDs validated on every command, unusable-on-failure
+- [ ] `connection_manager.rs`: per-tab session, app-generated session IDs validated on every command, unusable-on-failure
 - [ ] Separate metadata connection so explorer never runs on a busy query session
 - [ ] `metadata.rs`: schemas, tables, views, columns (information_schema)
 - [ ] Schema tree UI: lazy expand, refresh, loading/error/empty states, environment badges

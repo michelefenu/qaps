@@ -408,25 +408,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cairn"
-version = "0.1.0"
-dependencies = [
- "apple-native-keyring-store",
- "futures-util",
- "keyring-core",
- "mysql_async",
- "serde",
- "serde_json",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tokio",
- "windows-native-keyring-store",
- "zbus-secret-service-keyring-store",
- "zeroize",
-]
-
-[[package]]
 name = "cairo-rs"
 version = "0.18.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4235,6 +4216,25 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "threshold-sql"
+version = "0.1.0"
+dependencies = [
+ "apple-native-keyring-store",
+ "futures-util",
+ "keyring-core",
+ "mysql_async",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "windows-native-keyring-store",
+ "zbus-secret-service-keyring-store",
+ "zeroize",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, inject, Injectable, input } from '@
 import { IconButton } from './button';
 import { Icon } from './icon';
 
-/** Opens CDK dialogs with Cairn's panel style; CDK provides focus trap and restore. */
+/** Opens CDK dialogs with Threshold SQL's panel style; CDK provides focus trap and restore. */
 @Injectable({ providedIn: 'root' })
 export class AppDialog {
   private readonly dialog = inject(Dialog);

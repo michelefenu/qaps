@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-const STORAGE_KEY = 'cairn.layout';
+const STORAGE_KEY = 'threshold.layout';
 
 export interface LayoutPrefs {
   sidebarWidth: number;

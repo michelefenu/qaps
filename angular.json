@@ -7,7 +7,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "cairn": {
+    "threshold-sql": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -60,10 +60,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "cairn:build:production"
+              "buildTarget": "threshold-sql:build:production"
             },
             "development": {
-              "buildTarget": "cairn:build:development"
+              "buildTarget": "threshold-sql:build:development"
             }
           },
           "defaultConfiguration": "development"

@@ -49,7 +49,8 @@ const editorTheme = EditorView.theme({
     color: 'var(--text)',
     backgroundColor: 'var(--surface-1)',
   },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)' },
+  // No ligatures: `>=` must stay two characters, exactly as typed.
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', fontVariantLigatures: 'none' },
   '.cm-content': { caretColor: 'var(--text)' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {

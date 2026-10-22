@@ -1,10 +1,10 @@
 //! IPC benchmark commands (feature `ipc-bench`, B05). Not part of release bundles.
 //!
-//! `CAIRN_IPC_BENCH="rows=500000&columns=10&credits=4"` opens the IPC bench page on start
-//! (`CAIRN_GRID_BENCH="rows=50000"` the editor/grid lab, B06); the page runs once, prints
-//! its report to stdout via `ipc_bench_report` and the app exits. `CAIRN_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
+//! `THRESHOLD_IPC_BENCH="rows=500000&columns=10&credits=4"` opens the IPC bench page on start
+//! (`THRESHOLD_GRID_BENCH="rows=50000"` the editor/grid lab, B06); the page runs once, prints
+//! its report to stdout via `ipc_bench_report` and the app exits. `THRESHOLD_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
 //! builds have no console). While a stream runs, RSS of the backend and its WebView
-//! processes is sampled. Autorun has a watchdog (`CAIRN_BENCH_TIMEOUT_SECS`, default 180):
+//! processes is sampled. Autorun has a watchdog (`THRESHOLD_BENCH_TIMEOUT_SECS`, default 180):
 //! if no report arrives in time it writes `{"error":"timeout","stages":[…]}` and exits
 //! with status 2, so a hang in CI fails fast and shows how far it got.
 
@@ -24,12 +24,12 @@ use crate::streaming::{ChannelSink, StreamLimits, StreamMessage, StreamRegistry}
 
 /// Autorun variables and the dev page each one opens.
 const AUTORUN_PAGES: [(&str, &str); 2] = [
-    ("CAIRN_IPC_BENCH", "/dev/ipc-bench"),
-    ("CAIRN_GRID_BENCH", "/dev/editor-grid"),
+    ("THRESHOLD_IPC_BENCH", "/dev/ipc-bench"),
+    ("THRESHOLD_GRID_BENCH", "/dev/editor-grid"),
 ];
-const REPORT_FILE_ENV: &str = "CAIRN_IPC_BENCH_OUT";
+const REPORT_FILE_ENV: &str = "THRESHOLD_IPC_BENCH_OUT";
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
-const TIMEOUT_ENV: &str = "CAIRN_BENCH_TIMEOUT_SECS";
+const TIMEOUT_ENV: &str = "THRESHOLD_BENCH_TIMEOUT_SECS";
 
 /// Milestones of an autorun, for the watchdog's report.
 static STAGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -42,7 +42,7 @@ static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
 pub fn stage(name: impl Into<String>) {
     let ms = STARTED.get_or_init(Instant::now).elapsed().as_millis();
     let line = format!("+{ms}ms {}", name.into());
-    eprintln!("cairn bench: {line}");
+    eprintln!("threshold bench: {line}");
     STAGES.lock().unwrap_or_else(|e| e.into_inner()).push(line);
 }
 
@@ -170,7 +170,7 @@ pub fn ipc_bench_report(app: AppHandle, report: serde_json::Value) {
 }
 
 fn write_report(report: &serde_json::Value) {
-    println!("CAIRN_IPC_BENCH {report}");
+    println!("THRESHOLD_IPC_BENCH {report}");
     if let Some(path) = std::env::var_os(REPORT_FILE_ENV)
         && let Err(err) = std::fs::write(&path, format!("{report}\n"))
     {
