@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B18 — Accessibility + polish
-**Next step:** B18, first task: full keyboard path through all P0 flows; documented shortcuts.
+**Current batch:** B18 — Accessibility + polish (code done; manual keyboard run pending)
+**Next step:** B18 Verify: the owner runs the manual keyboard checklist in WORK_PLAN B18 (and a VoiceOver pass). Then B19, first task per WORK_PLAN.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -27,13 +27,14 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B15 | Results grid + export | M2 | done | faa5900 |
 | B16 | Query history | M3 | done | 69e0d24 |
 | B17 | Messages, error details, diagnostics, logs | M3 | done | 38907c1 |
-| B18 | Accessibility + polish | M3 | todo | |
+| B18 | Accessibility + polish | M3 | in-progress | |
 | B19 | Integration test suite | M4 | todo | |
 | B20 | Packaging + release | M4 | todo | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
+- B18: the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
 - B15: the grid's time to first rows went from 29–40 ms (B06) to 85–114 ms. About 10–15 ms is the newly registered style modules; the rest predates B15 and hasn't been investigated (BENCHMARKS).
 - B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
 - GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
@@ -47,6 +48,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B18
+- Added shortcuts (`Mod+.` Stop, `Mod+T`, `Mod+B`, `Mod+/` list), single live regions that announce each state once, state icons next to labels, loading skeletons, a contrast pass (90 pairs, which found and fixed a matched-bracket failure), and renderer-reload recovery: unsaved text via `sessionStorage`, plus `renderer_reset`, which closes the old page's idle sessions and lists running statements as still running, with Stop (D028).
+- Verify so far: `/dev/e2e` 52 of 53 in the release app, including the new reload checks. The one miss is the history retention step, which correctly refused to wipe SQL because the owner now has 4 history entries of their own (covered by the Rust tests). Rust 85 unit tests and clippy clean; frontend 108/108; `contrast.py` passes. Screenshots of the real window look right.
+- Pending: the keyboard-only run of the PRODUCT_SPEC tasks (checklist in WORK_PLAN B18) and a VoiceOver check, both needing a person.
+
 ### 2026-10-22 — Fix: unstyled app window (D027)
 - The user reported the real window rendering as unstyled stacked HTML. Cause: Tauri's CSP nonces in `style-src` disable `'unsafe-inline'`, which blocked Angular's runtime component `<style>` elements. Fixed with `dangerousDisableAssetCspModification: ["style-src"]`. A new e2e CSP probe failed before the fix and passes after it (`/dev/e2e` 52/52 in both the release build and `tauri dev`).
 - Every earlier "checked visually" note applied to the browser preview only. The Tauri window still needs a by-eye pass (B18).

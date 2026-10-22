@@ -65,6 +65,19 @@ export interface QueryTab {
 const TITLE = /^query-(\d+)\.sql$/;
 
 /**
+ * Unsaved editor text kept across a renderer reload (B18, UX_SPEC §8). `sessionStorage`
+ * lives as long as the window, not across app restarts, so it is not a second draft
+ * store: drafts are still saved only on Ctrl/Cmd+S.
+ */
+const RECOVERY_KEY = 'threshold.recovery';
+const RECOVERY_DEBOUNCE_MS = 300;
+
+interface Recovery {
+  tabs: Pick<QueryTab, 'id' | 'title' | 'profileId' | 'text' | 'saved'>[];
+  selectedId: string | null;
+}
+
+/**
  * Query tabs (B12, D021): each tab is bound to a profile and owns one query session,
  * separate from the explorer's metadata connection. Drafts are written to the local DB
  * only on an explicit save and restored at startup.
@@ -85,11 +98,29 @@ export class QueryTabsStore {
   readonly storageError = signal<AppError | null>(null);
 
   private nextMessageId = 0;
+  private restored = false;
+
+  /** Tabs came back from a renderer reload's recovery copy (shown once by the shell). */
+  readonly recovered = signal(false);
 
   /** In-flight opens by tab id and profile id. */
   private readonly opening = new Map<string, Promise<SessionInfo | AppError>>();
 
   constructor() {
+    // Mirror tabs for a reload (debounced); only after restore, so it never overwrites
+    // the copy being restored.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    effect(() => {
+      const tabs = this.tabs();
+      const selectedId = this.selectedId();
+      if (!this.restored) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(
+        () => writeRecovery({ tabs: tabs.map(recoverable), selectedId }),
+        RECOVERY_DEBOUNCE_MS,
+      );
+    });
+
     // A deleted profile closes its sessions in the backend; unbind its tabs here.
     effect(() => {
       if (!this.connections.loaded()) return;
@@ -104,9 +135,23 @@ export class QueryTabsStore {
     return tab.text !== tab.saved.text || tab.profileId !== tab.saved.profileId;
   }
 
-  /** Loads saved drafts, or opens one empty tab. */
+  /**
+   * After a renderer reload, the tabs as they were (unsaved text included); otherwise
+   * the saved drafts, or one empty tab.
+   */
   async restore(): Promise<void> {
     let tabs: QueryTab[] = [];
+    const recovery = readRecovery();
+    if (recovery && recovery.tabs.length > 0) {
+      tabs = recovery.tabs.map((t) => ({ ...emptyTab(t.id, t.title, t.profileId), ...t }));
+      this.recovered.set(tabs.some((t) => this.isDirty(t)));
+      this.tabs.update((open) => [...tabs, ...open]);
+      this.selectedId.set(
+        tabs.some((t) => t.id === recovery.selectedId) ? recovery.selectedId : tabs[0].id,
+      );
+      this.restored = true;
+      return;
+    }
     if (this.persistent) {
       try {
         tabs = (await this.drafts.list()).map((d) => ({
@@ -122,6 +167,7 @@ export class QueryTabsStore {
     this.tabs.update((open) => [...tabs, ...open]);
     if (this.tabs().length === 0) this.add();
     else if (!this.current()) this.selectedId.set(this.tabs()[0].id);
+    this.restored = true;
   }
 
   /** Opens a tab bound to `profileId` (default: the active profile) and selects it. */
@@ -335,4 +381,25 @@ function unbound(summary: string): AppError {
     reason: 'session',
     retrySafety: 'safe',
   };
+}
+
+function recoverable(t: QueryTab): Recovery['tabs'][number] {
+  return { id: t.id, title: t.title, profileId: t.profileId, text: t.text, saved: t.saved };
+}
+
+function readRecovery(): Recovery | null {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(RECOVERY_KEY) ?? 'null') as Recovery | null;
+    return parsed && Array.isArray(parsed.tabs) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRecovery(recovery: Recovery): void {
+  try {
+    sessionStorage.setItem(RECOVERY_KEY, JSON.stringify(recovery));
+  } catch {
+    // Best effort: a full or unavailable store only loses the reload copy.
+  }
 }

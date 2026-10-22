@@ -14,6 +14,7 @@ import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
 import { ExportIpc } from '../../core/ipc/export.ipc';
 import { Button } from '../../shared/ui/button';
+import { Skeleton } from '../../shared/ui/skeleton';
 import { cellRaw } from '../results-grid/cell-display';
 import { countPartial, toTsv, writeCsv } from '../results-grid/copy-export';
 import { ResultsGrid } from '../results-grid/results-grid';
@@ -31,7 +32,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
  */
 @Component({
   selector: 'app-query-results',
-  imports: [ResultsGrid, Button],
+  imports: [ResultsGrid, Button, Skeleton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(keydown)': 'onKeydown($event)' },
   template: `
@@ -79,7 +80,10 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     }
     <app-results-grid class="grid" [class.hidden]="!hasRows()" [selectable]="true" />
     @if (!hasRows()) {
-      <p class="empty" [attr.aria-live]="'polite'">{{ placeholder() }}</p>
+      <p class="empty">{{ placeholder() }}</p>
+      @if (active()) {
+        <app-skeleton class="waiting" [lines]="5" />
+      }
     }
     @if (hasRows()) {
       <p class="feedback" aria-live="polite" [class.error]="feedback()?.error">
@@ -131,6 +135,10 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     .empty {
       margin: var(--space-4);
       color: var(--text-muted);
+    }
+    .waiting {
+      margin: 0 var(--space-4);
+      max-width: 640px;
     }
     .feedback {
       min-height: 1.5em;

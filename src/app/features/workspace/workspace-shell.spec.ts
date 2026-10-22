@@ -15,6 +15,7 @@ import { ExplorerStore } from '../connections/explorer.store';
 import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { ExportIpc } from '../../core/ipc/export.ipc';
 import { HistoryIpc } from '../../core/ipc/history.ipc';
+import { Announcer } from '../../core/a11y/announcer';
 import { ResultsGrid } from '../results-grid/results-grid';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
@@ -586,5 +587,103 @@ describe('WorkspaceShell', () => {
       .click();
     await w.settle();
     expect(w.panel()).toContain('No messages.');
+  });
+
+  const key = (el: HTMLElement, k: string, extra: KeyboardEventInit = {}) => {
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: k,
+        bubbles: true,
+        cancelable: true,
+        ...(mac ? { metaKey: true } : { ctrlKey: true }),
+        ...extra,
+      }),
+    );
+  };
+
+  it('stops with Mod+., opens tabs with Mod+T, toggles the sidebar with Mod+B', async () => {
+    const w = await workspace();
+    w.type('SELECT SLEEP(30)');
+    w.toggle().click();
+    await w.settle();
+    const editor = w.el.querySelector('.cm-content') as HTMLElement;
+    key(editor, '.');
+    await w.settle();
+    expect(w.cancel).toHaveBeenCalledExactlyOnceWith('q1');
+    expect(w.toggle().textContent).toContain('Stopping…');
+
+    const tabs = () => w.el.querySelectorAll('[aria-label="Query tabs"] [role="tab"]').length;
+    const before = tabs();
+    key(w.el.querySelector('.shell')!, 't');
+    await w.settle();
+    expect(tabs()).toBe(before + 1);
+
+    key(w.el.querySelector('.shell')!, 'b');
+    await w.settle();
+    expect(w.el.querySelector('nav[aria-label="Sidebar"]')).toBeNull();
+
+    key(w.el.querySelector('.shell')!, '/');
+    await w.settle();
+    const dialog = document.querySelector('app-shortcuts-dialog')!;
+    expect(dialog.textContent).toContain('Stop the running statement');
+    expect(dialog.querySelectorAll('tr').length).toBeGreaterThan(10);
+  });
+
+  it('announces each state once, never per batch or clock tick', async () => {
+    const w = await workspace();
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    w.type('SELECT id FROM t');
+    w.toggle().click();
+    await w.settle();
+    await w.emit({ kind: 'columns', resultIndex: 0, columns: [idColumn as never], elapsedMs: 1 });
+    for (let i = 0; i < 5; i++) {
+      await w.emit({ kind: 'batch', seq: i, rows: [[{ t: 'int', v: i }]], rowsTotal: i + 1 });
+    }
+    await new Promise((r) => setTimeout(r, 250));
+    await w.emit(ended('succeeded', { rows: 5 }));
+    await new Promise((r) => setTimeout(r, 300));
+    await w.settle();
+    // "Connecting…" is coalesced away when the session opens at once, as here.
+    expect(announce.mock.calls.map((c) => c[0]).filter((t) => t !== 'Connecting…')).toEqual([
+      'Running…',
+      'Statement succeeded in 1.3 s',
+    ]);
+    // The status bar ticks, but is not a live region.
+    expect(w.el.querySelector('.query-status')?.closest('[aria-live]')).toBeNull();
+  });
+
+  it('lists statements a previous page left running, never as finished, with Stop', async () => {
+    const orphan = { queryId: 'q-old-1234', sessionId: 's-old', profileId: 'p1', startedAtMs: 1 };
+    let running = [orphan];
+    const cancel = vi.fn(async () => true);
+    TestBed.overrideProvider(QueryIpc, {
+      useValue: {
+        rendererReset: async () => [orphan],
+        listRunning: async () => running,
+        cancel,
+      },
+    });
+    TestBed.overrideProvider(ProfilesIpc, { useValue: { list: async () => [local] } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { fixture, el } = await render(ok);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const banner = () => el.querySelector('[aria-label="Statements from before the reload"]');
+      const text = () => banner()?.textContent?.replace(/\s+/g, ' ') ?? '';
+      expect(text()).toContain('q-old-12 on db-local · still running');
+      expect(text()).not.toMatch(/succeeded|finished/);
+      (banner()!.querySelector('button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(cancel).toHaveBeenCalledWith('q-old-1234');
+      expect(text()).toContain('stopping…');
+      running = [];
+      await vi.advanceTimersByTimeAsync(1100);
+      fixture.detectChanges();
+      expect(text()).toContain('ended (see History for the outcome)');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

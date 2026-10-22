@@ -56,6 +56,13 @@
     font-style: italic;
   }
 
+  // Loading rows keep their text and add a shimmer, still under reduced motion (B18).
+  &.loading .label {
+    background: linear-gradient(90deg, transparent 0%, var(--surface-3) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: tree-shimmer 1.4s ease-in-out infinite;
+  }
+
   .actions {
     display: inline-flex;
     margin-left: auto;
@@ -115,4 +122,13 @@
   margin: var(--space-2) var(--space-3);
   color: var(--danger);
   font-size: var(--font-size-sm);
+}
+
+@keyframes tree-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
 }

@@ -6,6 +6,7 @@
       [class]="'row kind-' + row.kind"
       [class.muted]="row.muted"
       [class.error]="row.status === 'error'"
+      [class.loading]="row.status === 'loading'"
       [attr.data-key]="row.key"
       [attr.title]="row.title ?? (row.detail ? row.label + ' — ' + row.detail : row.label)"
       [attr.aria-level]="row.level"

@@ -7,9 +7,10 @@ import { Button, Input } from '../../shared/ui/button';
 import { ConfirmData, ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { AppDialog } from '../../shared/ui/dialog';
 import { EnvBadge } from '../../shared/ui/env-badge';
+import { Skeleton } from '../../shared/ui/skeleton';
 import { Icon } from '../../shared/ui/icon';
 import { ConnectionsStore } from '../connections/connections.store';
-import { PHASE_LABELS } from '../query-workspace/query-state';
+import { PHASE_ICONS, PHASE_LABELS } from '../query-workspace/query-state';
 import { QueryTabsStore } from '../query-workspace/query-tabs.store';
 import { HistoryStore } from './history.store';
 
@@ -22,7 +23,7 @@ const PROBLEMS = new Set(['failed', 'timed_out', 'disconnected', 'outcome_unknow
  */
 @Component({
   selector: 'app-query-history',
-  imports: [Button, Input, Icon, EnvBadge],
+  imports: [Button, Input, Icon, EnvBadge, Skeleton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <label class="search">
@@ -51,7 +52,10 @@ const PROBLEMS = new Set(['failed', 'timed_out', 'disconnected', 'outcome_unknow
         <p class="empty">Browser preview: history needs the desktop app.</p>
       } @else if (store.error(); as e) {
         <p class="empty" role="alert">History could not be read: {{ describe(e) }}</p>
-      } @else if (store.entries().length === 0 && !store.loading()) {
+      } @else if (store.entries().length === 0 && store.loading()) {
+        <p class="visually-hidden">Loading history…</p>
+        <app-skeleton class="loading" [lines]="6" />
+      } @else if (store.entries().length === 0) {
         <p class="empty">
           {{ store.search() ? 'No entries match.' : 'Statements you run appear here.' }}
         </p>
@@ -60,7 +64,9 @@ const PROBLEMS = new Set(['failed', 'timed_out', 'disconnected', 'outcome_unknow
           @for (e of store.entries(); track e.id) {
             <li class="entry">
               <div class="meta">
-                <span class="outcome" [class.problem]="problem(e)">{{ labels[e.outcome] }}</span>
+                <span class="outcome" [class.problem]="problem(e)"
+                  ><app-icon [name]="icons[e.outcome]" [size]="12" /> {{ labels[e.outcome] }}</span
+                >
                 <time [attr.datetime]="iso(e.startedAtMs)">{{ when(e.startedAtMs) }}</time>
                 <span>{{ duration(e.durationMs) }}</span>
                 @if (e.rows > 0) {
@@ -184,6 +190,9 @@ const PROBLEMS = new Set(['failed', 'timed_out', 'disconnected', 'outcome_unknow
       font-variant-numeric: tabular-nums;
     }
     .outcome {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
       color: var(--text);
       font-weight: 600;
     }
@@ -222,6 +231,9 @@ const PROBLEMS = new Set(['failed', 'timed_out', 'disconnected', 'outcome_unknow
       flex-wrap: wrap;
       gap: var(--space-1);
     }
+    .loading {
+      margin: var(--space-2) var(--space-3);
+    }
     .more {
       margin: var(--space-2) var(--space-3);
     }
@@ -237,6 +249,7 @@ export class QueryHistory implements OnInit {
   private readonly connections = inject(ConnectionsStore);
   private readonly dialog = inject(AppDialog);
   protected readonly labels = PHASE_LABELS;
+  protected readonly icons = PHASE_ICONS;
   protected readonly notice = signal<{ text: string; error?: boolean } | null>(null);
 
   ngOnInit(): void {

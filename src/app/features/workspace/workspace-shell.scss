@@ -104,6 +104,9 @@
 }
 
 .phase {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--text-muted);
   font-size: var(--font-size-sm);
 
@@ -234,4 +237,43 @@
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: var(--font-size-xs);
+}
+
+.reload-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  background: var(--surface-2);
+  font-size: var(--font-size-sm);
+
+  &.subtle {
+    border-left-color: var(--accent);
+  }
+
+  p {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  ul {
+    flex-basis: 100%;
+    margin: 0;
+    padding-left: var(--space-4);
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
 }

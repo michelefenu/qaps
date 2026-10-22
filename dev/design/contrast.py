@@ -23,7 +23,11 @@ PAIRS = [
     ("syntax-operator", "surface-1", 4.5), ("syntax-function", "surface-1", 4.5),
     ("syntax-type", "surface-1", 4.5), ("syntax-constant", "surface-1", 4.5),
     ("accent-fg", "surface-0", 4.5), ("danger", "surface-0", 4.5),
-] + [(f"env-{e}", "surface-1", 4.5) for e in ("local", "dev", "staging", "prod")] \
+    # B18: banners and result/toolbar bars (surface-2), status bar and sidebar chrome (surface-0).
+    # accent-soft backs the matched bracket and the selected completion: both use `text`.
+    ("danger", "surface-2", 4.5), ("text-muted", "surface-0", 4.5), ("focus", "surface-0", 3.0),
+    ("text", "surface-2", 4.5), 
+] + [(f"env-{e}", bg, 4.5) for e in ("local", "dev", "staging", "prod") for bg in ("surface-0", "surface-1", "surface-2")] \
   + [("env-text", f"env-{e}", 4.5) for e in ("local", "dev", "staging", "prod")]
 
 

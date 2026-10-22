@@ -373,6 +373,11 @@ impl Sessions {
         Ok(session)
     }
 
+    /// Every open session's id.
+    pub fn ids(&self) -> Vec<String> {
+        self.lock().keys().cloned().collect()
+    }
+
     pub async fn close(&self, id: &str) -> bool {
         let session = self.lock().remove(id);
         match session {

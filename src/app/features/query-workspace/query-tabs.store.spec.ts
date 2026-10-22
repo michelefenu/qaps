@@ -170,6 +170,30 @@ describe('QueryTabsStore', () => {
     });
   });
 
+  it('restores tabs with unsaved text after a renderer reload', async () => {
+    const first = setup({ list: async () => [draft('a', 'SELECT 1')] }).store;
+    await first.restore();
+    first.setText('a', 'SELECT 1 -- edited');
+    const b = first.add();
+    first.setText(b.id, 'UPDATE t SET x = 1');
+    await new Promise((r) => setTimeout(r, 350));
+
+    // The page reloads: a fresh store, same sessionStorage; drafts are not read.
+    TestBed.resetTestingModule();
+    const list = vi.fn(async () => [draft('a', 'SELECT 1')]);
+    const again = setup({ list }).store;
+    await again.restore();
+    expect(list).not.toHaveBeenCalled();
+    expect(again.tabs().map((t) => [t.id, t.text])).toEqual([
+      ['a', 'SELECT 1 -- edited'],
+      [b.id, 'UPDATE t SET x = 1'],
+    ]);
+    expect(again.selectedId()).toBe(b.id);
+    expect(again.isDirty(again.tabs()[0])).toBe(true);
+    expect(again.recovered()).toBe(true);
+    expect(again.tabs()[0].session).toEqual({ status: 'none' });
+  });
+
   it('unbinds tabs whose profile was deleted and deletes saved drafts on close', async () => {
     const del = vi.fn(async () => true);
     const { store, profiles } = setup({ list: async () => [draft('a', 'x', 'p2')], delete: del });

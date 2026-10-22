@@ -38,6 +38,7 @@ import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
 import { Profile, ProfilesIpc, toProfileInput } from '../../core/ipc/profiles.ipc';
 import { SessionInfo } from '../../core/ipc/explorer.ipc';
+import { QueryIpc, RunningQuery } from '../../core/ipc/query.ipc';
 import { QueryTabsStore, TabMessage } from '../query-workspace/query-tabs.store';
 import { QueryResults } from '../query-workspace/query-results';
 import { QueryRunsStore } from '../query-workspace/query-runs.store';
@@ -46,11 +47,14 @@ import {
   describeTruncation,
   formatElapsed,
   isActive,
+  PHASE_ICONS,
   PHASE_LABELS,
 } from '../query-workspace/query-state';
 import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
+import { ShortcutsDialog } from './shortcuts';
+import { Announcer } from '../../core/a11y/announcer';
 import { confirmRun } from '../query-workspace/run-confirm-dialog';
 import { contextFrom } from '../query-workspace/diagnostics';
 import { TabMessages } from '../query-workspace/tab-messages';
@@ -65,6 +69,9 @@ const RESULT_TABS: TabItem[] = [
   { id: 'messages', label: 'Messages' },
   { id: 'info', label: 'Query info' },
 ];
+
+/** How often statements left by a previous page are checked for their end. */
+const ORPHAN_POLL_MS = 1000;
 
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -99,6 +106,9 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
 export class WorkspaceShell implements OnInit {
   private readonly ipc = inject(AppIpc);
   private readonly profilesIpc = inject(ProfilesIpc);
+  private readonly queryIpc = inject(QueryIpc);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly announcer = inject(Announcer);
   private readonly dialog = inject(AppDialog);
   private readonly layout = inject(LayoutPrefsService);
   protected readonly explorer = inject(ExplorerStore);
@@ -179,6 +189,7 @@ export class WorkspaceShell implements OnInit {
     return parts.join(' · ');
   });
   protected readonly phaseLabels = PHASE_LABELS;
+  protected readonly phaseIcons = PHASE_ICONS;
   protected readonly describeTruncation = describeTruncation;
   protected readonly currentTab = this.queryTabs.current;
   /** The current tab's bound profile, if it still exists. */
@@ -198,6 +209,10 @@ export class WorkspaceShell implements OnInit {
   protected readonly needsReconnect = computed(
     () => this.currentTab()?.session.status === 'discarded',
   );
+  /** Statements a previous page left running (renderer reload, B18). */
+  protected readonly orphans = signal<
+    (RunningQuery & { state: 'running' | 'stopping' | 'ended' })[]
+  >([]);
   /** A protected-run confirmation is open. */
   private confirming = false;
 
@@ -208,6 +223,20 @@ export class WorkspaceShell implements OnInit {
         : new ResizeObserver(([entry]) => this.splitHeight.set(entry.contentRect.height || 600));
     queueMicrotask(() => observer?.observe(this.split().nativeElement));
     inject(DestroyRef).onDestroy(() => observer?.disconnect());
+
+    // Announce the current tab's active states once each; terminal states are
+    // announced by `run` with the outcome's wording.
+    let announced: string | null = null;
+    effect(() => {
+      const run = this.currentRun();
+      const phase = run?.phase ?? 'idle';
+      const key = `${this.queryTabs.selectedId()} ${phase}`;
+      if (key === announced) return;
+      announced = key;
+      if (phase === 'connecting' || phase === 'running' || phase === 'cancellation_requested') {
+        untracked(() => this.announcer.announce(PHASE_LABELS[phase]));
+      }
+    });
 
     // Show the selected tab's document; text edits don't re-run this.
     effect(() => {
@@ -221,6 +250,7 @@ export class WorkspaceShell implements OnInit {
   async ngOnInit(): Promise<void> {
     void this.queryTabs.restore();
     if (this.browserPreview) return;
+    void this.adoptPreviousPage();
     try {
       this.version.set(await this.ipc.appVersion());
     } catch (err) {
@@ -238,6 +268,57 @@ export class WorkspaceShell implements OnInit {
 
   protected resizeEditor(fraction: number): void {
     this.layout.update({ editorFraction: fraction });
+  }
+
+  /**
+   * Renderer reload (B18, UX_SPEC §8): the previous page's sessions are closed, and
+   * statements it left running are listed as still running, never as finished, with
+   * Stop. They are followed until they end; History has their outcome.
+   */
+  private async adoptPreviousPage(): Promise<void> {
+    let running: RunningQuery[];
+    try {
+      running = await this.queryIpc.rendererReset();
+    } catch {
+      return;
+    }
+    if (running.length === 0) return;
+    this.orphans.set(running.map((q) => ({ ...q, state: 'running' })));
+    this.announcer.announce(
+      `${running.length} ${running.length === 1 ? 'statement' : 'statements'} from before the reload still running`,
+      'assertive',
+    );
+    const timer = setInterval(async () => {
+      const still = new Set(
+        (await this.queryIpc.listRunning().catch(() => [])).map((q) => q.queryId),
+      );
+      this.orphans.update((list) =>
+        list.map((o) => (still.has(o.queryId) ? o : { ...o, state: 'ended' })),
+      );
+      if (this.orphans().every((o) => o.state === 'ended')) clearInterval(timer);
+    }, ORPHAN_POLL_MS);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
+  }
+
+  protected async stopOrphan(queryId: string): Promise<void> {
+    this.orphans.update((list) =>
+      list.map((o) =>
+        o.queryId === queryId && o.state === 'running' ? { ...o, state: 'stopping' } : o,
+      ),
+    );
+    await this.queryIpc.cancel(queryId).catch(() => false);
+  }
+
+  protected dismissOrphans(): void {
+    this.orphans.set([]);
+  }
+
+  protected profileName(id: string): string {
+    return this.connections.profiles().find((p) => p.id === id)?.name ?? 'a deleted connection';
+  }
+
+  protected openShortcuts(): void {
+    this.dialog.open(ShortcutsDialog, { label: 'Keyboard shortcuts', data: isMac() });
   }
 
   protected openSettings(): void {
@@ -362,6 +443,7 @@ export class WorkspaceShell implements OnInit {
     );
     if ('category' in session) {
       this.runs.reject(tab.id, session);
+      this.announcer.announce(connectMessage(session, profile).title, 'assertive');
       this.queryTabs.addMessage(tab.id, {
         ...connectMessage(session, profile),
         context: contextFrom(profile, null, null),
@@ -372,6 +454,11 @@ export class WorkspaceShell implements OnInit {
     const result = await this.runs.start(tab.id, session, check.sql, confirmed);
     const message = describeRun(result, profile.queryTimeoutMs);
     if (message) {
+      const where = this.queryTabs.selectedId() === tab.id ? '' : `${tab.title}: `;
+      this.announcer.announce(
+        where + message.title,
+        message.severity === 'error' ? 'assertive' : 'polite',
+      );
       this.queryTabs.addMessage(tab.id, {
         ...message,
         error: result.error ?? result.cancel?.error,
@@ -497,6 +584,28 @@ export class WorkspaceShell implements OnInit {
     if (mod && event.key.toLowerCase() === 'l') {
       event.preventDefault();
       this.editor()?.focus();
+      return;
+    }
+    // B18: Stop, new tab, sidebar and the shortcut list (SHORTCUTS).
+    if (mod && event.key === '.') {
+      event.preventDefault();
+      this.stop();
+      return;
+    }
+    if (mod && !event.shiftKey && event.key.toLowerCase() === 't') {
+      event.preventDefault();
+      this.addTab();
+      queueMicrotask(() => this.editor()?.focus());
+      return;
+    }
+    if (mod && !event.shiftKey && event.key.toLowerCase() === 'b') {
+      event.preventDefault();
+      this.toggleSidebar();
+      return;
+    }
+    if (mod && event.key === '/') {
+      event.preventDefault();
+      this.openShortcuts();
       return;
     }
     if (event.key !== 'F6') return;

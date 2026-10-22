@@ -70,8 +70,10 @@ const editorTheme = EditorView.theme({
   },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--surface-2) 60%, transparent)' },
   '.cm-activeLineGutter': { backgroundColor: 'var(--surface-2)', color: 'var(--text)' },
+  // Text colour, not the operator colour: that is 3.8:1 on accent-soft in Light (B18).
   '&.cm-focused .cm-matchingBracket': {
     backgroundColor: 'var(--accent-soft)',
+    color: 'var(--text)',
     outline: '1px solid var(--accent)',
   },
   '.cm-tooltip': {

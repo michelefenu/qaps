@@ -9,6 +9,14 @@ export interface StartedQuery {
   streamId: number;
 }
 
+/** Mirrors `commands::query::RunningQuery` (B18). */
+export interface RunningQuery {
+  queryId: string;
+  sessionId: string;
+  profileId: string;
+  startedAtMs: number;
+}
+
 /** Mirrors `streaming::StreamLimits`; omitted fields take the backend's defaults. */
 export interface StreamLimits {
   batchRows: number;
@@ -50,6 +58,26 @@ export class QueryIpc {
         onEvent: channel,
       });
       return { started, consumer };
+    } catch (err) {
+      throw toAppError(err, 'execute');
+    }
+  }
+
+  /**
+   * A new page started (B18): closes the previous page's idle sessions and lists the
+   * statements still running on its other sessions.
+   */
+  async rendererReset(): Promise<RunningQuery[]> {
+    try {
+      return await invoke<RunningQuery[]>('renderer_reset');
+    } catch (err) {
+      throw toAppError(err, 'execute');
+    }
+  }
+
+  async listRunning(): Promise<RunningQuery[]> {
+    try {
+      return await invoke<RunningQuery[]>('query_list_running');
     } catch (err) {
       throw toAppError(err, 'execute');
     }

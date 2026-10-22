@@ -1,4 +1,5 @@
 import { AppError } from '../../core/errors/app-error';
+import { IconName } from '../../shared/ui/icon';
 import { describeError } from '../../core/errors/error-messages';
 import { ColumnInfo } from '../../core/ipc/cell-value';
 import {
@@ -235,6 +236,22 @@ export function describeTruncation(t: Truncation): string {
       : '')
   );
 }
+
+/** Icon for each state, shown with its label: never colour alone (UX_SPEC §8). */
+export const PHASE_ICONS: Record<QueryPhase, IconName> = {
+  idle: 'dots',
+  connecting: 'refresh',
+  ready: 'dots',
+  running: 'play',
+  receiving: 'play',
+  cancellation_requested: 'stop',
+  cancelled: 'stop',
+  timed_out: 'clock',
+  succeeded: 'check',
+  failed: 'alert',
+  disconnected: 'power',
+  outcome_unknown: 'question',
+};
 
 /** `mm:ss.cc`, as in the toolbar mock-up (UX_SPEC §2). */
 export function formatElapsed(ms: number): string {

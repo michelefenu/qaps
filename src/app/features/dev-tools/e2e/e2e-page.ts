@@ -400,6 +400,34 @@ export class E2ePage implements OnInit {
     );
   }
 
+  /**
+   * B18: what a reloaded page finds. An idle session is closed at once; a statement
+   * still running is listed (not reported finished), and its session is closed when
+   * the statement ends.
+   */
+  private async reloadChecks(profileId: string): Promise<void> {
+    const idle = await this.explorer.sessionOpen(profileId);
+    const busy = await this.explorer.sessionOpen(profileId);
+    const sleeping = this.query(profileId, busy.sessionId, 'SELECT SLEEP(2)', undefined, true);
+    await new Promise((r) => setTimeout(r, 300));
+    const running = await this.queries.rendererReset();
+    this.record(
+      'renderer reset lists the running statement and closes idle sessions',
+      running.length === 1 &&
+        running[0].sessionId === busy.sessionId &&
+        !(await this.explorer.sessionClose(idle.sessionId)),
+      running,
+    );
+    const { run } = await sleeping;
+    await new Promise((r) => setTimeout(r, 200));
+    this.record(
+      'the orphaned session closes when its statement ends',
+      run.phase === 'succeeded' &&
+        (await this.queries.listRunning()).length === 0 &&
+        !(await this.explorer.sessionClose(busy.sessionId)),
+    );
+  }
+
   private record(name: string, ok: boolean, detail?: unknown): void {
     this.steps.update((s) => [...s, { name, ok, detail }]);
   }
@@ -593,6 +621,7 @@ export class E2ePage implements OnInit {
       'closed session id is gone',
       !(await this.explorer.sessionClose(session.sessionId)),
     );
+    await this.reloadChecks(id);
 
     // B12: a draft bound to the profile, unbound when the profile goes.
     const tabId = crypto.randomUUID();

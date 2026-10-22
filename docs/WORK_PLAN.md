@@ -244,13 +244,23 @@ Rules for every batch:
 
 ## B18 — Accessibility + polish
 **Depends on:** B16, B17
-- [ ] Full keyboard path through all P0 flows; documented shortcuts
-- [ ] Live-region announcements for state changes (not per batch)
-- [ ] Empty states, loading skeletons, reduced motion
-- [ ] Contrast check both themes; text+icon for states and environments
-- [ ] Renderer reload: restore drafts; never claim an unfinished query finished
+- [x] Full keyboard path through all P0 flows; documented shortcuts
+- [x] Live-region announcements for state changes (not per batch)
+- [x] Empty states, loading skeletons, reduced motion
+- [x] Contrast check both themes; text+icon for states and environments
+- [x] Renderer reload: restore drafts; never claim an unfinished query finished
 
 **Verify:** usability tasks from PRODUCT_SPEC §6 completed keyboard-only on one OS, smoke-checked on others.
+
+*Manual keyboard run (needs a person: the terminal can't send keystrokes, D028).* With the mouse untouched, in `npx tauri dev` against the compose DB:
+1. `F6` to the sidebar → New connection (Tab to it, Enter) → fill the form, Test, Save. Every field is reachable with Tab, the focus ring is visible, and Escape closes the dialog.
+2. In the schema tree, use the arrows to expand the connection → `threshold_test` → Tables → `codec_values` → columns.
+3. `Mod+T` → choose the connection in the toolbar's Connection select → type `SELECT * FROM codec_values` → `Mod+Enter`. Results appear; `F6` to the results; arrows move cells; `Mod+C` copies a cell.
+4. Type `SELECT SLEEP(30)` → `Mod+Enter` → `Mod+.`. The state goes Stopping… → "Query cancelled by MySQL". Escape does nothing to the query.
+5. `F6` to the results → arrow to Messages → Details opens with Enter/Space → Copy diagnostics… → Tab through its options → Escape.
+6. `F6` to the sidebar → arrow to History → Tab to "Open in new tab" → Enter. A new tab holds the SQL and nothing runs.
+7. `Mod+/` lists the shortcuts; `Mod+B` hides and shows the sidebar.
+8. With VoiceOver on (Cmd+F5): a run announces "Running…" and then its outcome once, with no counting while rows arrive.
 
 ---
 

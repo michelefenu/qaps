@@ -26,13 +26,13 @@ import { LoggedMessage, QueryTab } from './query-tabs.store';
         <button appButton size="sm" variant="ghost" (click)="clear.emit()">Clear messages</button>
       </div>
       <ol class="log" aria-label="Messages">
-        @for (m of newestFirst(); track m.id; let first = $first) {
-          <li
-            class="message"
-            [class.error]="m.severity === 'error'"
-            [attr.role]="first ? (m.severity === 'error' ? 'alert' : 'status') : null"
-          >
+        @for (m of newestFirst(); track m.id) {
+          <!-- No live roles here: the shell announces each outcome once (B18). -->
+          <li class="message" [class.error]="m.severity === 'error'">
             <p class="message-title">
+              @if (m.severity === 'error') {
+                <app-icon name="alert" [size]="12" /><span class="visually-hidden">Error:</span>
+              }
               <time [attr.datetime]="iso(m.at)">{{ time(m.at) }}</time>
               {{ m.title }}
             </p>

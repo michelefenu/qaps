@@ -113,14 +113,25 @@ Details: MySQL error code, SQLSTATE, server message and failed phase. Only show 
 
 ## 6. Keyboard interaction baseline
 
-- `Ctrl+Enter`: run selected SQL; if no selection, run the editor content as one statement.
-- `Ctrl+S`: save query draft locally (where applicable).
-- `Ctrl+L`: focus editor; verify no conflict with the underlying webview/platform before finalising.
-- `Ctrl+K`: open command/search palette only if the MVP includes it; otherwise reserve for a later release.
-- `Esc`: close transient popovers/dialogs; it must not silently cancel a query without confirmation.
-- Stop has a visible toolbar action as well as a documented shortcut if one is added.
+Shortcuts as built (B18; the in-app list is `Mod+/`, from `features/workspace/shortcuts.ts`). `Mod` is Cmd on macOS and Ctrl on Linux and Windows.
 
-Final shortcut choices must be verified on supported Linux desktop environments, macOS (Cmd mapping) and Windows and should not conflict with CodeMirror defaults.
+| Keys | Action |
+|---|---|
+| `Mod+Enter` | Run the selection; if no selection, the whole editor as one statement |
+| `Mod+.` | Stop the running statement |
+| `Mod+S` | Save the tab as a local draft |
+| `Mod+T` | New query tab |
+| `Mod+L` | Focus the editor |
+| `Mod+B` | Show or hide the sidebar |
+| `F6` / `Shift+F6` | Next / previous region (header, sidebar, editor, results, status) |
+| `←` `→` `Home` `End` | Move between tabs in a tab strip; `Delete` closes the focused query tab |
+| Arrow keys | Move in the schema tree and the results grid |
+| `Mod+C` / `Mod+Shift+C` | In results: copy the selected rows (else the focused cell) / the focused row |
+| `Escape` | Close a dialog or popup; never stops a query |
+| `Mod+/` | Show the shortcut list |
+
+- `Ctrl+K` stays reserved for a later command palette.
+- Shortcuts don't clash with CodeMirror's default keymap. They still need a real-key check on each OS (D010).
 
 ## 7. Dialogs and confirmations
 

@@ -126,7 +126,8 @@ describe('QueryHistory panel', () => {
     ]);
     expect(r.el.textContent).toContain('deleted');
     expect(r.el.textContent).toContain('SQL text not kept');
-    expect(r.el.querySelector('.outcome.problem')?.textContent).toBe('Outcome unknown');
+    expect(r.el.querySelector('.outcome.problem')?.textContent?.trim()).toBe('Outcome unknown');
+    expect(r.el.querySelector('.outcome.problem app-icon')).not.toBeNull();
     expect(r.button(/^Open in a new tab/, 1).disabled).toBe(true);
     r.button(/^Open in a new tab/).click();
     const tab = r.tabs.current()!;

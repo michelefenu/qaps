@@ -24,6 +24,13 @@
       }
     </span>
     <span class="spacer"></span>
+    <button
+      appIconButton
+      [label]="'Keyboard shortcuts (' + modKey + '+/)'"
+      (click)="openShortcuts()"
+    >
+      <app-icon name="keyboard" />
+    </button>
     <button appIconButton label="Settings" (click)="openSettings()">
       <app-icon name="gear" />
     </button>
@@ -65,6 +72,49 @@
     }
 
     <main class="workspace" aria-label="Query workspace">
+      @if (orphans().length > 0) {
+        <div class="reload-banner" role="region" aria-label="Statements from before the reload">
+          <p>
+            <app-icon name="alert" [size]="14" />
+            The window reloaded while statements were running. Their results can't be shown here;
+            each outcome is recorded in History when it ends.
+          </p>
+          <ul>
+            @for (o of orphans(); track o.queryId) {
+              <li>
+                <span class="mono">{{ o.queryId.slice(0, 8) }}</span> on
+                {{ profileName(o.profileId) }} ·
+                @switch (o.state) {
+                  @case ('running') {
+                    still running
+                    <button appButton size="sm" variant="danger" (click)="stopOrphan(o.queryId)">
+                      Stop
+                    </button>
+                  }
+                  @case ('stopping') {
+                    stopping…
+                  }
+                  @case ('ended') {
+                    ended (see History for the outcome)
+                  }
+                }
+              </li>
+            }
+          </ul>
+          <button appButton size="sm" variant="ghost" (click)="dismissOrphans()">Dismiss</button>
+        </div>
+      }
+      @if (queryTabs.recovered()) {
+        <div class="reload-banner subtle" role="status">
+          <p>
+            The window reloaded; unsaved editor text was kept. Save tabs with {{ modKey }}+S to keep
+            them after quitting.
+          </p>
+          <button appButton size="sm" variant="ghost" (click)="queryTabs.recovered.set(false)">
+            Dismiss
+          </button>
+        </div>
+      }
       <app-tab-strip
         label="Query tabs"
         idPrefix="query"
@@ -160,7 +210,9 @@
               <span class="spacer"></span>
               @if (currentRun(); as run) {
                 @if (run.phase !== 'idle') {
-                  <span class="phase" [attr.data-phase]="run.phase" role="status">
+                  <!-- Announced by the shell's live region, not here (once per state). -->
+                  <span class="phase" [attr.data-phase]="run.phase">
+                    <app-icon [name]="phaseIcons[run.phase]" [size]="12" />
                     {{ phaseLabels[run.phase] }}
                   </span>
                 }
@@ -292,10 +344,19 @@
     </main>
   </div>
 
+  <!-- The app's only live regions for query state (B18): one message per change. -->
+  <div class="visually-hidden" aria-live="polite" aria-atomic="true">
+    {{ announcer.polite() }}
+  </div>
+  <div class="visually-hidden" aria-live="assertive" aria-atomic="true">
+    {{ announcer.assertive() }}
+  </div>
+
   <footer class="status" data-region tabindex="-1" aria-label="Status">
     <span>{{ statusText() }}</span>
     @if (queryStatus(); as q) {
-      <span class="query-status" aria-live="polite">{{ q }}</span>
+      <!-- Not a live region: it ticks with the clock. State changes are announced once. -->
+      <span class="query-status">{{ q }}</span>
     }
     <span class="spacer"></span>
     @if (browserPreview) {
