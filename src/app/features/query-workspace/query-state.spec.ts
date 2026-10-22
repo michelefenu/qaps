@@ -236,3 +236,34 @@ describe('formatElapsed', () => {
     expect(formatElapsed(61_239)).toBe('01:01.23');
   });
 });
+
+describe('result cap', () => {
+  it('records the truncation, its progress and the final discarded count', () => {
+    const r = run(
+      ...started,
+      msg({ kind: 'columns', resultIndex: 0, columns: [], elapsedMs: 1 }),
+      msg({ kind: 'batch', seq: 0, rows: [], rowsTotal: 100_000 }),
+      msg({
+        kind: 'truncated',
+        reason: 'rows',
+        rowsRetained: 100_000,
+        bytesRetained: 5_000_000,
+        maxRows: 100_000,
+        maxBytes: 32 * 1024 * 1024,
+      }),
+      msg({ kind: 'discarding', rowsDiscarded: 10_000 }),
+    );
+    expect(r.phase).toBe('receiving');
+    expect(r.truncation).toMatchObject({
+      reason: 'rows',
+      rowsRetained: 100_000,
+      rowsDiscarded: 10_000,
+    });
+    const done = reduce(r, ended('succeeded', { rows: 100_000, rowsDiscarded: 12_345 }));
+    expect(done.truncation?.rowsDiscarded).toBe(12_345);
+    expect(describeRun(done, null)!.detail).toContain(
+      'only the first 100,000 rows kept (row limit 100,000) · 12,345 more read and discarded',
+    );
+    expect(run(...started, ended('succeeded')).truncation).toBeNull();
+  });
+});

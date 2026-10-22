@@ -1,27 +1,48 @@
-import { Component, ElementRef, inject } from '@angular/core';
+import { Component, ElementRef, inject, input, signal } from '@angular/core';
 import { AgGridAngular } from 'ag-grid-angular';
 import {
   CellClassParams,
+  CellFocusedEvent,
   ClientSideRowModelApiModule,
   ClientSideRowModelModule,
   ColDef,
   GridApi,
   GridReadyEvent,
+  CellStyleModule,
   ModuleRegistry,
+  RowApiModule,
+  RowSelectionModule,
+  RowSelectionOptions,
   ScrollApiModule,
   themeQuartz,
+  TooltipModule,
   ValueFormatterParams,
 } from 'ag-grid-community';
 import { CellValue, ColumnInfo } from '../../core/ipc/cell-value';
 import { cellClasses, cellText } from './cell-display';
+import { RowSource } from './copy-export';
 
 ModuleRegistry.registerModules([
   ClientSideRowModelModule,
   ClientSideRowModelApiModule,
   ScrollApiModule,
+  RowSelectionModule,
+  RowApiModule,
+  // `cellClass` (NULL/empty/partial styling) and `headerTooltip` (column types) are
+  // ignored without these; found in B15 from AG Grid's console errors.
+  CellStyleModule,
+  TooltipModule,
 ]);
 
 type Row = CellValue[];
+
+/** Checkbox selection for copying rows (B15); click selects too, Shift/Ctrl extend. */
+const SELECTION: RowSelectionOptions<Row> = {
+  mode: 'multiRow',
+  checkboxes: true,
+  headerCheckbox: true,
+  enableClickSelection: true,
+};
 
 /** Upper bound between flushes when requestAnimationFrame does not fire. */
 const FLUSH_FALLBACK_MS = 250;
@@ -63,16 +84,26 @@ const theme = themeQuartz.withParams({
     [rowData]="[]"
     [suppressFieldDotNotation]="true"
     [animateRows]="false"
+    [rowSelection]="selectable() ? selection : undefined"
     (gridReady)="onGridReady($event)"
+    (selectionChanged)="selectedCount.set(api?.getSelectedNodes()?.length ?? 0)"
+    (cellFocused)="onCellFocused($event)"
   />`,
   styleUrl: './results-grid.scss',
 })
 export class ResultsGrid {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly theme = theme;
+  protected readonly selection = SELECTION;
   protected columnDefs: ColDef<Row>[] = [];
+  /** Row checkboxes and click selection (the query results view; not the B06 lab). */
+  readonly selectable = input(false);
+  readonly selectedCount = signal(0);
+  /** The focused data cell, by displayed row index and column index. */
+  readonly focused = signal<{ rowIndex: number; column: number } | null>(null);
 
-  private api: GridApi<Row> | null = null;
+  protected api: GridApi<Row> | null = null;
+  private columns: ColumnInfo[] = [];
   private readonly ready: Promise<GridApi<Row>>;
   private resolveReady!: (api: GridApi<Row>) => void;
   private pending: Row[] = [];
@@ -100,6 +131,9 @@ export class ResultsGrid {
     this.pending = [];
     this.flushWaiters();
     this.count = 0;
+    this.columns = columns;
+    this.selectedCount.set(0);
+    this.focused.set(null);
     this.columnDefs = columns.map((column, index) => ({
       colId: String(index),
       headerName: column.name,
@@ -114,6 +148,40 @@ export class ResultsGrid {
     }));
     api.setGridOption('columnDefs', this.columnDefs);
     api.setGridOption('rowData', []);
+  }
+
+  /** Loaded rows in display order, for export. */
+  source(): RowSource {
+    return {
+      columns: this.columns,
+      count: this.api?.getDisplayedRowCount() ?? 0,
+      rowAt: (i) => this.api?.getDisplayedRowAtIndex(i)?.data,
+    };
+  }
+
+  /** Selected rows in display order. */
+  selectedRows(): Row[] {
+    return (this.api?.getSelectedNodes() ?? [])
+      .filter((n) => n.data !== undefined && n.rowIndex !== null)
+      .sort((a, b) => a.rowIndex! - b.rowIndex!)
+      .map((n) => n.data!);
+  }
+
+  /** The focused cell's row and column, if a data cell has focus. */
+  focusedCell(): { row: Row; column: number } | null {
+    const f = this.focused();
+    const row = f ? this.api?.getDisplayedRowAtIndex(f.rowIndex)?.data : undefined;
+    return f && row ? { row, column: f.column } : null;
+  }
+
+  protected onCellFocused(event: CellFocusedEvent<Row>): void {
+    const colId = typeof event.column === 'object' ? event.column?.getColId() : event.column;
+    const column = Number(colId);
+    this.focused.set(
+      event.rowIndex !== null && event.rowPinned == null && Number.isInteger(column)
+        ? { rowIndex: event.rowIndex, column }
+        : null,
+    );
   }
 
   /** Queues rows; resolves once they are part of the grid. */

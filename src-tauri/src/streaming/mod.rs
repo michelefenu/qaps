@@ -28,14 +28,23 @@ pub const DEFAULT_BATCH_BYTES: usize = 64 * 1024;
 pub const DEFAULT_CREDITS: usize = 16;
 /// Text/JSON cells longer than this travel as a [`CellValue::Truncated`] preview.
 pub const MAX_CELL_BYTES: usize = 8 * 1024;
+/// Result cap (B15, D024): rows and serialised bytes the grid retains per query.
+pub const DEFAULT_MAX_ROWS: u64 = 100_000;
+pub const DEFAULT_MAX_BYTES: u64 = 32 * 1024 * 1024;
+/// While discarding past the cap, a `discarding` progress message every this many rows.
+pub const DISCARD_PROGRESS_ROWS: u64 = 10_000;
 
-/// Batch and credit limits for one stream.
+/// Batch, credit and result-cap limits for one stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StreamLimits {
     pub batch_rows: usize,
     pub batch_bytes: usize,
     pub credits: usize,
+    /// Rows sent per query; later rows are read from the server and dropped.
+    pub max_rows: u64,
+    /// Serialised row bytes sent per query, likewise.
+    pub max_bytes: u64,
 }
 
 impl Default for StreamLimits {
@@ -44,6 +53,8 @@ impl Default for StreamLimits {
             batch_rows: DEFAULT_BATCH_ROWS,
             batch_bytes: DEFAULT_BATCH_BYTES,
             credits: DEFAULT_CREDITS,
+            max_rows: DEFAULT_MAX_ROWS,
+            max_bytes: DEFAULT_MAX_BYTES,
         }
     }
 }
@@ -55,8 +66,27 @@ impl StreamLimits {
             batch_rows: self.batch_rows.clamp(1, 10_000),
             batch_bytes: self.batch_bytes.clamp(1024, 4 * 1024 * 1024),
             credits: self.credits.clamp(1, 64),
+            max_rows: self.max_rows.clamp(1, 5_000_000),
+            max_bytes: self.max_bytes.clamp(1024 * 1024, 1024 * 1024 * 1024),
         }
     }
+
+    /// No result cap (the IPC bench measures raw throughput).
+    pub fn uncapped(self) -> Self {
+        Self {
+            max_rows: u64::MAX,
+            max_bytes: u64::MAX,
+            ..self
+        }
+    }
+}
+
+/// Which result cap was reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CapReason {
+    Rows,
+    Bytes,
 }
 
 /// Why a cancellation was requested.
@@ -164,6 +194,17 @@ pub enum StreamMessage {
         /// The server reported more warnings than listed.
         truncated: bool,
     },
+    /// The result cap was reached: `rows_retained` rows were sent, and the rest of the
+    /// result is read from the server and dropped (UX_SPEC §5). Sent once per query.
+    Truncated {
+        reason: CapReason,
+        rows_retained: u64,
+        bytes_retained: u64,
+        max_rows: u64,
+        max_bytes: u64,
+    },
+    /// Rows read and dropped since the cap, so far (progress while draining).
+    Discarding { rows_discarded: u64 },
     /// KILL QUERY was accepted; the statement may still be running.
     CancelRequested {
         reason: CancelReason,
@@ -179,6 +220,8 @@ pub enum StreamMessage {
     Ended {
         outcome: Outcome,
         rows: u64,
+        /// Rows read past the result cap and dropped (not in `rows`).
+        rows_discarded: u64,
         batches: u64,
         bytes: u64,
         elapsed_ms: u64,
@@ -377,10 +420,16 @@ pub struct ChannelSink<O: BatchOutput> {
     gate: Arc<CreditGate>,
     drain: Drain,
     batcher: Batcher,
+    limits: StreamLimits,
     next_seq: u64,
     result_index: u32,
     rows: u64,
     bytes: u64,
+    /// Rows and bytes handed to the batcher (sent or about to be), for the cap.
+    accepted_rows: u64,
+    accepted_bytes: u64,
+    capped: bool,
+    discarded: u64,
     warnings: u64,
     started_at: Instant,
     finished_ms: Option<u64>,
@@ -408,10 +457,15 @@ impl<O: BatchOutput> ChannelSink<O> {
             gate,
             drain,
             batcher: Batcher::new(limits),
+            limits,
             next_seq: 0,
             result_index: 0,
             rows: 0,
             bytes: 0,
+            accepted_rows: 0,
+            accepted_bytes: 0,
+            capped: false,
+            discarded: 0,
             warnings: 0,
             started_at: Instant::now(),
             finished_ms: None,
@@ -430,6 +484,11 @@ impl<O: BatchOutput> ChannelSink<O> {
     /// Rows sent to the WebView so far.
     pub fn rows(&self) -> u64 {
         self.rows
+    }
+
+    /// Rows read past the result cap and dropped.
+    pub fn rows_discarded(&self) -> u64 {
+        self.discarded
     }
 
     /// Warnings reported by the server across all result sets.
@@ -455,6 +514,7 @@ impl<O: BatchOutput> ChannelSink<O> {
         let _ = self.output.send(StreamMessage::Ended {
             outcome,
             rows: self.rows,
+            rows_discarded: self.discarded,
             batches: self.next_seq,
             bytes: self.bytes,
             elapsed_ms: self.finished_ms.unwrap_or_else(|| self.elapsed_ms()),
@@ -485,6 +545,23 @@ impl<O: BatchOutput> ChannelSink<O> {
     }
 }
 
+impl<O: BatchOutput> ChannelSink<O> {
+    /// A row past the cap: read (by the caller) and dropped, with throttled progress.
+    fn discard(&mut self) -> Result<(), SinkClosed> {
+        self.discarded += 1;
+        if self.discarded.is_multiple_of(DISCARD_PROGRESS_ROWS) {
+            self.send_discarding()?;
+        }
+        Ok(())
+    }
+
+    fn send_discarding(&self) -> Result<(), SinkClosed> {
+        self.output.send(StreamMessage::Discarding {
+            rows_discarded: self.discarded,
+        })
+    }
+}
+
 impl<O: BatchOutput> RowSink for ChannelSink<O> {
     async fn columns(&mut self, columns: &[ColumnInfo]) -> Result<(), SinkClosed> {
         self.output.send(StreamMessage::Columns {
@@ -498,9 +575,37 @@ impl<O: BatchOutput> RowSink for ChannelSink<O> {
         if self.drain.is_draining() {
             return Ok(());
         }
+        if self.capped {
+            return self.discard();
+        }
         let row: Vec<CellValue> = row.into_iter().map(bound_cell).collect();
         // Serialising plain data into a string cannot fail.
         let raw = serde_json::value::to_raw_value(&row).map_err(|_| SinkClosed)?;
+        let size = raw.get().len() as u64;
+        let reason = if self.accepted_rows >= self.limits.max_rows {
+            Some(CapReason::Rows)
+        } else if self.accepted_bytes.saturating_add(size) > self.limits.max_bytes {
+            Some(CapReason::Bytes)
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            // Everything accepted so far goes out first, so `truncated` follows the
+            // last retained row.
+            self.batcher.flush();
+            self.send_ready().await?;
+            self.capped = true;
+            self.output.send(StreamMessage::Truncated {
+                reason,
+                rows_retained: self.rows,
+                bytes_retained: self.bytes,
+                max_rows: self.limits.max_rows,
+                max_bytes: self.limits.max_bytes,
+            })?;
+            return self.discard();
+        }
+        self.accepted_rows += 1;
+        self.accepted_bytes += size;
         self.batcher.push(raw);
         self.send_ready().await
     }
@@ -513,6 +618,9 @@ impl<O: BatchOutput> RowSink for ChannelSink<O> {
     ) -> Result<(), SinkClosed> {
         self.batcher.flush();
         self.send_ready().await?;
+        if self.capped && !self.discarded.is_multiple_of(DISCARD_PROGRESS_ROWS) {
+            self.send_discarding()?;
+        }
         self.warnings += u64::from(warnings);
         self.output.send(StreamMessage::ResultEnd {
             result_index: self.result_index,
@@ -542,6 +650,7 @@ mod tests {
             batch_rows,
             batch_bytes,
             credits: 2,
+            ..StreamLimits::default()
         }
     }
 
@@ -729,5 +838,76 @@ mod tests {
         sink.end(Outcome::Cancelled, None, None);
         let kinds: Vec<_> = recorded(&out).iter().map(|m| m["kind"].clone()).collect();
         assert_eq!(kinds, ["started", "batch", "ended"]);
+    }
+
+    #[tokio::test]
+    async fn the_row_cap_sends_truncated_once_then_drops_and_counts() {
+        let out = Recorder::default();
+        let gate = Arc::new(CreditGate::new(64));
+        let caps = StreamLimits {
+            max_rows: 5,
+            ..limits(2, 1 << 20)
+        };
+        let mut sink = ChannelSink::start(1, None, out.clone(), Arc::clone(&gate), caps).unwrap();
+        sink.columns(&[]).await.unwrap();
+        for i in 0..(DISCARD_PROGRESS_ROWS + 8) {
+            sink.row(vec![CellValue::Int(i64::try_from(i).unwrap())])
+                .await
+                .unwrap();
+        }
+        sink.result_end(0, 0, None).await.unwrap();
+        assert_eq!(sink.rows(), 5);
+        assert_eq!(sink.rows_discarded(), DISCARD_PROGRESS_ROWS + 3);
+        sink.end(Outcome::Succeeded, None, None);
+        let m = recorded(&out);
+        let kinds: Vec<_> = m.iter().map(|m| m["kind"].as_str().unwrap()).collect();
+        assert_eq!(
+            kinds,
+            [
+                "started",
+                "columns",
+                "batch",
+                "batch",
+                "batch",
+                "truncated",
+                "discarding",
+                "discarding",
+                "resultEnd",
+                "ended"
+            ]
+        );
+        assert_eq!(m[4]["rowsTotal"], 5, "the last retained row is sent first");
+        assert_eq!(m[5]["reason"], "rows");
+        assert_eq!(m[5]["rowsRetained"], 5);
+        assert_eq!(m[6]["rowsDiscarded"], DISCARD_PROGRESS_ROWS);
+        assert_eq!(m[7]["rowsDiscarded"], DISCARD_PROGRESS_ROWS + 3);
+        assert_eq!(m[9]["rows"], 5);
+        assert_eq!(m[9]["rowsDiscarded"], DISCARD_PROGRESS_ROWS + 3);
+    }
+
+    #[tokio::test]
+    async fn the_byte_cap_applies_across_result_sets() {
+        let out = Recorder::default();
+        let gate = Arc::new(CreditGate::new(64));
+        let caps = StreamLimits {
+            max_bytes: 110,
+            ..limits(100, 1 << 20)
+        };
+        let mut sink = ChannelSink::start(1, None, out.clone(), Arc::clone(&gate), caps).unwrap();
+        let big = || vec![CellValue::Text("x".repeat(30))];
+        sink.columns(&[]).await.unwrap();
+        sink.row(big()).await.unwrap(); // 51 bytes
+        sink.row(big()).await.unwrap(); // 102
+        sink.result_end(0, 0, None).await.unwrap();
+        sink.columns(&[]).await.unwrap();
+        sink.row(big()).await.unwrap(); // would be 153: capped
+        sink.row(big()).await.unwrap();
+        sink.result_end(0, 0, None).await.unwrap();
+        assert_eq!((sink.rows(), sink.rows_discarded()), (2, 2));
+        let m = recorded(&out);
+        let truncated = m.iter().find(|m| m["kind"] == "truncated").unwrap();
+        assert_eq!(truncated["reason"], "bytes");
+        assert_eq!(truncated["rowsRetained"], 2);
+        assert_eq!(truncated["bytesRetained"], 102);
     }
 }

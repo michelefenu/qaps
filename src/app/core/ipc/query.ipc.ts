@@ -9,6 +9,15 @@ export interface StartedQuery {
   streamId: number;
 }
 
+/** Mirrors `streaming::StreamLimits`; omitted fields take the backend's defaults. */
+export interface StreamLimits {
+  batchRows: number;
+  batchBytes: number;
+  credits: number;
+  maxRows: number;
+  maxBytes: number;
+}
+
 /** Typed client for `commands::query`. Rejections are always `AppError`s. */
 @Injectable({ providedIn: 'root' })
 export class QueryIpc {
@@ -16,6 +25,7 @@ export class QueryIpc {
    * Starts one statement on the tab's session. Progress goes to `handlers`; the
    * consumer's `done` resolves with the terminal `ended` message. `confirmed` says the
    * user confirmed this run; a protected profile's statement is refused without it.
+   * `limits` overrides `StreamLimits` fields, e.g. the result cap (D024).
    */
   async start(
     sessionId: string,
@@ -23,6 +33,7 @@ export class QueryIpc {
     sql: string,
     handlers: RowStreamHandlers,
     confirmed = false,
+    limits?: Partial<StreamLimits>,
   ): Promise<{ started: StartedQuery; consumer: RowStreamConsumer }> {
     const consumer = new RowStreamConsumer(handlers, (streamId, seq) =>
       invoke<boolean>('stream_ack', { streamId, seq }),
@@ -35,6 +46,7 @@ export class QueryIpc {
         profileId,
         sql,
         confirmed,
+        limits,
         onEvent: channel,
       });
       return { started, consumer };

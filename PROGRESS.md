@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B15 — Results grid + export
-**Next step:** B15, first task: AG Grid fed by batches (transaction append, no full rebuild). The per-tab grid from B13 already appends batches; check that it never rebuilds, then add the row/memory cap.
+**Current batch:** B16 — Query history
+**Next step:** B16, first task: store executions (profile, time, duration, outcome, SQL text unless disabled). M2 is complete; see the B15 log for the open first-rows timing question.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -23,8 +23,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B11 | Sessions + schema explorer | M1 | done | 23dcb55 |
 | B12 | Query tabs + editor | M2 | done | 25acf13 |
 | B13 | Query executor + state machine | M2 | done | 1e6a081 |
-| B14 | Stop, timeouts, failure modes | M2 | done | |
-| B15 | Results grid + export | M2 | todo | |
+| B14 | Stop, timeouts, failure modes | M2 | done | d898a0d |
+| B15 | Results grid + export | M2 | done | |
 | B16 | Query history | M3 | todo | |
 | B17 | Messages, error details, diagnostics, logs | M3 | todo | |
 | B18 | Accessibility + polish | M3 | todo | |
@@ -34,6 +34,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
+- B15: the grid's time to first rows went from 29–40 ms (B06) to 85–114 ms. About 10–15 ms is the newly registered style modules; the rest predates B15 and hasn't been investigated (BENCHMARKS).
+- B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
 - GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
@@ -45,6 +47,13 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B15
+- Added the result cap in Rust: 100k rows / 32 MiB by default, set in Settings. Past it, the rest is drained and dropped before IPC, with `truncated` and `discarding` messages and `ended.rowsDiscarded`. The grid shows a banner that stays until the next run (D024).
+- Added copy (cell, row, selected rows; Ctrl/Cmd+C) as raw-value TSV, and loaded-row CSV export. Rust shows the save dialog and owns the file (partial file, rename on commit), so the WebView gets no new permission. Added `tauri-plugin-dialog`.
+- An OK-only result set no longer clears the grid, a notice names the shown result set when there are several, and each run resets its grid. Found and fixed missing AG Grid `CellStyleModule`/`TooltipModule`: NULL/empty styling and type tooltips were silently off since B06.
+- Verify passed: `/dev/e2e` 45/45 in the release app. A cap of 1,000 out of 2,500 rows → 1,000 kept, 1,500 drained, session usable. A CSV written through the real export commands is byte-exact for DECIMAL(65,30), BIGINT UNSIGNED max, BIGINT min, NULL vs empty string, DATETIME(6) and TIME(6). Rust: 74 unit tests plus `mysql_query` 10/10; frontend 94/94. The 50k-row grid scrolls with p99 18–19 ms and 0–1 jank frames.
+- M2 exit: large results stay responsive and the retained rows are bounded by the cap. Every terminal state is distinct (B14), and cleanup after cancel and protocol errors is covered by the B13/B14 tests. RSS was not measured under the cap.
+
 ### 2026-10-22 — B14
 - A discarded session now needs an explicit **Reconnect** (toolbar and Messages action). Run is refused until then. Reconnect keeps the editor, the outcome message and the received rows, and runs nothing. No Retry action exists anywhere (D023).
 - **Protected profiles** confirm every run in a dialog showing the environment, profile, `user@host:port` and the exact SQL. `query_start` refuses an unconfirmed protected run (`confirmation_required`).

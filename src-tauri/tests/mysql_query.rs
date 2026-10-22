@@ -307,6 +307,7 @@ async fn stop_while_the_renderer_is_stalled_drains_and_ends() {
             batch_rows: 10,
             batch_bytes: 64 * 1024,
             credits: 1,
+            ..StreamLimits::default()
         },
         ..Run::new(ROWS_2500)
     };
@@ -447,4 +448,33 @@ async fn a_connection_lost_mid_write_is_outcome_unknown_and_never_retried() {
         .query_drop("DROP TABLE b14_lost_writes")
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn the_result_cap_keeps_the_first_rows_and_drains_the_rest() {
+    let Some(session) = open().await else { return };
+    let run = Run {
+        limits: StreamLimits {
+            max_rows: 1000,
+            ..StreamLimits::default()
+        },
+        ..Run::new(ROWS_2500)
+    };
+    let m = execute(&session, run, None, real_kill(&session)).await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "succeeded");
+    assert_eq!(
+        (&end["rows"], &end["rowsDiscarded"]),
+        (&1000.into(), &1500.into())
+    );
+    let truncated: Vec<_> = m.iter().filter(|x| x["kind"] == "truncated").collect();
+    assert_eq!(truncated.len(), 1);
+    assert_eq!(truncated[0]["rowsRetained"], 1000);
+    // The last retained row is row 1000, and nothing after it was sent.
+    let last = m.iter().rev().find(|x| x["kind"] == "batch").unwrap();
+    assert_eq!(
+        last["rows"].as_array().unwrap().last().unwrap()[0]["v"],
+        1000
+    );
+    assert_usable(&session).await;
 }

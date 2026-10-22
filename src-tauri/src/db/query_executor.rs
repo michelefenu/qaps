@@ -243,6 +243,7 @@ pub async fn execute<O, C, F>(
             let _ = fallback.send(StreamMessage::Ended {
                 outcome,
                 rows: 0,
+                rows_discarded: 0,
                 batches: 0,
                 bytes: 0,
                 elapsed_ms: ms(started),

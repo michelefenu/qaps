@@ -188,6 +188,7 @@
                 <app-query-results
                   class="tab-results"
                   [tabId]="t.id"
+                  [exportName]="t.title"
                   [hidden]="t.id !== tab.id || selectedResultTab() !== 'results'"
                 />
               }
@@ -238,6 +239,10 @@
                         <dd class="mono">{{ elapsed() }}</dd>
                         <dt>Rows received</dt>
                         <dd>{{ run.rows.toLocaleString('en-US') }}</dd>
+                        @if (run.truncation; as t) {
+                          <dt>Result limit</dt>
+                          <dd>{{ describeTruncation(t) }}</dd>
+                        }
                         @for (r of run.results; track $index) {
                           <dt>Result {{ $index + 1 }}</dt>
                           <dd>

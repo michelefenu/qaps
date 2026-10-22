@@ -9,6 +9,9 @@ export type Outcome =
 
 export type CancelReason = 'stop' | 'deadline';
 
+/** Which result cap was reached (`streaming::CapReason`, D024). */
+export type CapReason = 'rows' | 'bytes';
+
 export interface CancelSummary {
   reason: CancelReason;
   status: 'confirmed' | 'unconfirmed' | 'failed';
@@ -36,12 +39,23 @@ export type StreamMessage =
       elapsedMs: number;
     }
   | { kind: 'warnings'; items: ServerWarning[]; truncated: boolean }
+  | {
+      kind: 'truncated';
+      reason: CapReason;
+      rowsRetained: number;
+      bytesRetained: number;
+      maxRows: number;
+      maxBytes: number;
+    }
+  | { kind: 'discarding'; rowsDiscarded: number }
   | { kind: 'cancelRequested'; reason: CancelReason; elapsedMs: number }
   | { kind: 'cancelFailed'; reason: CancelReason; error: AppError }
   | {
       kind: 'ended';
       outcome: Outcome;
       rows: number;
+      /** Rows read past the result cap and dropped (D024); absent from older streams. */
+      rowsDiscarded?: number;
       batches: number;
       bytes: number;
       elapsedMs: number;

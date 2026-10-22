@@ -1,6 +1,7 @@
 mod commands;
 pub mod db;
 pub mod errors;
+pub mod export;
 pub mod persistence;
 pub mod secrets;
 pub mod streaming;
@@ -16,6 +17,10 @@ pub fn run() {
         .manage(db::connection_manager::Sessions::default())
         .manage(db::metadata::Explorer::default())
         .manage(commands::query::Queries::default())
+        .manage(export::Exports::default())
+        // Used from Rust only (the save dialog for exports); the WebView has no
+        // dialog permission (D024).
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             app.manage(persistence::AppDb::open_in(&data_dir));
@@ -39,6 +44,9 @@ pub fn run() {
         commands::explorer::explorer_columns,
         commands::explorer::session_open,
         commands::explorer::session_close,
+        commands::export::export_csv_begin,
+        commands::export::export_write,
+        commands::export::export_finish,
         commands::profiles::profiles_list,
         commands::profiles::profile_create,
         commands::profiles::profile_update,
@@ -67,6 +75,10 @@ pub fn run() {
             commands::explorer::explorer_columns,
             commands::explorer::session_open,
             commands::explorer::session_close,
+            commands::export::export_csv_begin,
+            commands::export::export_csv_begin_at,
+            commands::export::export_write,
+            commands::export::export_finish,
             commands::profiles::profiles_list,
             commands::profiles::profile_create,
             commands::profiles::profile_update,

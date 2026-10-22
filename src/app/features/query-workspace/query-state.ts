@@ -4,6 +4,7 @@ import { ColumnInfo } from '../../core/ipc/cell-value';
 import {
   CancelReason,
   CancelSummary,
+  CapReason,
   ServerWarning,
   StreamMessage,
 } from '../../core/ipc/row-stream';
@@ -42,6 +43,16 @@ export interface CancelState {
   error?: AppError;
 }
 
+/** The result cap was reached (D024): only the first rows are kept. */
+export interface Truncation {
+  reason: CapReason;
+  rowsRetained: number;
+  maxRows: number;
+  maxBytes: number;
+  /** Read from the server and dropped so far; final once the run ended. */
+  rowsDiscarded: number;
+}
+
 export interface QueryRun {
   phase: QueryPhase;
   queryId: string | null;
@@ -56,6 +67,7 @@ export interface QueryRun {
   warningsTruncated: boolean;
   error: AppError | null;
   cancel: CancelState | null;
+  truncation: Truncation | null;
 }
 
 export type QueryEvent =
@@ -80,6 +92,7 @@ export const IDLE: QueryRun = {
   warningsTruncated: false,
   error: null,
   cancel: null,
+  truncation: null,
 };
 
 const ACTIVE: readonly QueryPhase[] = [
@@ -149,6 +162,21 @@ function onMessage(run: QueryRun, m: StreamMessage, at: number): QueryRun {
     }
     case 'warnings':
       return { ...run, warnings: m.items, warningsTruncated: m.truncated };
+    case 'truncated':
+      return {
+        ...run,
+        truncation: {
+          reason: m.reason,
+          rowsRetained: m.rowsRetained,
+          maxRows: m.maxRows,
+          maxBytes: m.maxBytes,
+          rowsDiscarded: 0,
+        },
+      };
+    case 'discarding':
+      return run.truncation
+        ? { ...run, truncation: { ...run.truncation, rowsDiscarded: m.rowsDiscarded } }
+        : run;
     case 'cancelRequested':
       return {
         ...run,
@@ -170,6 +198,10 @@ function onMessage(run: QueryRun, m: StreamMessage, at: number): QueryRun {
         elapsedMs: m.elapsedMs,
         error: m.error ?? null,
         cancel: m.cancel ?? (run.cancel?.status === 'requested' ? null : run.cancel),
+        truncation: run.truncation && {
+          ...run.truncation,
+          rowsDiscarded: m.rowsDiscarded ?? run.truncation.rowsDiscarded,
+        },
       };
   }
 }
@@ -189,6 +221,20 @@ export const PHASE_LABELS: Record<QueryPhase, string> = {
   disconnected: 'Disconnected',
   outcome_unknown: 'Outcome unknown',
 };
+
+/** One line for the result cap, e.g. "only the first 100,000 rows kept (row limit) · 4,200 more discarded". */
+export function describeTruncation(t: Truncation): string {
+  const limit =
+    t.reason === 'rows'
+      ? `row limit ${t.maxRows.toLocaleString('en-US')}`
+      : `memory limit ${Math.round(t.maxBytes / (1024 * 1024))} MiB`;
+  return (
+    `only the first ${plural(t.rowsRetained, 'row')} kept (${limit})` +
+    (t.rowsDiscarded > 0
+      ? ` · ${t.rowsDiscarded.toLocaleString('en-US')} more read and discarded`
+      : '')
+  );
+}
 
 /** `mm:ss.cc`, as in the toolbar mock-up (UX_SPEC §2). */
 export function formatElapsed(ms: number): string {
@@ -254,6 +300,7 @@ function describeOutcome(run: QueryRun, deadlineMs: number | null): RunMessage |
           ? plural(run.rows, 'row') + ' received'
           : plural(last?.affectedRows ?? 0, 'row') + ' affected',
       ];
+      if (run.truncation) parts.push(describeTruncation(run.truncation));
       if (!hasRows && last?.lastInsertId !== undefined)
         parts.push(`last insert id ${last.lastInsertId}`);
       if (warnings > 0) parts.push(plural(warnings, 'warning'));

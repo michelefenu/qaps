@@ -40,7 +40,13 @@ import { SessionInfo } from '../../core/ipc/explorer.ipc';
 import { QueryTabsStore, TabMessage } from '../query-workspace/query-tabs.store';
 import { QueryResults } from '../query-workspace/query-results';
 import { QueryRunsStore } from '../query-workspace/query-runs.store';
-import { describeRun, formatElapsed, isActive, PHASE_LABELS } from '../query-workspace/query-state';
+import {
+  describeRun,
+  describeTruncation,
+  formatElapsed,
+  isActive,
+  PHASE_LABELS,
+} from '../query-workspace/query-state';
 import { RunRequest, SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
@@ -156,11 +162,13 @@ export class WorkspaceShell implements OnInit {
     const parts = [PHASE_LABELS[run.phase]];
     if (run.results.some((r) => r.columns.length > 0)) {
       parts.push(`${run.rows.toLocaleString('en-US')} ${run.rows === 1 ? 'row' : 'rows'}`);
+      if (run.truncation) parts.push('truncated');
     }
     if (run.startedAt !== null) parts.push(this.elapsed());
     return parts.join(' · ');
   });
   protected readonly phaseLabels = PHASE_LABELS;
+  protected readonly describeTruncation = describeTruncation;
   protected readonly currentTab = this.queryTabs.current;
   /** The current tab's bound profile, if it still exists. */
   protected readonly tabProfile = computed(() => {

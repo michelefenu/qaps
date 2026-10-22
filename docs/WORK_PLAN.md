@@ -209,12 +209,12 @@ Rules for every batch:
 
 ## B15 — Results grid + export
 **Depends on:** B13
-- [ ] AG Grid fed by batches (transaction append, no full rebuild)
-- [ ] Display formatting separate from raw tagged values
-- [ ] Row/memory cap with drain-and-discard + durable truncation banner
-- [ ] Copy cell / row / selected rows (raw values)
-- [ ] CSV export of loaded rows, labelled as such, via save dialog (scoped capability)
-- [ ] Results / Messages / Query info tabs
+- [x] AG Grid fed by batches (transaction append, no full rebuild)
+- [x] Display formatting separate from raw tagged values
+- [x] Row/memory cap with drain-and-discard + durable truncation banner
+- [x] Copy cell / row / selected rows (raw values)
+- [x] CSV export of loaded rows, labelled as such, via save dialog (scoped capability)
+- [x] Results / Messages / Query info tabs
 
 **Verify:** M2 exit criteria pass; 50k rows scroll; cap banner appears; CSV exact for DECIMAL/BIGINT/NULL.
 

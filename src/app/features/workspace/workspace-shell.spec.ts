@@ -13,6 +13,8 @@ import {
 } from '../../core/ipc/row-stream';
 import { ExplorerStore } from '../connections/explorer.store';
 import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
+import { ExportIpc } from '../../core/ipc/export.ipc';
+import { ResultsGrid } from '../results-grid/results-grid';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }));
@@ -235,7 +237,10 @@ describe('WorkspaceShell', () => {
     w.toggle().click();
     await w.settle();
     expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null);
-    expect(w.start).toHaveBeenCalledWith('s1', 'p1', 'SELECT id FROM t', expect.anything(), false);
+    expect(w.start).toHaveBeenCalledWith('s1', 'p1', 'SELECT id FROM t', expect.anything(), false, {
+      maxRows: 100_000,
+      maxBytes: 32 * 1024 * 1024,
+    });
     expect(w.toggle().textContent).toContain('Stop');
     expect(w.status()).toMatch(/^Running…/);
     const id = { name: 'id', table: 't', schema: 'app', dbType: 'INT', kind: 'integer' };
@@ -379,8 +384,96 @@ describe('WorkspaceShell', () => {
         'DELETE FROM orders',
         expect.anything(),
         true,
+        expect.anything(),
       );
       await w.emit(ended('succeeded'));
     }
+  });
+
+  it('keeps a truncation banner, copies raw values and exports loaded rows as CSV', async () => {
+    const written: string[] = [];
+    const exportIpc = {
+      begin: vi.fn(async () => ({ exportId: 'e1', fileName: 'query-2.csv' })),
+      write: vi.fn(async (_id: string, chunk: string) => written.push(chunk)),
+      finish: vi.fn(async () => 42),
+    };
+    TestBed.overrideProvider(ExportIpc, { useValue: exportIpc });
+    const clipboard = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: clipboard },
+      configurable: true,
+    });
+    const w = await workspace();
+    w.type('SELECT d, n FROM t');
+    w.toggle().click();
+    await w.settle();
+    const dec = { ...idColumn, name: 'd', dbType: 'DECIMAL', kind: 'decimal' };
+    const txt = { ...idColumn, name: 'n', dbType: 'VARCHAR', kind: 'text' };
+    await w.emit({ kind: 'columns', resultIndex: 0, columns: [dec, txt] as never, elapsedMs: 1 });
+    await w.emit({
+      kind: 'batch',
+      seq: 0,
+      rows: [
+        [{ t: 'decimal', v: '1.10' }, { t: 'null' }],
+        [
+          { t: 'bigIntStr', v: '18446744073709551615' },
+          { t: 'text', v: '' },
+        ],
+      ],
+      rowsTotal: 2,
+    });
+    await w.emit({
+      kind: 'truncated',
+      reason: 'rows',
+      rowsRetained: 2,
+      bytesRetained: 80,
+      maxRows: 2,
+      maxBytes: 1 << 20,
+    });
+    await w.emit(ended('succeeded', { rows: 2, rowsDiscarded: 5 }));
+    await new Promise((r) => setTimeout(r, 300));
+    await w.settle();
+
+    const view = () => w.el.querySelectorAll('app-query-results')[1] as HTMLElement;
+    expect(view().querySelector('.banner')?.textContent).toContain(
+      'Only the first 2 rows kept (row limit 2) · 5 more read and discarded',
+    );
+    expect(view().querySelector('.banner')?.textContent).toContain('cover the loaded rows only');
+    expect(w.status()).toContain('2 rows · truncated');
+
+    const grids = w.fixture.debugElement.queryAll(By.directive(ResultsGrid));
+    const grid = grids[grids.length - 1].componentInstance as ResultsGrid;
+    (grid as unknown as { api: { selectAll(): void } }).api.selectAll();
+    await w.settle();
+    const button = (label: string) =>
+      Array.from(view().querySelectorAll<HTMLButtonElement>('.bar button')).find((b) =>
+        b.textContent?.includes(label),
+      )!;
+    expect(button('Copy selected').textContent).toContain('(2)');
+    button('Copy selected').click();
+    await w.settle();
+    expect(clipboard).toHaveBeenCalledWith('1.10\tNULL\n18446744073709551615\t');
+    expect(view().querySelector('.feedback')?.textContent).toContain('Copied 2 rows.');
+
+    button('Export loaded rows').click();
+    await w.settle();
+    expect(exportIpc.begin).toHaveBeenCalledWith('query-2');
+    expect(written.join('')).toBe('d,n\r\n1.10,\r\n18446744073709551615,""\r\n');
+    expect(exportIpc.finish).toHaveBeenCalledWith('e1', true);
+    expect(view().querySelector('.feedback')?.textContent).toContain(
+      'Exported 2 loaded rows to query-2.csv (42 B). The result was truncated',
+    );
+
+    // A failed write abandons the file.
+    exportIpc.write.mockRejectedValueOnce({
+      category: 'storage',
+      summary: 'The export file could not be written',
+      phase: 'persist',
+      retrySafety: 'safe',
+    });
+    button('Export loaded rows').click();
+    await w.settle();
+    expect(exportIpc.finish).toHaveBeenLastCalledWith('e1', false);
+    expect(view().querySelector('.feedback')?.textContent).toContain('No file was written');
   });
 });

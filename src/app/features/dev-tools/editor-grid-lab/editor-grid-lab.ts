@@ -15,9 +15,17 @@ interface LabParams {
   credits: number;
   /** 1 = only stream rows into the grid; works without animation frames. */
   loadOnly: number;
+  /** 1 = the query results configuration: row checkboxes and click selection (B15). */
+  selectable: number;
 }
 
-const DEFAULTS: LabParams = { rows: 50_000, columns: 10, credits: 16, loadOnly: 0 };
+const DEFAULTS: LabParams = {
+  rows: 50_000,
+  columns: 10,
+  credits: 16,
+  loadOnly: 0,
+  selectable: 0,
+};
 
 const SAMPLE_SQL = `-- Threshold SQL editor/grid spike (B06)
 SELECT o.id, o.created_at, c.name, SUM(l.amount) AS total

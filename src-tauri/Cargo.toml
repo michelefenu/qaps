@@ -32,6 +32,7 @@ uuid = { version = "1.28.0", features = ["v4"] }
 # OS credential stores (B07, D011): Keychain, Credential Manager, Secret Service (pure-Rust D-Bus).
 keyring-core = "1.0.1"
 zeroize = "1.9.1"
+tauri-plugin-dialog = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }

@@ -5,7 +5,11 @@ import { AppError } from '../../../core/errors/app-error';
 import { DEFAULT_PROFILE, ProfileInput, ProfilesIpc } from '../../../core/ipc/profiles.ipc';
 import { EditorView } from '@codemirror/view';
 import { DraftsIpc } from '../../../core/ipc/drafts.ipc';
-import { QueryIpc } from '../../../core/ipc/query.ipc';
+import { QueryIpc, StreamLimits } from '../../../core/ipc/query.ipc';
+import { ExportIpc } from '../../../core/ipc/export.ipc';
+import { CellValue, ColumnInfo } from '../../../core/ipc/cell-value';
+import { StreamMessage } from '../../../core/ipc/row-stream';
+import { writeCsv } from '../../results-grid/copy-export';
 import { IDLE, QueryEvent, QueryPhase, QueryRun, reduce } from '../../query-workspace/query-state';
 import { ExplorerIpc, SessionInfo } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
@@ -36,6 +40,7 @@ export class E2ePage implements OnInit {
   private readonly explorer = inject(ExplorerIpc);
   private readonly drafts = inject(DraftsIpc);
   private readonly queries = inject(QueryIpc);
+  private readonly exports = inject(ExportIpc);
   private readonly route = inject(ActivatedRoute);
   protected readonly steps = signal<Step[]>([]);
 
@@ -189,6 +194,9 @@ export class E2ePage implements OnInit {
     );
     const after = await this.query(profileId, sessionId, 'SELECT 1');
     this.record('session usable after cancel, timeout and error', after.run.phase === 'succeeded');
+    await this.resultChecks(profileId, sessionId);
+    const afterCap = await this.query(profileId, sessionId, 'SELECT 1');
+    this.record('session usable after a capped result', afterCap.run.phase === 'succeeded');
   }
 
   /**
@@ -223,6 +231,92 @@ export class E2ePage implements OnInit {
     );
     const after = await this.query(profileId, other.sessionId, 'SELECT 1');
     this.record('other session unaffected', after.run.phase === 'succeeded');
+  }
+
+  /** Runs `sql` and keeps its columns, rows and non-batch messages (small results only). */
+  private async collect(
+    profileId: string,
+    sessionId: string,
+    sql: string,
+    limits?: Partial<StreamLimits>,
+  ) {
+    const rows: CellValue[][] = [];
+    const messages: StreamMessage[] = [];
+    let columns: ColumnInfo[] = [];
+    const { consumer } = await this.queries.start(
+      sessionId,
+      profileId,
+      sql,
+      {
+        onMessage: (m) => messages.push(m),
+        onColumns: (_i, c) => (columns = c),
+        onBatch: (batch) => void rows.push(...batch),
+      },
+      false,
+      limits,
+    );
+    const end = await consumer.done;
+    return { end, rows, columns, messages };
+  }
+
+  /** B15: the result cap drains the rest, and CSV export keeps exact values. */
+  private async resultChecks(profileId: string, sessionId: string): Promise<void> {
+    const capped = await this.collect(
+      profileId,
+      sessionId,
+      'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) ' +
+        'SELECT /*+ SET_VAR(cte_max_recursion_depth = 10000) */ i FROM n',
+      // Below the backend's 1 MiB floor, so it is clamped up: rows decide here.
+      { maxRows: 1000, maxBytes: 1 },
+    );
+    const truncated = capped.messages.find((m) => m.kind === 'truncated');
+    this.record(
+      'row cap 1,000 of 2,500: truncated, rest drained, succeeded',
+      capped.end.outcome === 'succeeded' &&
+        capped.rows.length === 1000 &&
+        capped.end.rows === 1000 &&
+        capped.end.rowsDiscarded === 1500 &&
+        truncated?.kind === 'truncated' &&
+        truncated.reason === 'rows' &&
+        truncated.maxBytes === 1024 * 1024,
+      { rows: capped.rows.length, discarded: capped.end.rowsDiscarded, truncated },
+    );
+
+    const codec = await this.collect(
+      profileId,
+      sessionId,
+      'SELECT id, dec_max, dec2, ubig, sbig, dt6, t6, vc, dbl FROM threshold_test.codec_values ORDER BY id',
+    );
+    const dir = await invoke<string | null>('ipc_bench_env', { name: 'THRESHOLD_E2E_EXPORT_DIR' });
+    if (!dir) {
+      this.record('CSV export (THRESHOLD_E2E_EXPORT_DIR not set)', false);
+      return;
+    }
+    const started = await this.exports.beginAt(`${dir}/codec.csv`);
+    const source = {
+      columns: codec.columns,
+      count: codec.rows.length,
+      rowAt: (i: number) => codec.rows[i],
+    };
+    const chunks: string[] = [];
+    await writeCsv(source, (chunk) => {
+      chunks.push(chunk);
+      return this.exports.write(started!.exportId, chunk);
+    });
+    const bytes = await this.exports.finish(started!.exportId, true);
+    const expected =
+      'id,dec_max,dec2,ubig,sbig,dt6,t6,vc,dbl\r\n' +
+      '1,99999999999999999999999999999999999.999999999999999999999999999999,1.10,' +
+      '18446744073709551615,-9223372036854775808,2024-02-29 23:59:59.123456,-838:59:59.000000,"",2.718281828459045\r\n' +
+      '2,,,,,,,,\r\n' +
+      '3,-0.000000000000000000000000000001,0.00,9007199254740991,9007199254740992,' +
+      '1000-01-01 00:00:00.000001,00:00:00.500000,Grüße 🪨 日本,1e-300\r\n';
+    const csv = chunks.join('');
+    this.record(
+      'CSV export exact for DECIMAL/BIGINT/NULL/empty/time',
+      csv === expected && bytes === new TextEncoder().encode(expected).length,
+      { bytes, csv },
+    );
   }
 
   private record(name: string, ok: boolean, detail?: unknown): void {

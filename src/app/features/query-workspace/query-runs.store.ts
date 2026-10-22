@@ -14,9 +14,12 @@ import {
   reduce,
 } from './query-state';
 import { QueryTabsStore } from './query-tabs.store';
+import { ResultLimitsStore } from '../results-grid/result-limits';
 
 /** Where a tab's rows go (its results grid). Calls are made in stream order. */
 export interface ResultSink {
+  /** A new run starts: drop the previous run's rows. */
+  reset(): Promise<void>;
   setColumns(columns: ColumnInfo[]): Promise<void>;
   /** Resolves once the rows are rendered; the batch's credit is returned then. */
   appendRows(rows: CellValue[][]): Promise<void>;
@@ -24,6 +27,7 @@ export interface ResultSink {
 
 /** Drops rows when a tab has no grid attached, so the stream never stalls on it. */
 const NULL_SINK: ResultSink = {
+  reset: async () => undefined,
   setColumns: async () => undefined,
   appendRows: async () => undefined,
 };
@@ -40,6 +44,7 @@ const TICK_MS = 100;
 export class QueryRunsStore {
   private readonly ipc = inject(QueryIpc);
   private readonly tabs = inject(QueryTabsStore);
+  private readonly limits = inject(ResultLimitsStore);
   private readonly sinks = new Map<string, ResultSink>();
 
   readonly runs = signal<Record<string, QueryRun>>({});
@@ -106,7 +111,7 @@ export class QueryRunsStore {
     this.dispatch(tabId, { type: 'ready' });
     const sink = this.sinks.get(tabId) ?? NULL_SINK;
     // One chain per run keeps grid calls in stream order (columns before their rows).
-    let chain: Promise<void> = Promise.resolve();
+    let chain: Promise<void> = sink.reset();
     const serial = (task: () => Promise<void>) => (chain = chain.then(task));
     let end: StreamEnd;
     try {
@@ -129,6 +134,7 @@ export class QueryRunsStore {
           },
         },
         confirmed,
+        this.limits.streamLimits(),
       );
       end = await consumer.done;
     } catch (err) {

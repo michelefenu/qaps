@@ -121,7 +121,7 @@ pub fn ipc_bench_start(
     limits: StreamLimits,
     on_event: Channel<StreamMessage>,
 ) -> u64 {
-    let (spec, limits) = (spec.sanitized(), limits.sanitized());
+    let (spec, limits) = (spec.sanitized(), limits.sanitized().uncapped());
     let (stream_id, gate) = registry.register(limits.credits);
     let running = std::sync::Arc::new(AtomicBool::new(true));
 
