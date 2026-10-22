@@ -135,13 +135,15 @@ Rules for every batch:
 
 ## B09 — Persistence + error contract
 **Depends on:** B07
-- [ ] `persistence/`: rusqlite DB in app-data dir, migration runner, schema v1 (profiles, settings, history placeholder)
-- [ ] Profile store CRUD (no secrets columns)
-- [ ] `errors/`: `AppError` (category, phase, mysqlCode, sqlState, driverMessage, retrySafety, queryId, elapsedMs, suggestion) + mapping from `mysql_async` errors
-- [ ] TS mirror of `AppError` + typed IPC client in `core/`
-- [ ] Unit tests: migrations, CRUD, error classification table
+- [x] `persistence/`: rusqlite DB in app-data dir, migration runner, schema v1 (profiles, settings, history placeholder)
+- [x] Profile store CRUD (no secrets columns)
+- [x] `errors/`: `AppError` (category, phase, mysqlCode, sqlState, driverMessage, retrySafety, queryId, elapsedMs, suggestion) + mapping from `mysql_async` errors
+- [x] TS mirror of `AppError` + typed IPC client in `core/`
+- [x] Unit tests: migrations, CRUD, error classification table
+- [x] Settings store + `settings_*` commands; theme/layout preferences moved from `localStorage` to SQLite (D014 follow-up)
 
 **Verify:** tests pass; inspecting the SQLite file shows no secret fields.
+**Result (2026-10-22):** passed. 45 Rust unit tests (16 new: classification table, TS contract shape, cancel/secret/storage mapping, migrations including refusing a newer schema, profile CRUD and validation, rejection of a smuggled `password` field, settings, no secret-like columns) and 29 Vitest tests (6 new). Clippy is clean with and without the bench feature. The release app created `threshold.sqlite3` at schema v1 and wrote `ui.theme` through `settings_set`. `sqlite3 .schema` shows no secret column; the only match is the `password_storage` enum.
 
 ## B10 — Connection profiles
 **Depends on:** B08, B09

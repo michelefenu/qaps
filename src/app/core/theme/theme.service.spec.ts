@@ -21,14 +21,14 @@ describe('ThemeService', () => {
     theme.set('dark');
     TestBed.tick();
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    expect(localStorage.getItem('threshold.theme')).toBe('dark');
+    expect(JSON.parse(localStorage.getItem('threshold.prefs')!)['ui.theme']).toBe('dark');
     theme.set('system');
     TestBed.tick();
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
   });
 
   it('ignores unknown stored values', () => {
-    localStorage.setItem('threshold.theme', 'neon');
+    localStorage.setItem('threshold.prefs', JSON.stringify({ 'ui.theme': 'neon' }));
     expect(create().mode()).toBe('system');
   });
 });

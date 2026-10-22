@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B09 — Persistence + error contract (B08b open only for the name availability check)
-**Next step:** B09, first task: `persistence/`: rusqlite DB in app-data dir, migration runner, schema v1 (profiles, settings, history placeholder). Still open from M0: the real-key shortcut check (D013)
+**Current batch:** B10 — Connection profiles
+**Next step:** B10, first task: profile commands (create/update/delete/list) + test connection over `persistence::profiles` and `AppError`
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -18,7 +18,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B07 | Keyring spike + M0 exit review | M0 | done | 8314312 |
 | B08 | Design system + app layout | M1 | done | 570db99 |
 | B08b | Rename to Threshold SQL + brand palette/typography | M1 | in-progress | |
-| B09 | Persistence + error contract | M1 | todo | |
+| B09 | Persistence + error contract | M1 | done | |
 | B10 | Connection profiles | M1 | todo | |
 | B11 | Sessions + schema explorer | M1 | todo | |
 | B12 | Query tabs + editor | M2 | todo | |
@@ -45,6 +45,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B09
+- Added `persistence/`: SQLite (bundled) in the app-data dir, a migration runner on `user_version`, schema v1 (profiles without secrets, settings, history placeholder), the profile store with validation and the settings store. Added `errors/`: `AppError` with `validation`, `reason` and the `outcome_unknown` rules, mapped from mysql_async, cancel, keyring and SQLite errors (D018).
+- Frontend: the `AppError` mirror, `SettingsIpc` and `PreferencesStore`. Theme and layout now persist in SQLite, with no theme flash at startup.
+- Verify passed. The dev run created `~/Library/Application Support/it.associazioneproxy.thresholdsql/threshold.sqlite3`; delete it to start fresh.
+
 ### 2026-10-22 — B08b (rename)
 - The project is renamed from Cairn to Threshold SQL (D015). The full identifier rename covers crate `threshold-sql`/`threshold_lib`, bundle id `it.associazioneproxy.thresholdsql`, `THRESHOLD_*` env vars, the `threshold_test` DB with users `threshold`/`threshold_low` (recreate with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`), `threshold.*` storage keys and `threshold-sql-*` CI artefacts.
 - Brand doc saved as `docs/BRAND.md`. The tagline is "A fast, reliable SQL client." All three platforms stay.

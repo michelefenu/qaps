@@ -1,18 +1,20 @@
 import { DOCUMENT, effect, inject, Injectable, signal } from '@angular/core';
+import { PreferencesStore } from '../preferences/preferences.store';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
-const STORAGE_KEY = 'threshold.theme';
+const PREF_KEY = 'ui.theme';
 const MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
 /**
  * Light/Dark/System theme. `system` follows `prefers-color-scheme` through CSS alone
- * (no `data-theme` attribute); light/dark set it explicitly. Stored per WebView for now;
- * moves to the preferences store with B09.
+ * (no `data-theme` attribute); light/dark set it explicitly. Persisted through
+ * `PreferencesStore` (SQLite settings, D018).
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly document = inject(DOCUMENT);
+  private readonly prefs = inject(PreferencesStore);
   readonly mode = signal<ThemeMode>(this.restore());
 
   constructor() {
@@ -21,11 +23,7 @@ export class ThemeService {
       const root = this.document.documentElement;
       if (mode === 'system') root.removeAttribute('data-theme');
       else root.setAttribute('data-theme', mode);
-      try {
-        localStorage.setItem(STORAGE_KEY, mode);
-      } catch {
-        // Storage may be unavailable; the theme still applies for this session.
-      }
+      if (this.prefs.get(PREF_KEY) !== mode) this.prefs.set(PREF_KEY, mode);
     });
   }
 
@@ -43,11 +41,7 @@ export class ThemeService {
   }
 
   private restore(): ThemeMode {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
-      return stored && MODES.includes(stored) ? stored : 'system';
-    } catch {
-      return 'system';
-    }
+    const stored = this.prefs.get<ThemeMode>(PREF_KEY);
+    return stored && MODES.includes(stored) ? stored : 'system';
   }
 }

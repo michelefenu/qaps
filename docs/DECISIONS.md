@@ -227,3 +227,28 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - `src-tauri/icons/*` comes from `npx tauri icon design/logo/final/app-icon.svg`. The mobile outputs are deleted, because this is a desktop-only app.
   - In the UI, `shared/ui/brand-mark.ts` puts the symbol in the workspace header, in the accent colour.
   - The script needs `fonttools`, `brotli` and `uharfbuzz` in a throwaway venv (see its docstring). These are design-time only and aren't project dependencies.
+
+## 2026-10-22 · D018 · App-state DB and error contract (B09)
+- **Persistence (`persistence/`):**
+  - `rusqlite` 0.40.2 with `bundled`, so every OS uses the same SQLite with JSON1.
+  - The file is `<app-data>/threshold.sqlite3` (on macOS, `~/Library/Application Support/it.associazioneproxy.thresholdsql/`), in WAL mode, with `foreign_keys` on and a 5 s busy timeout.
+  - Migrations are ordered SQL files tracked in `PRAGMA user_version`, one transaction each. A database written by a newer schema is **refused** (`storage`/`newer_schema`), never downgraded or guessed at.
+  - `AppDb` (Tauri state) holds the opened DB or the opening error, so the app still starts and storage commands report the error.
+  - All access goes through `Db::run` on the blocking pool, never on the UI or main thread.
+- **Schema v1:**
+  - `profiles` holds id (UUID v4), unique case-insensitive name, environment, host, port, username, default schema, `tls_mode` (`verify_identity` default, `verify_ca`, `required`, `disabled`), the protected flag, `password_storage` (`keyring`/`session`/`none`: where the secret is expected, **never the secret**), connect timeout (10 s default) and query timeout (60 s default, NULL = none), sort order and timestamps.
+  - `settings` is key → JSON value (validated keys, ≤ 16 KiB).
+  - `query_history` is a placeholder for B16. SQL text is nullable for retention-off.
+  - A test checks that no column looks like a secret. `ProfileInput` uses `deny_unknown_fields`, so a WebView that sends `password` is rejected, not silently ignored.
+- **Profile store:** list/get/create/update/delete with validation (`AppError` `validation`, `reason` = the field). Duplicate names are a validation error. Deleting returns whether the row existed; the keyring entry is removed only after that succeeds (B10). The IPC commands arrive with B10.
+- **Error contract (`errors/`):** `AppError` follows TECHNICAL_ARCHITECTURE §7, plus:
+  - a `validation` category, for input rejected before anything was attempted;
+  - an optional machine-readable `reason` (`refused`, `timed_out`, `unreachable`, `dns_or_io`, `reset`, `closed`, `handshake`, `server_requires_tls`, `lock_wait`, `deadlock`, `keyring_unavailable`, a field name, …), so the UI can word distinct messages without parsing driver text;
+  - `ErrorContext { phase, statement_sent }`. A connection lost **after** a statement was sent maps to `outcome_unknown` with retry `unsafe`, never to a plain connection error.
+- **Classification and retry:** errors are classified only from typed data (variants, MySQL codes, `io::ErrorKind`), with a table-driven test. Retry is `safe` for connect/authenticate errors and for server errors that reject a statement before execution (syntax, unknown column/table/database, privileges), and `unknown` otherwise. Retry is never automatic.
+- **Summary and suggestion:** `summary` is a neutral per-category fallback, never driver text. `suggestion` appears only for authentication and outcome-unknown (UX_SPEC §4 wording) and a couple of specific codes (1049, 1213).
+- **Mappings:** `CancelError`, `SecretError` and `rusqlite::Error` all map into `AppError`. The payload is boxed (`AppError(Box<AppErrorData>)` with `Deref`) to keep `Result`s small; the serialised shape is unchanged.
+- **Frontend:**
+  - `core/errors/app-error.ts` mirrors the contract, with `isAppError`, `toAppError` (non-contract rejections become `internal`, and their text never becomes the summary) and `canOfferRetry`.
+  - `core/ipc/settings.ipc.ts` is the typed client.
+  - `core/preferences/PreferencesStore` keeps the SQLite settings as the source of truth plus a `localStorage` cache for the first paint and the browser preview. App startup waits for `load()` (capped at 500 ms), so the theme doesn't flash. Theme and layout now persist as `ui.theme` and `ui.layout` (closes the D014 note).

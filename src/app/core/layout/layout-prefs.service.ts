@@ -1,6 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
+import { PreferencesStore } from '../preferences/preferences.store';
 
-const STORAGE_KEY = 'threshold.layout';
+const PREF_KEY = 'ui.layout';
 
 export interface LayoutPrefs {
   sidebarWidth: number;
@@ -18,27 +19,20 @@ const DEFAULTS: LayoutPrefs = { sidebarWidth: 260, sidebarCollapsed: false, edit
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-/** Workspace layout preferences (per WebView until the B09 preferences store). */
+/** Workspace layout preferences, persisted through `PreferencesStore` (D018). */
 @Injectable({ providedIn: 'root' })
 export class LayoutPrefsService {
+  private readonly store = inject(PreferencesStore);
   readonly prefs = signal<LayoutPrefs>(this.restore());
 
   update(change: Partial<LayoutPrefs>): void {
     this.prefs.update((p) => sanitize({ ...p, ...change }));
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.prefs()));
-    } catch {
-      // Not persisted; the layout still applies for this session.
-    }
+    this.store.set(PREF_KEY, this.prefs());
   }
 
   private restore(): LayoutPrefs {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? sanitize({ ...DEFAULTS, ...JSON.parse(raw) }) : DEFAULTS;
-    } catch {
-      return DEFAULTS;
-    }
+    const stored = this.store.get<Partial<LayoutPrefs>>(PREF_KEY);
+    return stored && typeof stored === 'object' ? sanitize({ ...DEFAULTS, ...stored }) : DEFAULTS;
   }
 }
 
