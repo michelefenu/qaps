@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B19 — Integration test suite (local Verify done; needs one CI run)
-**Next step:** Push and check the CI run for B19's Verify ("green and repeatable in CI"), once the owner allows the push. Then B20. Deferred by the owner (2026-10-22): B18's manual keyboard-only run and VoiceOver check (checklist in WORK_PLAN B18). Remind the owner at the start of each session, and close B18 once they've done it.
+**Current batch:** B20 — Packaging + release
+**Next step:** B20, first task per WORK_PLAN. Still open: B18's manual keyboard and VoiceOver run, deferred by the owner (checklist in WORK_PLAN B18); remind them. Deferred by the owner (2026-10-22): B18's manual keyboard-only run and VoiceOver check (checklist in WORK_PLAN B18). Remind the owner at the start of each session, and close B18 once they've done it.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -28,7 +28,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B16 | Query history | M3 | done | 69e0d24 |
 | B17 | Messages, error details, diagnostics, logs | M3 | done | 38907c1 |
 | B18 | Accessibility + polish | M3 | in-progress | |
-| B19 | Integration test suite | M4 | in-progress | |
+| B19 | Integration test suite | M4 | done | d96e957, 75ded95 |
 | B20 | Packaging + release | M4 | todo | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
@@ -51,7 +51,8 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 ### 2026-10-22 — B19
 - Added toxiproxy to the dev compose file and to CI, with `tests/mysql_network.rs`: reset mid-statement, reset while streaming, a silent link against the deadline, and a slow connect. Added MySQL cases for permission denied, Stop on `SLEEP(30)` in under 5 s, 300k rows with bounded in-flight batches, and Verify CA. Added frontend specs mapping IPC errors for all 26 methods (D029).
 - The silent-link test found a real hang: a deadline whose KILL can't reach the server waited forever. Fixed: an unreachable server means waiting the grace period, then abandoning the statement (`timed_out`/`outcome_unknown`, session discarded, Reconnect offered).
-- Verify (local): the full Rust suite with MySQL and toxiproxy passed 3 times in a row (86 unit tests plus every integration binary); frontend 160/160. CI still has to run it: commits are local until the owner asks for a push.
+- Verify (local): the full Rust suite with MySQL and toxiproxy passed 3 times in a row (86 unit tests plus every integration binary); frontend 160/160.
+- Pushed on the owner's request (B08–B19, 23 commits). CI run 39795687788 failed in Frontend on all OSes: Angular's Vitest default `isolate: false` let another spec's module mock and globals leak into `ipc-errors.spec`. Fixed with `"isolate": true` and a bridge stub (D029). CI run 39806529151 is green on all 9 jobs; on Linux `mysql_network` ran 4/4 and `mysql_query` 13/13 against the compose MySQL and toxiproxy, and all three bundles built.
 
 ### 2026-10-22 — B18
 - Added shortcuts (`Mod+.` Stop, `Mod+T`, `Mod+B`, `Mod+/` list), single live regions that announce each state once, state icons next to labels, loading skeletons, a contrast pass (90 pairs, which found and fixed a matched-bracket failure), and renderer-reload recovery: unsaved text via `sessionStorage`, plus `renderer_reset`, which closes the old page's idle sessions and lists running statements as still running, with Stop (D028).
