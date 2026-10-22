@@ -268,10 +268,10 @@ Rules for every batch:
 
 ## B19 — Integration test suite
 **Depends on:** B18
-- [ ] MySQL 8 service container in Linux CI
-- [ ] Cases: success, SQL error, permission denied, SLEEP cancel, large result, TLS (self-signed + verify failure), disconnection via toxiproxy
-- [ ] Frontend tests for IPC error mapping
-- [ ] Coverage of ROADMAP "Testing baseline" checklist
+- [x] MySQL 8 service container in Linux CI
+- [x] Cases: success, SQL error, permission denied, SLEEP cancel, large result, TLS (self-signed + verify failure), disconnection via toxiproxy
+- [x] Frontend tests for IPC error mapping
+- [x] Coverage of ROADMAP "Testing baseline" checklist
 
 **Verify:** suite green and repeatable in CI.
 

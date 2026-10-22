@@ -91,8 +91,8 @@
 
 ### Testing baseline
 
-- [ ] Frontend component/service tests cover state transitions and IPC error mapping.
-- [ ] Rust unit tests cover error classification, value serialization, timeout state transitions and history retention.
-- [ ] MySQL integration suite covers query success, SQL error, permissions, `SELECT SLEEP(30)`, large rows, TLS and disconnection.
-- [ ] CI runs frontend typecheck/lint/tests and Rust fmt/clippy/tests.
+- [x] Frontend component/service tests cover state transitions and IPC error mapping.
+- [x] Rust unit tests cover error classification, value serialization, timeout state transitions and history retention.
+- [x] MySQL integration suite covers query success, SQL error, permissions, `SELECT SLEEP(30)`, large rows, TLS and disconnection.
+- [x] CI runs frontend typecheck/lint/tests and Rust fmt/clippy/tests.
 - [ ] A packaged build for each of Linux, macOS and Windows is installed and smoke-tested; browser-only tests are not treated as sufficient.

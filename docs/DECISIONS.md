@@ -377,3 +377,21 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Renderer reload:** `QueryTabsStore` mirrors the tabs (text, binding, saved state, selection) to `sessionStorage` 300 ms after a change and restores them before the drafts on the next load. `sessionStorage` lasts as long as the window, not across restarts, so it isn't a second draft store; a banner says the unsaved text was kept. On start the shell calls `renderer_reset`, which closes the previous page's idle sessions, marks sessions still running a statement as orphans (closed when the statement ends) and lists those statements. A banner shows them as "still running" with Stop, never as finished, then "ended (see History for the outcome)" once `query_list_running` drops them. `Queries` now records each statement's profile and start time. A global test setup clears `sessionStorage` between specs.
 - **Not verified by a person yet:** the keyboard-only run of the PRODUCT_SPEC tasks (checklist in WORK_PLAN B18) and a VoiceOver check. macOS refuses keystrokes from this terminal (no Accessibility permission). The real window was checked by screenshot (`screencapture -l <window id>`) and renders correctly with the new header button and icons.
 
+## 2026-10-22 · D029 · Integration suite, toxiproxy and the unreachable-KILL fix (B19)
+- **toxiproxy** (`ghcr.io/shopify/toxiproxy:2.12.0`) joins `dev/docker-compose.yml`: API on `127.0.0.1:8474`, proxy ports `33310–33319` forwarding to `mysql:3306`. `tests/mysql_network.rs` creates its own proxy per test (so the tests run in parallel) through a minimal HTTP client over `TcpStream`, with no new dependency. It needs `THRESHOLD_TEST_TOXIPROXY` and is skipped without it. CI's Linux Rust job sets the variable after `compose up`.
+- **Network cases:**
+  - Connection reset during `SLEEP(5)` → `outcome_unknown`/`unsafe` within 3 s, and the session is discarded.
+  - Reset while 3M rows stream → `outcome_unknown` with the partial row count.
+  - A silent link (toxic `timeout 0`) with a 1 s deadline → `timed_out`, cancel `failed`, the session is discarded and the run ends in under 8 s.
+  - A 5 s latency at connect with a 1 s limit → `timeout`/`connect_timeout` between 1 and 2 s.
+- **Bug found and fixed:** with a silent network, the deadline's KILL QUERY can't reach the server either. The executor treated every undelivered KILL as "the statement runs on" (D022), so the run never ended. Now a KILL failing with `CancelError::Connection`/`Timeout` (server unreachable) waits up to the grace period for the statement to end by itself, then abandons it (`RunEnd::Abandoned`): `timed_out` for the deadline, `outcome_unknown` for Stop, and the session becomes unusable. A server-side refusal (permission, unknown target) keeps D022's behaviour: the statement's own end stays authoritative. On the frontend, `breaksSession` also counts `timed_out` with a failed cancel, so Reconnect is offered and the message says the server could not be reached to cancel it. A failed cancel without an attached error no longer crashes the wording.
+- **New MySQL cases** (`mysql_query.rs`): permission denied (`threshold_low`, 1142) is `failed`/`permission` and keeps the session. Stop on `SELECT SLEEP(30)` is confirmed in under 5 s (PRODUCT_SPEC §6). 300k rows with a renderer that acks 2 ms late are all delivered, with in-flight batches never above the credits (peak 5 of 16, 2.7 s). `mysql_connect.rs` adds Verify CA failing on the self-signed CA.
+- **Frontend:** `ipc-errors.spec.ts` covers every IPC method (26): backend `AppError`s pass through unchanged and anything else becomes `internal` with that method's phase, with the raw text kept as detail and never as the summary.
+- **ROADMAP testing baseline** (items 1–4 ticked):
+  - frontend state transitions: `query-state.spec`, `query-runs.store.spec`, shell specs; IPC mapping: `ipc-errors.spec`;
+  - Rust: classification (`errors`), serialisation (`value_codec`, `mysql_codec`), timeout transitions (`decide` and the executor), history retention (`persistence::history`);
+  - MySQL: `mysql_query`, `mysql_connect`, `mysql_cancel`, `mysql_codec`, `mysql_network`, `mysql_explorer`, `mysql_logs`;
+  - CI runs all of it (Linux runs the MySQL suites).
+
+  Item 5 (packaged builds smoke-tested) belongs to B20.
+

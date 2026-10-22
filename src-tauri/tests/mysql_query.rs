@@ -478,3 +478,147 @@ async fn the_result_cap_keeps_the_first_rows_and_drains_the_rest() {
     );
     assert_usable(&session).await;
 }
+
+/// A session for another seed account (`dev/seed/02_users.sql`).
+async fn open_as(user: &str, password: &str) -> Option<Arc<Session>> {
+    let (mut profile, _) = target()?;
+    profile.username = user.into();
+    profile.default_schema = None;
+    let pw = Secret::new(password.into());
+    let (conn, facts, _) = connection_manager::connect(&profile, Some(&pw))
+        .await
+        .expect("connect");
+    Some(Arc::new(
+        Session::new("p1", conn, facts).with_control(ControlTarget::new(profile, Some(pw))),
+    ))
+}
+
+#[tokio::test]
+async fn permission_denied_fails_as_permission_and_keeps_the_session() {
+    let Some(session) = open_as("threshold_low", "threshold_low").await else {
+        return;
+    };
+    let m = execute(
+        &session,
+        Run::new("SELECT * FROM threshold_test.codec_values"),
+        None,
+        real_kill(&session),
+    )
+    .await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "failed");
+    assert_eq!(end["error"]["category"], "permission", "{end}");
+    assert_eq!(end["error"]["mysqlCode"], 1142);
+    assert_usable(&session).await;
+}
+
+#[tokio::test]
+async fn stop_on_sleep_30_is_confirmed_within_5_seconds() {
+    // PRODUCT_SPEC §6: Stop is reflected at once and normally confirmed within 5 s.
+    let Some(session) = open().await else { return };
+    let started = Instant::now();
+    let m = execute(
+        &session,
+        Run::new("SELECT SLEEP(30)"),
+        Some(Duration::from_millis(500)),
+        real_kill(&session),
+    )
+    .await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "cancelled");
+    assert_eq!(end["cancel"]["status"], "confirmed");
+    assert!(end["cancel"]["latencyMs"].as_u64().unwrap() < 5_000);
+    assert!(
+        started.elapsed() < Duration::from_secs(6),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_usable(&session).await;
+}
+
+/// Acks each batch a little later, like a renderer, and records the peak in flight.
+#[derive(Clone)]
+struct SlowRenderer {
+    gate: Arc<CreditGate>,
+    peak: Arc<Mutex<usize>>,
+    rows: Arc<Mutex<u64>>,
+    ended: Arc<Mutex<Option<Value>>>,
+}
+
+impl BatchOutput for SlowRenderer {
+    fn send(&self, message: StreamMessage) -> Result<(), SinkClosed> {
+        let value = serde_json::to_value(&message).unwrap();
+        match value["kind"].as_str() {
+            Some("batch") => {
+                let in_flight = self.gate.in_flight();
+                let mut peak = self.peak.lock().unwrap();
+                *peak = (*peak).max(in_flight);
+                *self.rows.lock().unwrap() += value["rows"].as_array().unwrap().len() as u64;
+                let (gate, seq) = (Arc::clone(&self.gate), value["seq"].as_u64().unwrap());
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                    gate.ack(seq);
+                });
+            }
+            Some("ended") => *self.ended.lock().unwrap() = Some(value),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_large_result_streams_with_bounded_batches_in_flight() {
+    let Some(session) = open().await else { return };
+    // Above ~51 MB of rows: the result cap must not interfere here.
+    let limits = StreamLimits {
+        max_rows: 1_000_000,
+        max_bytes: 512 * 1024 * 1024,
+        ..StreamLimits::default()
+    };
+    let gate = Arc::new(CreditGate::new(limits.credits));
+    let out = SlowRenderer {
+        gate: Arc::clone(&gate),
+        peak: Arc::default(),
+        rows: Arc::default(),
+        ended: Arc::default(),
+    };
+    let sink = ChannelSink::start(1, Some("q".into()), out.clone(), gate, limits).unwrap();
+    let (_stop, stop_rx) = mpsc::channel(4);
+    let request = QueryRequest {
+        query_id: "q".into(),
+        sql: "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300000) \
+              SELECT /*+ SET_VAR(cte_max_recursion_depth = 1000000) */ i, REPEAT('x', 100), \
+              i * 1.5 FROM n"
+            .into(),
+        deadline: None,
+        grace: DEFAULT_CONFIRM_GRACE,
+    };
+    let started = Instant::now();
+    tokio::time::timeout(
+        Duration::from_secs(60),
+        query_executor::execute(&session, request, sink, stop_rx, real_kill(&session)),
+    )
+    .await
+    .expect("large result ended");
+    let end = out.ended.lock().unwrap().clone().unwrap();
+    assert_eq!(end["outcome"], "succeeded");
+    assert_eq!(end["rows"], 300_000);
+    assert_eq!(*out.rows.lock().unwrap(), 300_000);
+    let peak = *out.peak.lock().unwrap();
+    assert!(
+        peak <= limits.credits,
+        "in flight {peak} > {} credits",
+        limits.credits
+    );
+    assert!(
+        peak > 1,
+        "the slow renderer made batches queue up to the credit limit"
+    );
+    eprintln!(
+        "300k rows in {:?}, peak in flight {peak}/{}",
+        started.elapsed(),
+        limits.credits
+    );
+    assert_usable(&session).await;
+}

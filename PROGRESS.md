@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B19 — Integration test suite
-**Next step:** B19, first task per WORK_PLAN. Deferred by the owner (2026-10-22): B18's manual keyboard-only run and VoiceOver check (checklist in WORK_PLAN B18). Remind the owner at the start of each session, and close B18 once they've done it.
+**Current batch:** B19 — Integration test suite (local Verify done; needs one CI run)
+**Next step:** Push and check the CI run for B19's Verify ("green and repeatable in CI"), once the owner allows the push. Then B20. Deferred by the owner (2026-10-22): B18's manual keyboard-only run and VoiceOver check (checklist in WORK_PLAN B18). Remind the owner at the start of each session, and close B18 once they've done it.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -28,7 +28,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B16 | Query history | M3 | done | 69e0d24 |
 | B17 | Messages, error details, diagnostics, logs | M3 | done | 38907c1 |
 | B18 | Accessibility + polish | M3 | in-progress | |
-| B19 | Integration test suite | M4 | todo | |
+| B19 | Integration test suite | M4 | in-progress | |
 | B20 | Packaging + release | M4 | todo | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
@@ -48,6 +48,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B19
+- Added toxiproxy to the dev compose file and to CI, with `tests/mysql_network.rs`: reset mid-statement, reset while streaming, a silent link against the deadline, and a slow connect. Added MySQL cases for permission denied, Stop on `SLEEP(30)` in under 5 s, 300k rows with bounded in-flight batches, and Verify CA. Added frontend specs mapping IPC errors for all 26 methods (D029).
+- The silent-link test found a real hang: a deadline whose KILL can't reach the server waited forever. Fixed: an unreachable server means waiting the grace period, then abandoning the statement (`timed_out`/`outcome_unknown`, session discarded, Reconnect offered).
+- Verify (local): the full Rust suite with MySQL and toxiproxy passed 3 times in a row (86 unit tests plus every integration binary); frontend 160/160. CI still has to run it: commits are local until the owner asks for a push.
+
 ### 2026-10-22 — B18
 - Added shortcuts (`Mod+.` Stop, `Mod+T`, `Mod+B`, `Mod+/` list), single live regions that announce each state once, state icons next to labels, loading skeletons, a contrast pass (90 pairs, which found and fixed a matched-bracket failure), and renderer-reload recovery: unsaved text via `sessionStorage`, plus `renderer_reset`, which closes the old page's idle sessions and lists running statements as still running, with Stop (D028).
 - Verify so far: `/dev/e2e` 52 of 53 in the release app, including the new reload checks. The one miss is the history retention step, which correctly refused to wipe SQL because the owner now has 4 history entries of their own (covered by the Rust tests). Rust 85 unit tests and clippy clean; frontend 108/108; `contrast.py` passes. Screenshots of the real window look right.

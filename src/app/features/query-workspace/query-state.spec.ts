@@ -221,6 +221,10 @@ describe('describeRun', () => {
     expect(actions('timed_out', { cancel: { reason: 'deadline', status: 'confirmed' } })).toBe(
       undefined,
     );
+    // The server was unreachable for KILL: the backend abandoned the statement.
+    expect(actions('timed_out', { cancel: { reason: 'deadline', status: 'failed' } })).toEqual([
+      'reconnect',
+    ]);
     expect(actions('cancelled', { cancel: { reason: 'stop', status: 'confirmed' } })).toBe(
       undefined,
     );

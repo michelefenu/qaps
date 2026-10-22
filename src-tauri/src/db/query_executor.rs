@@ -213,7 +213,10 @@ where
                             }
                         }
                         Err(err) => {
-                            // The statement runs on; a later Stop may try again.
+                            let unreachable = matches!(
+                                err,
+                                CancelError::Connection(_) | CancelError::Timeout
+                            );
                             let error = AppError::from(err);
                             crate::logging::error("cancel", &error);
                             let _ = events.send(StreamMessage::CancelFailed {
@@ -226,6 +229,21 @@ where
                                 latency_ms: None,
                                 error: Some(error),
                             });
+                            // The server refused KILL (e.g. permission): it is reachable,
+                            // so the statement runs on and its own end is authoritative; a
+                            // later Stop may try again. Unreachable: the session's link is
+                            // probably dead or silent too, so give the statement the grace
+                            // period to end by itself, then abandon it rather than wait
+                            // forever (B19, D029).
+                            if unreachable {
+                                match tokio::time::timeout(grace, &mut run).await {
+                                    Ok(result) => break RunEnd::Done(result),
+                                    Err(_) => {
+                                        tracing::warn!(query_id = %qid, "statement abandoned: server unreachable");
+                                        break RunEnd::Abandoned;
+                                    }
+                                }
+                            }
                         }
                     }
                 }

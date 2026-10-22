@@ -87,12 +87,15 @@ jobs:
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
       # MySQL integration tests run on Linux only (hosted macOS/Windows runners have no Docker);
-      # elsewhere THRESHOLD_TEST_MYSQL_URL is unset and those tests skip themselves.
-      - name: Start MySQL (dev/docker-compose.yml)
+      # elsewhere THRESHOLD_TEST_MYSQL_URL / THRESHOLD_TEST_TOXIPROXY are unset and those
+      # tests skip themselves.
+      # Also starts toxiproxy for the network-failure tests (B19, D029).
+      - name: Start MySQL + toxiproxy (dev/docker-compose.yml)
         if: runner.os == 'Linux'
         run: |
           docker compose -f dev/docker-compose.yml up -d --wait
           echo "THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test" >> "$GITHUB_ENV"
+          echo "THRESHOLD_TEST_TOXIPROXY=127.0.0.1:8474" >> "$GITHUB_ENV"
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --all-features --locked

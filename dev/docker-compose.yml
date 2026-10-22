@@ -1,6 +1,8 @@
 # Local MySQL for development and integration tests. Dev-only credentials; never reuse them.
 #   docker compose -f dev/docker-compose.yml up -d --wait
 #   THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test cargo test --test mysql_codec
+# Network-failure tests (B19) also need toxiproxy in front of MySQL:
+#   THRESHOLD_TEST_TOXIPROXY=127.0.0.1:8474 cargo test --test mysql_network
 services:
   mysql:
     image: mysql:8.4
@@ -23,3 +25,15 @@ services:
       interval: 2s
       timeout: 5s
       retries: 60
+
+  # Fault injection between the tests and MySQL (B19, D029). Tests create their own
+  # proxies through the API (8474), listening on 33310-33319 and forwarding to mysql:3306.
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    ports:
+      - "127.0.0.1:8474:8474"
+      - "127.0.0.1:33310-33319:33310-33319"
+    depends_on:
+      mysql:
+        condition: service_healthy
+

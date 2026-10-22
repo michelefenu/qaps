@@ -125,6 +125,20 @@ async fn self_signed_certificate_fails_identity_verification_without_downgrade()
         "{err:?}"
     );
     eprintln!("verify_identity: {:?}", err.driver_message);
+
+    // Verify CA fails too: the container's CA is not trusted (B19).
+    let (host, port, user, pass, schema) = target().unwrap();
+    let err = test_connection(
+        &profile(&host, port, &user, schema, TlsMode::VerifyCa),
+        Some(&Secret::new(pass)),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        (err.category, err.phase),
+        (ErrorCategory::Tls, Phase::Connect),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]

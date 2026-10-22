@@ -275,11 +275,16 @@ export interface RunMessage {
   actions?: 'reconnect'[];
 }
 
-/** The run left the tab's session unusable (D022): it is discarded and needs Reconnect. */
+/**
+ * The run left the tab's session unusable (D022): it is discarded and needs Reconnect.
+ * A timed-out run whose KILL could not be delivered was abandoned by the backend
+ * (server unreachable, D029); with a confirmed cancel the session is fine.
+ */
 export const breaksSession = (run: Pick<QueryRun, 'phase' | 'cancel'>) =>
   run.phase === 'disconnected' ||
   run.phase === 'outcome_unknown' ||
-  run.cancel?.status === 'unconfirmed';
+  run.cancel?.status === 'unconfirmed' ||
+  (run.phase === 'timed_out' && run.cancel?.status === 'failed');
 
 /**
  * Messages-panel wording for a finished run (UX_SPEC §4). Driver text appears only
@@ -301,8 +306,13 @@ function describeOutcome(run: QueryRun, deadlineMs: number | null): RunMessage |
         return ' MySQL confirmed the cancellation.';
       case 'unconfirmed':
         return ' MySQL did not confirm the cancellation within 5 s, so the connection was discarded. Reconnect before running more statements.';
-      case 'failed':
-        return ` The cancellation request could not be delivered (${describeError(c.error!).title.toLowerCase()}).`;
+      case 'failed': {
+        const why = c.error ? ` (${describeError(c.error).title.toLowerCase()})` : '';
+        // Only an unreachable server ends a run as timed_out with a failed cancel (D029).
+        return run.phase === 'timed_out'
+          ? ` The server could not be reached to cancel it${why}, so Threshold SQL stopped waiting and discarded the connection. Reconnect before running more statements.`
+          : ` The cancellation request could not be delivered${why}.`;
+      }
       default:
         return '';
     }
