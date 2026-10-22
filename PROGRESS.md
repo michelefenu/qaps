@@ -43,7 +43,6 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
-- `npm audit` reports a high-severity advisory in `vite` 8.3.0–8.3.2, pulled in by `@angular/build` 22.2.x. It is dev-server only. The fix is an `@angular/build` update, which needs its own decision.
 - B07: a locked macOS keychain and a locked Windows profile are manual checks (not automated).
 - Windows runner IPC throughput is low (~17k rows/s); profile WebView2 on real hardware in B13/B15 (D013).
 - M0 isn't formally exited until the real-key shortcut check is done on each OS (D013).
@@ -51,6 +50,9 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — Dependency hygiene
+- Cleared the long-open `npm audit` blocker: `@angular/build`/`cli` 22.2.4 and an npm override pinning Vite 8.3.5. Audit now reports 0 vulnerabilities, and build, tests, dev server and the release smoke run all pass (D034).
+
 ### 2026-10-22 — B23
 - Added MariaDB 11.4 LTS to the dev compose file and CI. Every server suite (connect, codec, cancel, query, explorer, logs, network) passes on it with no product change, and the app e2e passes 57 of 58 on both MySQL and MariaDB (the guard skip). Differences are recorded and documented (D033). MariaDB 11.4 is now advertised in the README support matrix.
 - Tests now generate rows with portable cross joins instead of MySQL-only recursive CTE hints.

@@ -467,3 +467,8 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - Dialect-aware expectations only where the server differs (codec JSON, killed `SLEEP`, version, column widths, the default expression); no MySQL assertion was weakened.
   - Row generators in `mysql_query`, `mysql_network` and `/dev/e2e` now use cross joins of a 0–9 derived table instead of recursive CTEs with `SET_VAR`, so the same SQL runs on both servers.
 
+## 2026-10-22 · D034 · Pin Vite 8.3.5 under @angular/build (npm audit)
+- **Problem (open since B01):** `@angular/build` 22.2.x pins `vite` exactly at 8.3.0, which is in the high-severity range 8.3.0–8.3.2 (dev-server issues: cross-origin script execution through custom middleware, files outside `server.fs.allow`, `launch-editor` escaping). The packaged app doesn't ship Vite; the exposure is the developer's dev server. `npm audit fix` offered only a breaking downgrade to `@angular/build` 22.1.9, and 22.2.4 still pins 8.3.0.
+- **Decision:** update `@angular/build`/`@angular/cli` to 22.2.4 (patch) and add `"overrides": {"vite": "8.3.5"}` to `package.json`, a patch release outside the advisory range. `npm audit` now reports 0 vulnerabilities. Checked: production build, the 169 unit tests, lint, typecheck, `ng serve` (serves the app) and the release app's smoke run (9/9).
+- **Remove the override** once `@angular/build` itself depends on a fixed Vite; a later Angular update that pins a newer Vite would otherwise be held back by it.
+
