@@ -128,6 +128,7 @@ Rules for every batch:
 - [x] Bundle Inter and JetBrains Mono (OFL) locally; no ligatures in code
 - [x] Adopt the owner's Nur theme as the colour scheme (Dark/Light), Laguna accent, AA-adjusted (D016)
 - [ ] Logo/app icon: 2–3 symbol concepts around the "threshold" opening (BRAND §5); replaces the default Tauri icons
+  - 2026-10-22: three concepts drafted in `design/logo/` (A Ajar, B Broken jamb, C Monolith; open `design/logo/preview.html`). Waiting for the owner to choose; then refine, outline the wordmark and generate the Tauri icon set (`npx tauri icon`).
 - [ ] Name availability check (GitHub, domains, trademarks) and GitHub repository rename: owner's action
 
 **Verify:** no `cairn` left except historical references; all checks and tests pass under the new names; both themes reviewed.

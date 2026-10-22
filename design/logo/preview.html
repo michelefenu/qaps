@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threshold SQL — symbol concepts</title>
+<style>
+  :root { --ossidiana:#23272b; --chrome:#1d2024; --orbace:#e2dbc4; --laguna:#8ebdb6; --chiaro:#f8f5ed; --basalto:#5a5e6b; --laguna-scura:#527e77; }
+  body { margin:0; padding:24px; background:#191c1f; color:var(--orbace); font:14px/1.45 'Inter Variable', Inter, system-ui, sans-serif; }
+  h1 { margin:0 0 4px; font-size:18px; } .lead { margin:0 0 20px; color:#b0afa5; max-width:72ch; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); }
+  .card { background:var(--chrome); border:1px solid #384547; padding:16px; }
+  h2 { margin:0; font-size:15px; } .card p { margin:4px 0 12px; color:#b0afa5; }
+  .row { display:flex; align-items:flex-end; gap:20px; padding:14px 16px; }
+  .row.dark { background:var(--ossidiana); color:var(--laguna); }
+  .row.light { background:var(--chiaro); color:var(--basalto); }
+  figure { margin:0; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  figcaption { font-size:11px; opacity:.7; }
+  svg { display:block; }
+  .extras { display:flex; gap:16px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  .tiles { display:flex; gap:12px; align-items:flex-end; }
+  .locks { display:flex; flex-direction:column; gap:8px; }
+  .lockup { display:flex; align-items:center; gap:10px; padding:10px 14px; }
+  .lockup.dark { background:var(--ossidiana); color:var(--laguna); } .lockup.dark .word { color:var(--orbace); }
+  .lockup.light { background:var(--chiaro); color:var(--laguna-scura); } .lockup.light .word { color:#2f3237; }
+  .word { font-size:22px; font-weight:650; letter-spacing:-.01em; }
+  .desc { font-size:22px; font-weight:400; opacity:.65; letter-spacing:.04em; }
+</style></head>
+<body>
+<h1>Threshold SQL — symbol concepts</h1>
+<p class="lead">Drafts for BRAND §5. Drawn on an 8×8 cell grid (cell = 6 units in a 48 viewBox), so edges land on whole pixels at 16, 24, 32 and 48 px. Monochrome (<code>currentColor</code>); shown in Nur Laguna on Ossidiana and Basalto on Orbace Chiaro. Wordmark uses Inter; final lockups would outline the text.</p>
+<div class="grid">
+<section class="card">
+  <h2>A · Ajar</h2><p>Door frame on a sill; the leaf line sits off-centre, as if left slightly open.</p>
+  <div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div>
+  <div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, concept A</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, concept A</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="36" height="6"/>
+    <rect x="6" y="12" width="6" height="30"/>
+    <rect x="36" y="12" width="6" height="30"/>
+    <rect x="24" y="18" width="6" height="24"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div>
+</section><section class="card">
+  <h2>B · Broken jamb</h2><p>The right jamb breaks and steps outward: a line interrupted and displaced.</p>
+  <div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><figcaption>96</figcaption></figure></div>
+  <div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, concept B</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, concept B</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <rect x="6" y="6" width="30" height="6"/>
+    <rect x="6" y="12" width="6" height="36"/>
+    <rect x="30" y="6" width="6" height="18"/>
+    <rect x="36" y="24" width="6" height="24"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div>
+</section><section class="card">
+  <h2>C · Monolith</h2><p>A solid block with an off-centre slot that reaches the ground: the doorway is negative space.</p>
+  <div class="row dark"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div><div class="row light"><figure><svg viewBox="0 0 48 48" width="16" height="16" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>16</figcaption></figure><figure><svg viewBox="0 0 48 48" width="24" height="24" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>24</figcaption></figure><figure><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>32</figcaption></figure><figure><svg viewBox="0 0 48 48" width="48" height="48" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>48</figcaption></figure><figure><svg viewBox="0 0 48 48" width="96" height="96" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><figcaption>96</figcaption></figure></div>
+  <div class="extras"><div class="tiles"><svg width="128" height="128" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, concept C</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </g>
+</svg>
+<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, concept C</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </g>
+</svg>
+</div><div class="locks"><div class="lockup dark"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div><div class="lockup light"><svg viewBox="0 0 48 48" width="32" height="32" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </svg><span class="word">Threshold</span><span class="desc">SQL</span></div></div></div>
+</section>
+</div>
+</body></html>

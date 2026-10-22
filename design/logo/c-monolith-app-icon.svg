@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
+  <title>Threshold SQL — app icon, concept C</title>
+  <rect width="72" height="72" rx="14" fill="#23272b"/>
+  <g transform="translate(12 12)" fill="#8ebdb6">
+    <path fill-rule="evenodd" d="M6 6h36v36h-36zM24 12h6v30h-6z"/>
+    <rect x="0" y="42" width="48" height="6"/>
+  </g>
+</svg>
