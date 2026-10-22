@@ -24,6 +24,19 @@ sysinfo = { version = "0.38.4", default-features = false, features = ["system"],
 tauri = { version = "2.12.5", features = [] }
 tokio = { version = "1", features = ["sync", "time"] }
 
+# OS credential stores (B07, D011): Keychain, Credential Manager, Secret Service (pure-Rust D-Bus).
+keyring-core = "1.0.1"
+zeroize = "1.9.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1.1.0"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 

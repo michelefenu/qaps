@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B06 — Editor + grid in webviews spike (B05 waits only on Linux/Windows numbers)
-**Next step:** B06: manual real-key check on macOS with `CAIRN_GRID_BENCH="auto=0" src-tauri/target/release/cairn` (built with `--features ipc-bench`). After that, B07 (keyring spike + M0 exit review). B05/B06 Linux/Windows numbers still come from the manual workflow
+**Current batch:** M0 verification (B05–B07 cross-platform runs), then B08 — Design system + app layout
+**Next step:** Push, then check CI (B04 Linux tests, OS keyring tests on 3 OSes) and run the manual `IPC bench` workflow (both pages). Do the real-key check (D012 items 1–3). Then start B08
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -14,8 +14,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B03 | Driver + value codec spike | M0 | done | 00ee962 |
 | B04 | Cancellation spike | M0 | done | 6f2901c |
 | B05 | IPC batching + backpressure spike | M0 | in-progress | f6954ea |
-| B06 | Editor + grid in webviews spike | M0 | in-progress | |
-| B07 | Keyring spike + M0 exit review | M0 | todo | |
+| B06 | Editor + grid in webviews spike | M0 | in-progress | 68ed053 |
+| B07 | Keyring spike + M0 exit review | M0 | in-progress | |
 | B08 | Design system + app layout | M1 | todo | |
 | B09 | Persistence + error contract | M1 | todo | |
 | B10 | Connection profiles | M1 | todo | |
@@ -37,11 +37,19 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
 - `npm audit` reports a high-severity advisory in `vite` 8.3.0–8.3.2, pulled in by `@angular/build` 22.2.x. It is dev-server only. The fix is an `@angular/build` update, which needs its own decision.
 - B05 Verify on Linux and Windows hasn't run. It needs a push, then a manual dispatch of the `IPC bench` workflow (pushes happen only on request). The workflow is untested: xvfb on Linux, and whether a release GUI binary on Windows runs headless on the runner.
-- B04 integration tests haven't run on CI yet because they aren't pushed. The B03 tests passed on Linux CI (run 39630347350).
+- B04 integration tests and the new OS keyring CI step haven't run yet, because they aren't pushed. The B03 tests passed on Linux CI (run 39630347350).
+- B07: the Windows Credential Manager round trip is pending the CI `OS keyring tests` step. A locked macOS keychain and a locked Windows profile are manual checks.
+- M0 isn't formally exited until D012 items 1–3 are done.
 - Is the name "Cairn" free to use? A trademark/name check is needed before any public release (README).
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B07
+- Added `secrets/`: `SecretStore` over `keyring-core` with Keychain, Credential Manager and Secret Service stores, explicit session-only fallback, zeroized and redacted secrets (D011).
+- macOS Keychain round trip passes. Linux was checked in a Debian container with `dev/linux/keyring-check.sh` (Colima shares only `$HOME`, so the script lives in the repo). Unavailable, unlocked and locked all behave as designed; a locked keyring triggers an unlock prompt.
+- Added a CI `OS keyring tests` step. Wrote the M0 exit review (D012): no design blockers; Linux/Windows runs and real-key checks are still pending.
+- The B06 real-key check from the previous session is still to do.
+
 ### 2026-10-21 — B06
 - Added the CodeMirror 6 `SqlEditor`, the AG Grid `ResultsGrid` (frame-coupled flush plus a 250 ms fallback), `cellText`/`cellClasses`, and the `/dev/editor-grid` lab, which autoruns via `CAIRN_GRID_BENCH`. `auto=0` opens the lab for manual use.
 - Found and fixed a throughput cap of one batch per frame in `RowStreamConsumer`. Default credits went from 4 to 16 (D010).

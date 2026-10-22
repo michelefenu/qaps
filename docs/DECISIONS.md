@@ -109,3 +109,42 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Findings:**
   - With a fast async consumer the WebView's RSS settles higher, around 786 MiB at 450k rows/s with 1 ms async work per batch. It is stable from 2M to 6M rows, so it is garbage-collector headroom under a very high allocation rate, not a leak. Without async work it stays around 300 MiB. B15's memory budget should be set with this in mind.
   - `npm audit` flags `vite` 8.3.0–8.3.2 (dev server, through `@angular/build`). It doesn't ship; tracked in PROGRESS.
+
+## 2026-10-22 · D011 · Credential storage (B07)
+- **Decision:**
+  - `secrets/` uses `keyring-core` 1.0.1 directly, without the all-in-one `keyring` crate, which its maintainers advise apps not to link. It is paired with one native store per OS: `apple-native-keyring-store` 1.0.2 (`keychain`), `windows-native-keyring-store` 1.1.0, and `zbus-secret-service-keyring-store` 1.0.1 (`crypto-rust`, a pure-Rust D-Bus client, so there is no `libdbus` build dependency).
+  - The adapter owns its store (`store.build(service, account)`) and doesn't set keyring-core's process-global default. Entries go under service `it.associazioneproxy.cairn`; account keys (e.g. `profile/<id>`) are validated.
+  - `SecretStore` API: `save(account, Secret, Persistence::{Keyring | Session})`, `load`, `delete` and `keyring_status`.
+  - **No silent fallback.** If the store is missing, locked or refuses access, the caller gets `SecretError::KeyringUnavailable{reason}` and nothing is stored anywhere. Session-only storage happens only when the caller explicitly asks for `Persistence::Session`. It lives in process memory and is zeroed on drop (`zeroize`). A later successful keyring save replaces the session copy.
+  - `load` checks the session copy first, then the OS store; `Ok(None)` means nothing is saved. `delete` treats an unreachable store as an error, because an entry might still exist there. This matches UX_SPEC: never claim a secret was removed when it wasn't.
+  - Secrets never appear in `Debug` output or errors. `BadEncoding`/`BadDataFormat` carry raw secret bytes, so they are mapped to fixed text.
+- **Findings:**
+  - macOS: a Keychain round trip from the unsigned test binary works with no prompt, and the entry is gone afterwards.
+  - Linux (Debian bookworm arm64 container, `dev/linux/keyring-check.sh`):
+    - With no D-Bus session the store reports `KeyringUnavailable` ("Failed to connect to … bus").
+    - With gnome-keyring unlocked, the Secret Service round trip passes.
+    - With gnome-keyring **locked**, the store starts an **interactive unlock prompt** (`gcr-prompter`). It was dismissed for lack of a display and reported as `KeyringUnavailable` ("prompt dismissed").
+  - Consequence for B10: every secret call can block on a user prompt, so it must run in `spawn_blocking`, never on the UI or main thread. A dismissed prompt should lead to the session-only offer.
+  - Windows (Credential Manager) hasn't run yet. The CI step `OS keyring tests` covers it on macOS and Windows with `CAIRN_TEST_KEYRING=1`, and on Linux with the no-session plus gnome-keyring scenarios.
+  - Not automated, so check by hand: a locked macOS login keychain, and a locked Windows profile.
+- **Not yet wired into Tauri state or commands.** That happens in B10 together with profiles.
+
+## 2026-10-22 · D012 · M0 exit review (B07)
+- **Summary:** every M0 risk area has a working implementation with tests, and none has a design blocker. M0 is **not yet formally exited**: the evidence below is complete on macOS, but Linux and Windows still need runs, which need a push plus the manual workflow (pushes happen only on request).
+
+| M0 item (ROADMAP) | Evidence | Linux | Windows | Status |
+|---|---|---|---|---|
+| Tauri 2 + Angular shell, packaged on 3 OSes | CI run 39625141217: unsigned bundles for deb/AppImage/rpm, dmg, msi/NSIS (B02) | ✓ CI | ✓ CI | **Done**. Installing the bundles is B20 |
+| `mysql_async` metadata and mixed-type streaming | B03: exact round trip of 20 columns × 3 rows, text and binary protocols (D007) | ✓ CI (run 39630347350) | n/a (no Docker on runner) | **Done** |
+| Cancel `SELECT SLEEP(30)` with KILL QUERY | B04: confirmed in 2–4 ms; also interruption, permission and unknown-target cases (D008) | not yet on CI (unpushed) | n/a | **Done on macOS**. Linux CI pending |
+| Batch IPC throughput on a large result | B05/B06: ~400k rows/s with bounded memory (D009, D010) | pending manual workflow | pending | **macOS done** |
+| CodeMirror 6 in each webview | B06: highlighting, completion and typing measured; synthetic shortcuts pass (D010) | pending | pending | **macOS automated done**. Real-key checks pending on all OSes |
+| Keyring and session-only fallback | B07: unit tests; macOS Keychain round trip; Linux unavailable/unlocked/locked (D011) | ✓ container | pending CI | **macOS/Linux done** |
+
+- **Unresolved, none blocking the design:**
+  1. Linux/Windows numbers for IPC throughput and grid/editor frame timings (manual `IPC bench` workflow, both pages). The workflow has never run: xvfb on Linux and a headless GUI binary on Windows are unproven.
+  2. A real-key check of Ctrl/Cmd+Enter, +S, +L and Esc on each OS (`CAIRN_GRID_BENCH="auto=0"`).
+  3. Windows Credential Manager round trip, plus the B04 tests on Linux CI. Both are covered by CI once pushed.
+  4. The `vite` advisory in dev tooling (`@angular/build` 22.2.x). It doesn't ship, but needs an upgrade decision.
+- **Carried into M1/M2 design:** blocking secret calls run off the UI thread (D011); credit-based streaming with 16 credits, a flush that doesn't depend on rAF, and the `net_write_timeout` risk (D009/D010); cancel state comes from the timeline, not the result shape, and sessions must be serialised (D008); the multi-statement default (D007).
+- **Exit rule:** M0 counts as exited once items 1–3 have run and either pass or produce recorded decisions. Item 4 is tracked separately.

@@ -2,7 +2,7 @@ mod commands;
 pub mod db;
 mod errors;
 mod persistence;
-mod secrets;
+pub mod secrets;
 pub mod streaming;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

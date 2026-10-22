@@ -97,12 +97,13 @@ Rules for every batch:
 
 ## B07 — Keyring spike + M0 exit review
 **Depends on:** B01
-- [ ] `secrets/` adapter over a Rust keyring crate (Secret Service / Keychain / Credential Manager)
-- [ ] Session-only in-memory fallback when no unlocked store; never plaintext on disk
-- [ ] Tests (manual matrix where CI can't): store, read, delete, locked/unavailable store
-- [ ] **M0 exit review:** list any unresolved blocker; write summary entry in DECISIONS
+- [x] `secrets/` adapter over a Rust keyring crate (Secret Service / Keychain / Credential Manager)
+- [x] Session-only in-memory fallback when no unlocked store; never plaintext on disk
+- [x] Tests (manual matrix where CI can't): store, read, delete, locked/unavailable store
+- [x] **M0 exit review:** list any unresolved blocker; write summary entry in DECISIONS
 
 **Verify:** credential round-trip works on each OS; fallback path exercised; M0 exit entry written.
+**Result (2026-10-22):** 6 unit tests cover the round trip, a locked store with no silent fallback, explicit session-only, a missing store, redaction and key validation. The macOS Keychain round trip passes. Linux (bookworm container) passes the no-D-Bus (unavailable), unlocked gnome-keyring (round trip) and locked gnome-keyring (prompt dismissed → unavailable) scenarios. The M0 exit entry is written (D012). **Pending:** the Windows round trip (CI `OS keyring tests` step, after a push).
 
 ---
 

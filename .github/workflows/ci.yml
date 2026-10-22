@@ -97,6 +97,22 @@ jobs:
         working-directory: src-tauri
         run: cargo test --all-features --locked
 
+      # Real OS credential stores (D011). Linux: no D-Bus session -> unavailable, then an
+      # unlocked gnome-keyring -> round trip (same as dev/linux/keyring-check.sh).
+      - name: OS keyring tests
+        timeout-minutes: 5
+        working-directory: src-tauri
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get install -y --no-install-recommends gnome-keyring dbus-x11
+            env -u DBUS_SESSION_BUS_ADDRESS CAIRN_TEST_NO_KEYRING=1 \
+              cargo test --locked --test os_keyring -- --nocapture
+            dbus-run-session -- bash -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null;
+              CAIRN_TEST_KEYRING=1 cargo test --locked --test os_keyring -- --nocapture'
+          else
+            CAIRN_TEST_KEYRING=1 cargo test --locked --test os_keyring -- --nocapture
+          fi
+
   build:
     name: Bundle (${{ matrix.os }})
     needs: [frontend, rust]
