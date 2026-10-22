@@ -41,6 +41,8 @@ Method: release build with `--features ipc-bench`, run as `THRESHOLD_IPC_BENCH="
 | mac-m5 | 50k × 10, credits 16, B15 grid (cell styles + tooltips) | 95–101 ms | 0.62–0.63 s to all rows. Smooth p99 18–19 / max 25–42 ms, 0–1 jank. Fling p99 18–19 ms, 0 jank. Jumps p99 19 ms, 0 jank | — | 2026-10-22 · B15 |
 | mac-m5 | 50k × 10, credits 16, B15 grid + **row checkboxes** (query results config) | 111–114 ms | 0.64 s to all rows. Smooth p99 19 / max 24–36 ms, 0–1 jank. Fling and jumps p99 18–19 ms, 0 jank | — | 2026-10-22 · B15 |
 | mac-m5 | 50k × 10, credits 16, B15 code without `CellStyleModule`/`TooltipModule` (2 runs) | 85 ms | 0.61 s to all rows | — | 2026-10-22 · B15 |
+| mac-m5 | 50k × 10, credits 16, **B06 commit rebuilt** (side by side) | 34–39 ms | 0.56–0.57 s to all rows | — | 2026-10-22 · 68ed053 |
+| mac-m5 | 50k × 10, credits 16, **HEAD**, window kept in front | 36–41 ms | 0.56–0.57 s to all rows | — | 2026-10-22 · 8e7fa73 |
 | mac-m5 | 50k × 10, credits 32 | 34–41 ms | 0.30 s to all rows. Smooth 0 jank | — | 2026-10-21 · B06 |
 | mac-m5 | 50k × **40**, credits 16 | 32–39 ms | 1.48 s to all rows. Smooth 0 jank, fling p99 35 ms | — | 2026-10-21 · B06 |
 | mac-m5 | **200k** × 10, credits 16 | 32–40 ms | 2.14 s to all rows. Smooth 0–1 jank, fling p99 32 ms | — | 2026-10-21 · B06 |
@@ -49,7 +51,7 @@ Method: release build with `--features ipc-bench`, run as `THRESHOLD_IPC_BENCH="
 | gh-windows | 50k × 10, credits 16 | 69–99 ms | 2.1–3.7 s to all rows. Frames median 15.6 ms: smooth p95 15.7–31 / max 31–47 ms, 9–26 jank out of 300. Fling max 47–63 ms. **Typing p99 15.7 ms, 0 jank** | — | 2026-10-22 · run 39742782389 |
 | gh-macos | 50k × 10, credits 16 | 255–309 ms | 0.9–1.0 s to all rows. Smooth p99 19–30 ms, 0–3 jank. Fling p99 42–73 ms. Typing p99 20 ms | — | 2026-10-22 · run 39735253537 |
 
-B15 note: time to first rows is now 85–114 ms against 29–40 ms in B06, on the same machine and method. The two style modules account for about 10–15 ms (third row above); the rest of the gap is older than B15 and has not been investigated yet. Scrolling is unchanged.
+B15 note, resolved 2026-10-22: time to first rows read 85–114 ms in B15 against 29–40 ms in B06. A side-by-side rebuild of the B06 commit (`68ed053`) and HEAD (`8e7fa73`), alternating, 3 runs each, measured B06 **34–39 ms** and HEAD **36–41 ms** to first rows (558–571 ms to all 50k rows for both). There is no regression. The B15 runs were taken while the window could be occluded: WebKit throttles timers and frames in a hidden window, and autoruns are kept in front only since B22 (D032). The style modules' ~10–15 ms in the third row above is within that noise.
 
 CI runner numbers come from shared VMs without a GPU. They prove the code paths run on every webview and that memory stays bounded; they are not desktop performance. Linux under xvfb renders in software at about 20 fps, so judge it relative to its own median frame.
 
