@@ -67,7 +67,23 @@ fn time(raw: &str, precision: u8) -> CellValue {
     }
 }
 
-fn expected_rows() -> Vec<Vec<CellValue>> {
+/// MariaDB stores `JSON` as `LONGTEXT` with a validity check: it arrives as text and
+/// keeps the literal as written (`2.50`), where MySQL normalises it (`2.5`; B23, D033).
+fn json(mysql: &str, mariadb: &str, maria: bool) -> CellValue {
+    if maria {
+        CellValue::Text(s(mariadb))
+    } else {
+        CellValue::Json(s(mysql))
+    }
+}
+
+async fn is_mariadb(conn: &mut Conn) -> bool {
+    use mysql_async::prelude::Queryable;
+    let version: String = conn.query_first("SELECT VERSION()").await.unwrap().unwrap();
+    version.contains("MariaDB")
+}
+
+fn expected_rows(maria: bool) -> Vec<Vec<CellValue>> {
     use CellValue::*;
     let long_text = format!("{}🪨", "ab".repeat(100_000));
     vec![
@@ -91,7 +107,11 @@ fn expected_rows() -> Vec<Vec<CellValue>> {
             Bit(s("1010000001")),
             Text(String::new()),
             Text(long_text),
-            Json(s(r#"{"a": [1, 2.5, "x"], "n": null}"#)),
+            json(
+                r#"{"a": [1, 2.5, "x"], "n": null}"#,
+                r#"{"a": [1, 2.50, "x"], "n": null}"#,
+                maria,
+            ),
             Binary {
                 len: 7,
                 preview: s("00FF10DEADBEEF"),
@@ -119,7 +139,7 @@ fn expected_rows() -> Vec<Vec<CellValue>> {
             Bit(s("0000000000")),
             Text(s("Grüße 🪨 日本")),
             Text(String::new()),
-            Json(s(r#""str""#)),
+            json(r#""str""#, r#""str""#, maria),
             Binary {
                 len: 0,
                 preview: String::new(),
@@ -129,8 +149,8 @@ fn expected_rows() -> Vec<Vec<CellValue>> {
     ]
 }
 
-fn assert_rows(actual: &[Vec<CellValue>]) {
-    let expected = expected_rows();
+fn assert_rows(actual: &[Vec<CellValue>], maria: bool) {
+    let expected = expected_rows(maria);
     assert_eq!(actual.len(), expected.len(), "row count");
     for (row_idx, (got, want)) in actual.iter().zip(&expected).enumerate() {
         assert_eq!(got.len(), want.len(), "column count in row {row_idx}");
@@ -145,6 +165,7 @@ async fn text_protocol_round_trips_seed_values() {
     let Some(mut conn) = connect().await else {
         return;
     };
+    let maria = is_mariadb(&mut conn).await;
     let mut sink = Recorder::default();
     stream_text_query(&mut conn, &format!("{SELECT} ORDER BY id"), &mut sink)
         .await
@@ -156,8 +177,26 @@ async fn text_protocol_round_trips_seed_values() {
     assert_eq!(
         kinds,
         [
-            Integer, Decimal, Decimal, Integer, Integer, Integer, DateTime, DateTime, DateTime,
-            Time, Date, Year, Float, Float, Bit, Text, Text, Json, Binary, Text
+            Integer,
+            Decimal,
+            Decimal,
+            Integer,
+            Integer,
+            Integer,
+            DateTime,
+            DateTime,
+            DateTime,
+            Time,
+            Date,
+            Year,
+            Float,
+            Float,
+            Bit,
+            Text,
+            Text,
+            if maria { Text } else { Json },
+            Binary,
+            Text
         ]
     );
     let ubig = &sink.columns[0][3];
@@ -166,7 +205,7 @@ async fn text_protocol_round_trips_seed_values() {
     assert_eq!(sink.columns[0][18].db_type, "BLOB");
     assert_eq!(sink.columns[0][16].db_type, "TEXT");
 
-    assert_rows(&sink.rows);
+    assert_rows(&sink.rows, maria);
     conn.disconnect().await.expect("disconnect");
 }
 
@@ -175,13 +214,14 @@ async fn binary_protocol_matches_text_protocol() {
     let Some(mut conn) = connect().await else {
         return;
     };
+    let maria = is_mariadb(&mut conn).await;
     let mut sink = Recorder::default();
     let result = conn
         .exec_iter(format!("{SELECT} WHERE id >= ? ORDER BY id"), (0,))
         .await
         .expect("prepared query");
     stream_result(result, &mut sink).await.expect("stream");
-    assert_rows(&sink.rows);
+    assert_rows(&sink.rows, maria);
     conn.disconnect().await.expect("disconnect");
 }
 

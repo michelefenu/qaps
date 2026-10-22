@@ -26,6 +26,29 @@ services:
       timeout: 5s
       retries: 60
 
+  # MariaDB compatibility (B23, D033): same seed and accounts, on its own port.
+  #   THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33308/threshold_test cargo test
+  mariadb:
+    image: mariadb:11.4
+    command:
+      - --default-time-zone=+00:00
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MARIADB_ROOT_PASSWORD: threshold-root
+      MARIADB_DATABASE: threshold_test
+      MARIADB_USER: threshold
+      MARIADB_PASSWORD: threshold
+    ports:
+      - "127.0.0.1:33308:3306"
+    volumes:
+      - ./seed:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
   # Fault injection between the tests and MySQL (B19, D029). Tests create their own
   # proxies through the API (8474), listening on 33310-33319 and forwarding to mysql:3306.
   toxiproxy:

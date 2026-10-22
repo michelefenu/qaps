@@ -59,10 +59,10 @@ async fn success_reports_server_facts_and_tls_state() {
     )
     .await
     .expect("TLS required (self-signed accepted) connects");
+    let version = &encrypted.facts.server_version;
     assert!(
-        encrypted.facts.server_version.starts_with("8."),
-        "{}",
-        encrypted.facts.server_version
+        version.starts_with("8.") || version.contains("MariaDB"),
+        "{version}"
     );
     assert!(
         encrypted

@@ -89,8 +89,8 @@ jobs:
       # MySQL integration tests run on Linux only (hosted macOS/Windows runners have no Docker);
       # elsewhere THRESHOLD_TEST_MYSQL_URL / THRESHOLD_TEST_TOXIPROXY are unset and those
       # tests skip themselves.
-      # Also starts toxiproxy for the network-failure tests (B19, D029).
-      - name: Start MySQL + toxiproxy (dev/docker-compose.yml)
+      # Also starts MariaDB (B23) and toxiproxy for the network-failure tests (B19, D029).
+      - name: Start MySQL, MariaDB + toxiproxy (dev/docker-compose.yml)
         if: runner.os == 'Linux'
         run: |
           docker compose -f dev/docker-compose.yml up -d --wait
@@ -99,6 +99,18 @@ jobs:
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --all-features --locked
+
+      # The same server suites against MariaDB 11.4 LTS from the same compose file (B23, D033).
+      - name: cargo test (MariaDB 11.4)
+        if: runner.os == 'Linux'
+        working-directory: src-tauri
+        env:
+          THRESHOLD_TEST_MYSQL_URL: mysql://threshold:threshold@127.0.0.1:33308/threshold_test
+          THRESHOLD_TEST_TOXIPROXY_UPSTREAM: mariadb:3306
+        run: >-
+          cargo test --all-features --locked --test mysql_connect --test mysql_codec
+          --test mysql_cancel --test mysql_query --test mysql_explorer --test mysql_logs
+          --test mysql_network
 
       # Real OS credential stores (D011). Linux: no D-Bus session -> unavailable, then an
       # unlocked gnome-keyring -> round trip (same as dev/linux/keyring-check.sh).

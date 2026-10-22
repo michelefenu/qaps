@@ -16,8 +16,12 @@ use threshold_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimit
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
-/// Each test gets its own proxy and port, so they can run in parallel.
-const UPSTREAM: &str = "mysql:3306";
+/// Each test gets its own proxy and port, so they can run in parallel. The proxy
+/// forwards to the compose MySQL unless `THRESHOLD_TEST_TOXIPROXY_UPSTREAM` names
+/// another service (`mariadb:3306`, B23).
+fn upstream() -> String {
+    std::env::var("THRESHOLD_TEST_TOXIPROXY_UPSTREAM").unwrap_or_else(|_| "mysql:3306".into())
+}
 
 fn env() -> Option<(Opts, String)> {
     let (Ok(url), Ok(api)) = (
@@ -75,7 +79,9 @@ impl Proxy {
             &proxy.api,
             "POST",
             "/proxies",
-            Some(json!({"name": name, "listen": format!("0.0.0.0:{port}"), "upstream": UPSTREAM})),
+            Some(
+                json!({"name": name, "listen": format!("0.0.0.0:{port}"), "upstream": upstream()}),
+            ),
         )
         .await;
         assert_eq!(status, 201, "create proxy: {body}");
@@ -237,8 +243,16 @@ async fn a_reset_while_rows_stream_is_outcome_unknown_with_the_rows_so_far() {
     let proxy = Proxy::new(&api_addr, "b19_stream", 33311).await;
     let profile = proxy.profile(&opts, 5_000);
     let s = session(&profile, &opts).await;
-    let sql = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000000) \
-               SELECT /*+ SET_VAR(cte_max_recursion_depth = 10000000) */ i, REPEAT('x', 50) FROM n";
+    // Cross joins, not a recursive CTE: MariaDB caps recursion at 1000 (D033).
+    let d = "(SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL \
+             SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL \
+             SELECT 8 UNION ALL SELECT 9)";
+    let sql = format!(
+        "SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 10000 * f.d + 100000 * g.d \
+         + 1000000 * h.d AS i, REPEAT('x', 50) FROM {d} a, {d} b, {d} c, {d} e, {d} f, {d} g, \
+         {d} h LIMIT 3000000"
+    );
+    let sql = sql.as_str();
     let (ended, _, _) = run(&s, sql, None, Duration::from_secs(30), async {
         tokio::time::sleep(Duration::from_millis(1500)).await;
         proxy.disable().await;

@@ -99,7 +99,9 @@ async fn explorer_lists_schemas_tables_views_and_columns() {
         .map(|c| {
             (
                 c.name.as_str(),
-                c.column_type.as_str(),
+                // MariaDB keeps integer display widths (`int(11)`, `bigint(20)`); MySQL
+                // 8 dropped them. The explorer shows whatever the server says (D033).
+                strip_int_width(&c.column_type),
                 c.nullable,
                 c.key.as_str(),
             )
@@ -108,15 +110,20 @@ async fn explorer_lists_schemas_tables_views_and_columns() {
     assert_eq!(
         first,
         [
-            ("id", "int", false, "PRI"),
-            ("dec_max", "decimal(65,30)", true, ""),
-            ("dec2", "decimal(10,2)", true, ""),
-            ("ubig", "bigint unsigned", true, ""),
+            ("id", "int".to_owned(), false, "PRI"),
+            ("dec_max", "decimal(65,30)".to_owned(), true, ""),
+            ("dec2", "decimal(10,2)".to_owned(), true, ""),
+            ("ubig", "bigint unsigned".to_owned(), true, ""),
         ]
     );
     assert_eq!(columns.items.len(), 20);
+    // No defaults are declared in the seed. MariaDB reports the implicit default of a
+    // nullable column as the expression `NULL` (a string); MySQL reports SQL NULL (D033).
     assert!(
-        columns.items.iter().all(|c| c.default.is_none()),
+        columns
+            .items
+            .iter()
+            .all(|c| c.default.is_none() || (c.nullable && c.default.as_deref() == Some("NULL"))),
         "no defaults declared in the seed"
     );
 
@@ -273,4 +280,17 @@ async fn sessions_reject_stale_and_mismatched_ids() {
         "closed ids never come back"
     );
     assert!(!sessions.close(&s.id).await);
+}
+
+/// `int(11)` → `int`, `bigint(20) unsigned` → `bigint unsigned`; other types unchanged.
+fn strip_int_width(column_type: &str) -> String {
+    let lower = column_type.to_ascii_lowercase();
+    for int in ["tinyint", "smallint", "mediumint", "bigint", "int"] {
+        if let Some(rest) = lower.strip_prefix(&format!("{int}("))
+            && let Some(close) = rest.find(')')
+        {
+            return format!("{int}{}", &rest[close + 1..]);
+        }
+    }
+    lower
 }

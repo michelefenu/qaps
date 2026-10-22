@@ -452,3 +452,18 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - The `SLEEP(3)` checks allow 3% slack, because the Colima VM clock running MySQL runs about 0.2% fast (measured).
   - The B21/B18 e2e steps had recorded history after the history cleanup and left 3 entries per run in the owner's real database. Cleanup now runs last (in `finally`) and removes every entry of a `^e2e \d{13}( \(session\))?$` profile, earlier runs' leftovers included. The 4 owner entries were left alone, and the retention step correctly still skips because of them.
 
+## 2026-10-22 · D033 · MariaDB 11.4 LTS compatibility (B23)
+- **Setup:** `mariadb:11.4` in `dev/docker-compose.yml` on `127.0.0.1:33308`, with the same seed and accounts (`MARIADB_*` variables) and TLS on by default (11.4 generates a certificate). CI's Linux Rust job runs the server suites a second time with `THRESHOLD_TEST_MYSQL_URL` on 33308 and `THRESHOLD_TEST_TOXIPROXY_UPSTREAM=mariadb:3306`; `mysql_network` takes its upstream from that variable.
+- **Result:** with no product change, every server suite passes on MariaDB 11.4.13: `mysql_connect` 6, `mysql_codec` 3, `mysql_cancel` 4, `mysql_query` 14, `mysql_explorer` 4, `mysql_logs` 1 and `mysql_network` 4. The app e2e passes 57 of 58 on both servers; the one skip is the history guard protecting the owner's entries. **MariaDB 11.4 LTS is advertised; earlier versions aren't tested.**
+- **Differences found**, all server behaviour that the app passes through honestly:
+  - `JSON` is `LONGTEXT` with a check, so it arrives as `text` and keeps the stored literal (`2.50`, where MySQL normalises to `2.5`).
+  - A killed `SLEEP` fails with 1317 instead of returning 1. The executor already counts both as `cancelled` once KILL is confirmed (D008).
+  - `information_schema` column types keep integer display widths (`int(11)`).
+  - The implicit default of a nullable column reads as the expression `'NULL'`, not SQL NULL.
+  - `KILL CONNECTION` reaches the client as 1927, already classified `outcome_unknown` mid-statement (D018).
+  - Recursive CTEs are capped at `max_recursive_iterations` (1000), and the `SET_VAR` hint isn't supported.
+  - The server version reads `11.4.13-MariaDB-…`.
+- **Test changes:**
+  - Dialect-aware expectations only where the server differs (codec JSON, killed `SLEEP`, version, column widths, the default expression); no MySQL assertion was weakened.
+  - Row generators in `mysql_query`, `mysql_network` and `/dev/e2e` now use cross joins of a 0–9 derived table instead of recursive CTEs with `SET_VAR`, so the same SQL runs on both servers.
+

@@ -31,8 +31,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B19 | Integration test suite | M4 | done | d96e957, 75ded95 |
 | B20 | Packaging + release | M4 | in-progress | c8c7403 |
 | B21 | Schema context per tab | post-MVP | done | 93e95ca |
-| B22 | Schema-aware autocomplete | post-MVP | done | |
-| B23 | MariaDB compatibility tests | post-MVP | todo | |
+| B22 | Schema-aware autocomplete | post-MVP | done | 7014eb9 |
+| B23 | MariaDB compatibility tests | post-MVP | done | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
@@ -51,6 +51,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-22 — B23
+- Added MariaDB 11.4 LTS to the dev compose file and CI. Every server suite (connect, codec, cancel, query, explorer, logs, network) passes on it with no product change, and the app e2e passes 57 of 58 on both MySQL and MariaDB (the guard skip). Differences are recorded and documented (D033). MariaDB 11.4 is now advertised in the README support matrix.
+- Tests now generate rows with portable cross joins instead of MySQL-only recursive CTE hints.
+- The CI MariaDB job hasn't run yet (unpushed).
+
 ### 2026-10-22 — B22
 - Added schema-aware completion: tables, referenced and aliased columns, and schemas, from the metadata connection, async so it never blocks typing (D032).
 - e2e fixes: keep the window in front (occluded-window timer throttling had faked a 1 s UI lag), 3% slack for the VM clock in the `SLEEP` checks, and history cleanup moved last. Earlier runs had left e2e entries in the owner's History; they're removed now and the owner's 4 entries are untouched.

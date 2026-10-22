@@ -310,9 +310,9 @@ Rules for every batch:
 
 ## B23 — MariaDB compatibility tests
 **Depends on:** B19
-- [ ] MariaDB LTS container in dev compose and CI
-- [ ] Run the MySQL integration suites against it; record differences (KILL, codes, types) in DECISIONS
-- [ ] Fix or document gaps; decide whether to advertise MariaDB
+- [x] MariaDB LTS container in dev compose and CI
+- [x] Run the MySQL integration suites against it; record differences (KILL, codes, types) in DECISIONS
+- [x] Fix or document gaps; decide whether to advertise MariaDB
 
 **Verify:** suites green on MariaDB or each gap documented in the support matrix.
 

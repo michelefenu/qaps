@@ -22,6 +22,13 @@ import { IDLE, QueryEvent, QueryPhase, QueryRun, reduce } from '../../query-work
 import { ExplorerIpc, SessionInfo } from '../../../core/ipc/explorer.ipc';
 import { SettingsIpc } from '../../../core/ipc/settings.ipc';
 
+/** Ten rows 0–9; cross joins count without recursive CTEs, on MySQL and MariaDB (D033). */
+const DIGITS = `(${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `SELECT ${d} d`).join(' UNION ALL ')})`;
+/** A derived table `n` with `n.i` = 1..2500. */
+const ROWS_TO_2500 =
+  `(SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 1 AS i ` +
+  `FROM ${DIGITS} a, ${DIGITS} b, ${DIGITS} c, ${DIGITS} e) n WHERE n.i <= 2500`;
+
 /** Names the e2e gives its throwaway profiles (`e2e <Date.now()>`, then `… (session)`). */
 const E2E_PROFILE = /^e2e \d{13}( \(session\))?$/;
 
@@ -155,8 +162,7 @@ export class E2ePage implements OnInit {
     const rows = await this.query(
       profileId,
       sessionId,
-      'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) ' +
-        "SELECT /*+ SET_VAR(cte_max_recursion_depth = 10000) */ i, REPEAT('x', 40) FROM n",
+      `SELECT n.i, REPEAT('x', 40) FROM ${ROWS_TO_2500} ORDER BY n.i`,
     );
     this.record(
       '2,500 rows streamed with acks',
@@ -296,8 +302,7 @@ export class E2ePage implements OnInit {
     const capped = await this.collect(
       profileId,
       sessionId,
-      'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) ' +
-        'SELECT /*+ SET_VAR(cte_max_recursion_depth = 10000) */ i FROM n',
+      `SELECT n.i FROM ${ROWS_TO_2500} ORDER BY n.i`,
       // Below the backend's 1 MiB floor, so it is clamped up: rows decide here.
       { maxRows: 1000, maxBytes: 1 },
     );

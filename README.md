@@ -4,7 +4,7 @@
 > **Tagline:** A fast, reliable SQL client.  
 > **Status:** MVP feature-complete (M1–M3), release hardening in progress (M4). Preview builds are unsigned. See [PROGRESS](PROGRESS.md).
 
-Threshold SQL is a cross-platform (Linux, macOS, Windows) desktop SQL client, starting with MySQL and MariaDB, built around three priorities: **responsive UX, dependable query execution, and honest feedback**. It should feel quick without hiding what's happening, and it should never present an uncertain database outcome as a confirmed success or failure.
+Threshold SQL is a cross-platform (Linux, macOS, Windows) desktop SQL client for MySQL 8 and MariaDB 11.4, built around three priorities: **responsive UX, dependable query execution, and honest feedback**. It should feel quick without hiding what's happening, and it should never present an uncertain database outcome as a confirmed success or failure.
 
 Brand direction, palette and typography: [docs/BRAND.md](docs/BRAND.md). The project was called *Cairn* until 2026-10-22 (D015).
 
@@ -34,7 +34,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 | | Supported in this MVP | Tested |
 |---|---|---|
 | Server | MySQL 8.0 and 8.4 | 8.4 in CI and local integration tests |
-| MariaDB | Not advertised yet: it connects, but no compatibility tests | — |
+| MariaDB | 11.4 LTS (earlier versions untested) | 11.4 locally: the same server suites as MySQL, network failures included, and the app e2e. The CI job is added but hasn't run yet |
 | Linux | Ubuntu 22.04+, Debian 12+, Fedora 40+ (x86_64) | Install smoke: Ubuntu 22.04 (deb, AppImage) and Fedora 41 (rpm), locally in arm64 containers; CI on x86_64 |
 | macOS | 11 Big Sur or later; one universal `.dmg` (Apple silicon and Intel) | Install smoke on macOS 26 (Apple silicon); CI on the latest macOS runner |
 | Windows | 10 (with WebView2) and 11, x64 | CI on the latest Windows runner (MSI and NSIS) |
@@ -48,6 +48,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 - **Autocomplete** covers keywords and the tab schema's tables and columns, including aliases. It doesn't parse SQL: suggestions come from a light scan of FROM/JOIN. The toolbar's Schema select switches the tab's session, and a typed `USE` moves it too.
 - **No editing of result data**, no visual table designer, no import.
 - **Cancellation uses `KILL QUERY`** on a separate connection: an account that can't kill its own threads, or a network that drops, shows "cancellation could not be confirmed / delivered" instead of pretending it worked (D022, D029).
+- **MariaDB differences** (D033): `JSON` columns arrive as text, exactly as stored rather than normalised. Column types show display widths (`int(11)`). A nullable column's implicit default shows as `NULL`. Recursive CTEs stop after 1000 iterations unless `max_recursive_iterations` is raised; that's a server setting.
 - **Unsigned builds:** Gatekeeper and SmartScreen warn on first launch.
 - **Accessibility:** the keyboard-only and VoiceOver run of the PRODUCT_SPEC tasks is still pending (B18).
 - **Name:** "Threshold SQL" is provisional until the availability check below.
@@ -55,7 +56,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 ## Development
 
 - Prerequisites: the Tauri prerequisites for your OS, Node 24, and Rust via `rustup` (the version is pinned in `src-tauri/rust-toolchain.toml`; keep a default toolchain installed too, since the Tauri CLI also calls `rustc` from the repository root).
-- Local database: `docker compose -f dev/docker-compose.yml up -d --wait` starts MySQL 8.4 on `127.0.0.1:33306` (user `threshold` / password `threshold`, schema `threshold_test`) and toxiproxy.
+- Local database: `docker compose -f dev/docker-compose.yml up -d --wait` starts MySQL 8.4 on `127.0.0.1:33306`, MariaDB 11.4 on `127.0.0.1:33308` (both user `threshold` / password `threshold`, schema `threshold_test`) and toxiproxy.
 - Run: `npx tauri dev`. Tests: `npm test`; `cd src-tauri && cargo test`, with `THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test THRESHOLD_TEST_TOXIPROXY=127.0.0.1:8474` for the MySQL suites.
 - Shortcuts: [UX_SPEC §6](docs/UX_SPEC.md), or `⌘/` / `Ctrl+/` in the app.
 
@@ -73,7 +74,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 | Local state | SQLite via `rusqlite` for settings metadata/history; no passwords in this DB |
 | Secrets | OS credential store through a Rust keyring integration; session-only fallback if unavailable |
 | Query transport | Tauri IPC commands for operations; Tauri Channels for result batches; bounded in-flight batches |
-| First database target | MySQL 8.x; MariaDB support only advertised after compatibility tests |
+| First database target | MySQL 8.x; MariaDB 11.4 LTS since its compatibility tests (D033) |
 | Data model | Preserve exact numeric/time values; never silently coerce high-precision values into JavaScript numbers |
 | Telemetry | None in MVP |
 | Automatic retry | None for SQL statements |

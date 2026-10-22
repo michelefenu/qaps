@@ -167,8 +167,30 @@ async fn assert_usable(session: &Arc<Session>) {
     assert_eq!(ended(&m)["outcome"], "succeeded");
 }
 
-const ROWS_2500: &str = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500) \
-     SELECT /*+ SET_VAR(cte_max_recursion_depth = 10000) */ i, CONCAT('row-', i) AS label FROM n";
+/// Ten rows, 0–9; cross joins of it count without recursive CTEs, so the same SQL runs
+/// on MySQL and MariaDB (MariaDB caps recursion at 1000 iterations by default and has
+/// no `SET_VAR` hint; B23, D033).
+macro_rules! digits {
+    () => {
+        "(SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL \
+         SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL \
+         SELECT 8 UNION ALL SELECT 9)"
+    };
+}
+
+/// Rows 1..=2500 in order, with a label.
+const ROWS_2500: &str = concat!(
+    "SELECT n.i, CONCAT('row-', n.i) AS label FROM (SELECT a.d + 10 * b.d + 100 * c.d + \
+     1000 * e.d + 1 AS i FROM ",
+    digits!(),
+    " a, ",
+    digits!(),
+    " b, ",
+    digits!(),
+    " c, ",
+    digits!(),
+    " e) n WHERE n.i <= 2500 ORDER BY n.i"
+);
 
 #[tokio::test]
 async fn select_streams_metadata_then_batches_then_ends() {
@@ -587,10 +609,23 @@ async fn a_large_result_streams_with_bounded_batches_in_flight() {
     let (_stop, stop_rx) = mpsc::channel(4);
     let request = QueryRequest {
         query_id: "q".into(),
-        sql: "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300000) \
-              SELECT /*+ SET_VAR(cte_max_recursion_depth = 1000000) */ i, REPEAT('x', 100), \
-              i * 1.5 FROM n"
-            .into(),
+        sql: concat!(
+            "SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 10000 * f.d + 100000 * g.d AS i, \
+             REPEAT('x', 100), (a.d + b.d) * 1.5 FROM ",
+            digits!(),
+            " a, ",
+            digits!(),
+            " b, ",
+            digits!(),
+            " c, ",
+            digits!(),
+            " e, ",
+            digits!(),
+            " f, ",
+            digits!(),
+            " g LIMIT 300000"
+        )
+        .into(),
         deadline: None,
         grace: DEFAULT_CONFIRM_GRACE,
     };

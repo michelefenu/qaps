@@ -61,8 +61,14 @@ async fn sleep_is_cancelled_and_session_stays_usable() {
         panic!("SLEEP(30) cancellation not confirmed within grace");
     };
     let (mut conn, result) = output.expect("target task");
-    // A killed SLEEP ends normally and returns 1 (0 = slept the full time).
-    assert_eq!(result.expect("SLEEP result"), vec![Some(1)]);
+    // A killed SLEEP ends normally and returns 1 on MySQL (0 = slept the full time); on
+    // MariaDB it fails with ER_QUERY_INTERRUPTED. The executor treats both as cancelled
+    // once the KILL is confirmed (D008, D033).
+    match result {
+        Ok(rows) => assert_eq!(rows, vec![Some(1)]),
+        Err(mysql_async::Error::Server(e)) => assert_eq!(e.code, 1317, "{e:?}"),
+        Err(e) => panic!("unexpected {e:?}"),
+    }
     eprintln!("cancel latency SLEEP(30): {latency:?}");
     assert!(latency < DEFAULT_CONFIRM_GRACE);
 
