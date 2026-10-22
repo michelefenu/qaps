@@ -3,7 +3,7 @@
 
 **Status:** nome e direzione creativa scelti, da validare prima del lancio pubblico.
 
-> Decisioni applicate nel progetto (D015): resta il supporto Linux + macOS + Windows (D001), quindi la descrizione pubblica non cita Linux: **"A fast, reliable SQL client."** Font UI: **Inter**. Codice: **JetBrains Mono**.
+> Decisioni applicate nel progetto (D015, D016): resta il supporto Linux + macOS + Windows (D001), quindi la descrizione pubblica non cita Linux: **"A fast, reliable SQL client."** Font UI: **Inter**. Codice: **JetBrains Mono**. **Palette: tema [Nur](https://nur-theme.fenu.dev/)** (Dark e Light) al posto della palette del §4, con Laguna come accento principale e luminosità corretta per WCAG AA (vedi D016).
 
 ### 1. Nome e posizionamento
 
@@ -52,6 +52,8 @@ Brutalismo architettonico · Spazi liminali · Cemento scuro · Acciaio spazzola
 L'atmosfera deve emergere soprattutto dalla composizione, dalle proporzioni e dalla luce, non da texture elaborate o immagini di sfondo.
 
 ### 4. Direzione cromatica
+
+> **Sostituita da D016:** l'app usa il tema Nur (`#23272b` Ossidiana, `#e2dbc4` Orbace, accento Laguna `#8ebdb6`; variante Light su Orbace Chiaro `#f8f5ed`). La tabella sotto resta come riferimento della proposta iniziale.
 
 Palette iniziale proposta, da verificare nel design system e nei test di accessibilità.
 

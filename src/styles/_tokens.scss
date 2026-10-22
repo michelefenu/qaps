@@ -1,4 +1,5 @@
 // Design tokens (B08, D014). Components use only these custom properties.
+// Palette: Nur theme by the project owner (MIT, github.com/michelefenu/nuraghe), D016.
 // Colour pairs are checked for WCAG AA by dev/design/contrast.py; rerun it after edits.
 
 :root {
@@ -30,66 +31,71 @@
 }
 
 @mixin light {
-  // Derived from the brand palette (docs/BRAND.md): cool concrete surfaces, amber
-  // darkened so it still carries white text (AA).
+  // Nur Light (nur-theme.fenu.dev): hues kept, lightness adjusted to WCAG AA (D016).
   color-scheme: light;
-  --surface-0: #eceeec; // app background
-  --surface-1: #fafbfa; // panels, editor, grid
-  --surface-2: #e3e6e4; // toolbars, headers, hover
-  --surface-3: #d8dcda; // pressed, selected
-  --border: #cfd5d2;
-  --border-strong: #aab3b0;
-  --text: #15191b;
-  --text-muted: #525c5f;
-  --accent: #8c5a1c; // signal amber: primary actions, focus
-  --accent-text: #ffffff; // text on --accent
-  --accent-fg: #85561b; // accent used as text on surfaces
-  --accent-soft: #f2e5d2;
-  --focus: #8c5a1c;
-  --danger: #a8281f;
-  --env-local: #3c675a; // oxidised green
-  --env-dev: #2a5b8a;
-  --env-staging: #684b90;
-  --env-prod: #a8281f;
-  --env-text: #ffffff; // text on an environment colour
-  --syntax-keyword: #2c5876;
-  --syntax-string: #3a6635;
-  --syntax-number: #85561b;
-  --syntax-comment: #61696d;
-  --syntax-operator: #15191b;
-  --cell-null: #61696d;
-  --selection: #ecd7b6;
+  --surface-0: #f0e7d4; // Nur chrome: header, sidebar, status
+  --surface-1: #f8f5ed; // Orbace Chiaro: editor, panels, grid
+  --surface-2: #f0e7d4; // Nur chrome: toolbars, tab strip, hover
+  --surface-3: #d8e0d8; // Laguna Scura 20 %: pressed, selected
+  --border: #d4c7a4; // Nur border
+  --border-strong: #c4b383;
+  --text: #585c69; // Basalto (+AA)
+  --text-muted: #716040; // Arenaria Scura (+AA)
+  --accent: #527e77; // Laguna Scura (+AA for white text)
+  --accent-text: #ffffff;
+  --accent-fg: #486f69; // Laguna Scura as text (+AA)
+  --accent-soft: #dfe4dc;
+  --focus: #5a8a82; // Laguna Scura (3:1 non-text)
+  --danger: #c72b1a; // Corallo Vivo (+AA)
+  --env-local: #557131; // Macchia Scura (+AA)
+  --env-dev: #3f6b99; // Turchese Intenso (+AA)
+  --env-staging: #70568a; // Cardo Mariano
+  --env-prod: #c72b1a; // Corallo Vivo (+AA)
+  --env-text: #ffffff;
+  --syntax-keyword: #4374a5; // Turchese Intenso (+AA)
+  --syntax-string: #5c7934; // Macchia Scura (+AA)
+  --syntax-number: #70568a; // Cardo Mariano
+  --syntax-comment: #5a6a4d; // Ulivo Profondo
+  --syntax-operator: #816e49; // Arenaria Scura (+AA)
+  --syntax-function: #d62e1c; // Corallo Vivo (+AA)
+  --syntax-type: #4e7871; // Laguna Scura (+AA)
+  --syntax-constant: #ad593b; // Terracotta Bruciata (+AA)
+  --cell-null: #5a6a4d;
+  --selection: #ced8d0; // Laguna Scura 27 %
 }
 
 @mixin dark {
-  // Brand palette (docs/BRAND.md): deep graphite, charcoal, dark steel, signal amber.
+  // Nur Dark (nur-theme.fenu.dev): hues kept, lightness adjusted to WCAG AA (D016).
   color-scheme: dark;
-  --surface-0: #111416; // deep graphite
-  --surface-1: #191e21; // charcoal
-  --surface-2: #252c30; // dark steel (elevated)
-  --surface-3: #2f373c;
-  --border: #2b3337;
-  --border-strong: #404a4f;
-  --text: #e8eae7; // cold white
-  --text-muted: #a0a8aa; // mineral grey
-  --accent: #d9a15b; // signal amber
-  --accent-text: #111416;
-  --accent-fg: #d9a15b;
-  --accent-soft: #3a2f22;
-  --focus: #d9a15b;
-  --danger: #f08a7e;
-  --env-local: #7e9d92; // oxidised green
-  --env-dev: #86acd6;
-  --env-staging: #b59ed8;
-  --env-prod: #f08a7e;
-  --env-text: #111416;
-  --syntax-keyword: #8fb3cc; // steel blue: amber stays a signal, not decoration
-  --syntax-string: #a3c49c;
-  --syntax-number: #d7a86e;
-  --syntax-comment: #7f8a8e;
-  --syntax-operator: #e8eae7;
-  --cell-null: #858f92;
-  --selection: #4a3a26;
+  --surface-0: #1d2024; // Nur chrome: header, sidebar, status
+  --surface-1: #23272b; // Ossidiana: editor, panels, grid
+  --surface-2: #1d2024; // Nur chrome: toolbars, tab strip, hover
+  --surface-3: #384547; // Laguna 20 % over Ossidiana: pressed, selected
+  --border: #384547; // Laguna 20 %
+  --border-strong: #485c5c;
+  --text: #e2dbc4; // Orbace
+  --text-muted: #b0afa5;
+  --accent: #8ebdb6; // Laguna: focus, selection, primary actions
+  --accent-text: #23272b;
+  --accent-fg: #8ebdb6;
+  --accent-soft: #384547;
+  --focus: #8ebdb6;
+  --danger: #fc7261; // Corallo (errors only; the accent is Laguna)
+  --env-local: #98bc6d; // Macchia
+  --env-dev: #6fa3d2; // Turchese
+  --env-staging: #9e82b8; // Lavanda
+  --env-prod: #fc7261; // Corallo
+  --env-text: #23272b;
+  --syntax-keyword: #6fa3d2; // Turchese
+  --syntax-string: #98bc6d; // Macchia
+  --syntax-number: #9e82b8; // Lavanda (+AA)
+  --syntax-comment: #80946b; // Ulivo (+AA)
+  --syntax-operator: #cbae82; // Arenaria
+  --syntax-function: #fc7261; // Corallo
+  --syntax-type: #8ebdb6; // Laguna
+  --syntax-constant: #e89b7e; // Terracotta
+  --cell-null: #80946b;
+  --selection: #404f50; // Laguna 27 %
 }
 
 :root,

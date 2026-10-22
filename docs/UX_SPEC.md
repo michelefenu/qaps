@@ -6,7 +6,7 @@
 
 ### Visual language
 
-- Brand direction is in [BRAND](BRAND.md): deep graphite/charcoal/dark-steel surfaces, signal amber (`#D9A15B`) as the single primary accent for focus, selection and key actions (never as decoration), and oxidised green only for small secondary details.
+- Colour scheme: the **Nur** theme (Dark and Light, [nur-theme.fenu.dev](https://nur-theme.fenu.dev/)), with lightness adjusted to WCAG AA (D016). **Laguna** is the single primary accent (focus, selection, primary actions). Corallo is kept for errors and the Production environment. Brand personality and typography are in [BRAND](BRAND.md).
 - Theme modes: System, Light and Dark.
 - Environment identity is explicit text plus colour/icon, never colour alone: Local, Development, Staging, Production.
 - Production is the strongest warning colour and uses a persistent label in the header.

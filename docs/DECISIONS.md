@@ -200,3 +200,19 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - **Inter** (UI) and **JetBrains Mono** (SQL/code) are bundled through `@fontsource-variable/*` 5.3.0 (OFL, ~316 kB of woff2 across all subsets; the webview loads only the subsets it needs). This satisfies CSP `font-src 'self'`.
   - **Ligatures are disabled** for monospace text, so `>=` stays two characters, as typed.
 - **Not done yet:** the logo and app icon (BRAND §5: an opening in a rectangular frame with a shifted or broken vertical line) still use the default Tauri icons. The name availability check (GitHub, domains, trademarks) and the GitHub repository rename are the owner's actions.
+
+## 2026-10-22 · D016 · Colour scheme: Nur theme (amends D014/D015)
+- **Decision:** the app's colour scheme is **Nur**, the owner's MIT-licensed theme ([nur-theme.fenu.dev](https://nur-theme.fenu.dev/), `github.com/michelefenu/nuraghe`), in both Dark and Light. It replaces the BRAND §4 graphite/amber palette. Brand personality, typography (Inter, JetBrains Mono) and logo direction stay as they were.
+- **Mapping** (from Nur's VS Code theme):
+  - Surfaces are the editor background (Ossidiana `#23272b` / Orbace Chiaro `#f8f5ed`) and Nur's chrome (`#1d2024` / `#f0e7d4`) for the header, sidebar, status bar, toolbars and tab strip.
+  - Borders, selection and pressed states use Laguna with Nur's alpha (20 %, 27 %), flattened to solid colours.
+  - Text is Orbace / Basalto.
+  - **Accent: Laguna** (`#8ebdb6` / AA-adjusted `#527e77`) for focus, selection and primary actions.
+  - **Corallo** is kept for `--danger` and the Production environment, so the accent never reads as an error.
+  - The other environments are Local (Macchia), Development (Turchese) and Staging (Lavanda / Cardo Mariano).
+  - Syntax roles follow Nur: keywords Turchese, strings Macchia, numbers Lavanda, comments Ulivo, operators Arenaria, functions Corallo, types Laguna, `NULL`/booleans Terracotta. New tokens: `--syntax-function`, `--syntax-type`, `--syntax-constant`.
+- **Accessibility:** Nur's hues and saturation are kept, but lightness is shifted only as far as needed for WCAG AA (4.5:1 text on the surfaces it sits on, 3:1 for the focus ring).
+  - Dark changes only Ulivo comments (`#6e7f5c` → `#80946b`) and Lavanda numbers (`#9d80b7` → `#9e82b8`).
+  - Light deepens most syntax colours by a few shades (for example Ocra/Turchese-family keywords `#4a7fb5` → `#4374a5`), deepens the accent so it carries white text, and moves muted text to an AA Arenaria tone.
+  - Syntax colours are fitted against the editor background, not the selection highlight. `dev/design/contrast.py` checks all pairs, including the new syntax tokens.
+- **Consequence:** the published Nur editor themes and Threshold SQL differ slightly in Light. If the owner wants them identical, the AA adjustments could move upstream into Nur.

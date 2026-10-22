@@ -20,6 +20,9 @@ PAIRS = [
     ("danger", "surface-1", 4.5), ("cell-null", "surface-1", 4.5), ("text", "selection", 4.5),
     ("syntax-keyword", "surface-1", 4.5), ("syntax-string", "surface-1", 4.5),
     ("syntax-number", "surface-1", 4.5), ("syntax-comment", "surface-1", 4.5),
+    ("syntax-operator", "surface-1", 4.5), ("syntax-function", "surface-1", 4.5),
+    ("syntax-type", "surface-1", 4.5), ("syntax-constant", "surface-1", 4.5),
+    ("accent-fg", "surface-0", 4.5), ("danger", "surface-0", 4.5),
 ] + [(f"env-{e}", "surface-1", 4.5) for e in ("local", "dev", "staging", "prod")] \
   + [("env-text", f"env-{e}", 4.5) for e in ("local", "dev", "staging", "prod")]
 

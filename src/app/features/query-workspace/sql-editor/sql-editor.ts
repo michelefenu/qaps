@@ -24,7 +24,7 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 
-/** Syntax colours from the design tokens, so one style serves Light and Dark (D014). */
+/** Syntax colours from the design tokens (Nur roles, D016), one style for Light and Dark. */
 const sqlHighlight = HighlightStyle.define([
   {
     tag: [tags.keyword, tags.operatorKeyword, tags.modifier],
@@ -32,14 +32,20 @@ const sqlHighlight = HighlightStyle.define([
     fontWeight: '600',
   },
   { tag: [tags.string, tags.special(tags.string)], color: 'var(--syntax-string)' },
-  { tag: [tags.number, tags.bool, tags.null], color: 'var(--syntax-number)' },
+  { tag: tags.number, color: 'var(--syntax-number)' },
+  { tag: [tags.bool, tags.null, tags.atom], color: 'var(--syntax-constant)' },
   {
     tag: [tags.comment, tags.lineComment, tags.blockComment],
     color: 'var(--syntax-comment)',
     fontStyle: 'italic',
   },
   { tag: [tags.operator, tags.punctuation], color: 'var(--syntax-operator)' },
-  { tag: [tags.typeName, tags.standard(tags.name)], color: 'var(--syntax-number)' },
+  // lang-sql tags built-in functions (COUNT, NOW, ...) as standard names.
+  {
+    tag: [tags.standard(tags.name), tags.function(tags.variableName)],
+    color: 'var(--syntax-function)',
+  },
+  { tag: [tags.typeName, tags.special(tags.name)], color: 'var(--syntax-type)' },
 ]);
 
 const editorTheme = EditorView.theme({

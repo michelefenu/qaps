@@ -50,6 +50,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - The project is renamed from Cairn to Threshold SQL (D015). The full identifier rename covers crate `threshold-sql`/`threshold_lib`, bundle id `it.associazioneproxy.thresholdsql`, `THRESHOLD_*` env vars, the `threshold_test` DB with users `threshold`/`threshold_low` (recreate with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`), `threshold.*` storage keys and `threshold-sql-*` CI artefacts.
 - Brand doc saved as `docs/BRAND.md`. The tagline is "A fast, reliable SQL client." All three platforms stay.
 - Palette changed to the brand colours (dark exact, light derived), and Inter plus JetBrains Mono are bundled with ligatures off. Contrast passes, and both themes were checked in Chrome.
+- Switched to the owner's **Nur** theme as the colour scheme (D016): Laguna accent, Corallo for errors and Production, hues kept and lightness AA-adjusted.
 - Open: logo concepts, the name availability check and the GitHub repo rename.
 
 ### 2026-10-22 — B08

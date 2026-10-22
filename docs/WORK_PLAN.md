@@ -126,11 +126,12 @@ Rules for every batch:
 - [x] New tagline without platform: "A fast, reliable SQL client."; brand doc saved as `docs/BRAND.md`
 - [x] Tokens re-themed to the brand palette (dark exact, light derived); contrast re-checked
 - [x] Bundle Inter and JetBrains Mono (OFL) locally; no ligatures in code
+- [x] Adopt the owner's Nur theme as the colour scheme (Dark/Light), Laguna accent, AA-adjusted (D016)
 - [ ] Logo/app icon: 2–3 symbol concepts around the "threshold" opening (BRAND §5); replaces the default Tauri icons
 - [ ] Name availability check (GitHub, domains, trademarks) and GitHub repository rename: owner's action
 
 **Verify:** no `cairn` left except historical references; all checks and tests pass under the new names; both themes reviewed.
-**Result (2026-10-22):** `git grep -i cairn` matches only the historical `cairn-mvp/` folder references, the B01 quote and the D015 note. Lint, typecheck, Prettier, 23 Vitest, clippy (both feature sets), and 29 unit + 7 MySQL + 2 OS keyring Rust tests pass under the new names, against the recreated `threshold_test` DB and the `it.associazioneproxy.thresholdsql` Keychain service. Contrast passes in both themes. Dark and light were reviewed in Chrome. The logo and the name check are still open.
+**Result (2026-10-22):** `git grep -i cairn` matches only the historical `cairn-mvp/` folder references, the B01 quote and the D015 note. Lint, typecheck, Prettier, 23 Vitest, clippy (both feature sets), and 29 unit + 7 MySQL + 2 OS keyring Rust tests pass under the new names, against the recreated `threshold_test` DB and the `it.associazioneproxy.thresholdsql` Keychain service. Contrast passes in both themes. Dark and light were reviewed in Chrome. The palette was then switched to Nur (D016): contrast passes, and Nur Dark/Light were reviewed in Chrome. The logo and the name check are still open.
 
 ## B09 — Persistence + error contract
 **Depends on:** B07
