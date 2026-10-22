@@ -394,4 +394,5 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - CI runs all of it (Linux runs the MySQL suites).
 
   Item 5 (packaged builds smoke-tested) belongs to B20.
+- **Test isolation (from the first B19 CI run):** `@angular/build:unit-test` runs Vitest with `isolate: false` by default, so every spec file shares one module registry and one `window`. In CI, `ipc-errors.spec`'s `vi.mock('@tauri-apps/api/core')` lost to another file's narrower mock of the same module ("No `invoke` export"), and a global stub leaked into concurrently running files (a theme spec read the wrong backend). `angular.json` now sets `"isolate": true`. Each file gets its own environment; the suite stays under 4 s locally and was green 6 times in a row. `ipc-errors.spec` stubs Tauri's `window.__TAURI_INTERNALS__` bridge rather than mocking the module.
 

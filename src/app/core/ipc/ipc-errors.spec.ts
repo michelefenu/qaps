@@ -2,14 +2,24 @@ import { TestBed } from '@angular/core/testing';
 import { AppError, ErrorPhase } from '../errors/app-error';
 import { DEFAULT_PROFILE } from './profiles.ipc';
 
+// No module mock: another spec's `vi.mock('@tauri-apps/api/core')` can win for a shared
+// chunk depending on file order (seen in CI). The real `invoke`/`Channel` call Tauri's
+// bridge on `window`, so stub that instead.
+// Specs share one global environment per worker, so the stub exists only while this
+// file runs.
 const invoke = vi.fn();
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: (...args: unknown[]) => invoke(...args),
-  isTauri: () => true,
-  Channel: class {
-    onmessage: unknown = null;
-  },
-}));
+let nextCallback = 0;
+interface Bridge {
+  __TAURI_INTERNALS__?: unknown;
+}
+beforeAll(() => {
+  (window as unknown as Bridge).__TAURI_INTERNALS__ = {
+    invoke: (cmd: string, args: unknown) => invoke(cmd, args),
+    transformCallback: () => ++nextCallback,
+    unregisterCallback: () => undefined,
+  };
+});
+afterAll(() => delete (window as unknown as Bridge).__TAURI_INTERNALS__);
 import { DraftsIpc } from './drafts.ipc';
 import { ExplorerIpc } from './explorer.ipc';
 import { ExportIpc } from './export.ipc';
