@@ -1,7 +1,7 @@
 # Progress
 
 **Current batch:** B20 — Packaging + release (in progress)
-**Next step:** Run the CI `Install smoke` jobs: needs a push, which the owner must allow. Then signing, once the owner has certificates (D030). Still open: B18's manual keyboard and VoiceOver run, deferred by the owner (checklist in WORK_PLAN B18); remind them.
+**Next step:** Run the CI `Install smoke` jobs: needs a push, which the owner must allow (it also runs B28's tests on MariaDB, not run locally). Then signing, once the owner has certificates (D030). Still open: B18's manual keyboard and VoiceOver run, deferred by the owner (checklist in WORK_PLAN B18); remind them.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -36,7 +36,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B24 | Multiple result sets | post-MVP | done | 4371606 |
 | B25 | Visual tour of the real window | post-MVP | done | 4aae625 |
 | B27 | Quit safely | post-MVP | done | dbb6a74 |
-| B28 | Run to CSV file | post-MVP | todo | |
+| B28 | Run to CSV file | post-MVP | done | |
 | B26 | Open-transaction awareness | post-MVP | done | b03b22b |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
@@ -54,6 +54,12 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-23 — B28
+- Run to CSV file: the save dialog first, then one run whose every row Rust writes into the file, past the result cap and without the grid. Progress and Stop as for any run; the file is moved into place only on success, otherwise removed, and Messages says which. Protected confirmation and history apply as usual (D039). `Mod+Shift+Enter` added to the shortcut list and UX_SPEC §6.
+- Verify passed on Linux: `/dev/e2e` 64 of 65 in the release app (the history guard skip: the owner has 6 entries). 1M rows to file in 1.1–1.3 s with the exact computed size and 4 ms worst lag; Stop leaves no file; the run-to-file CSV of `codec_values` is byte-identical to the loaded-rows export. Rust 89 unit tests, `mysql_query` 17/17 (2 new), clippy and fmt clean; frontend 179/179.
+- The local MySQL volume predated `04_procedures.sql` (the CALL e2e step failed); loaded it into the running DB. MariaDB wasn't run locally (no image); CI covers it.
+- Not checked by hand in the window: the toolbar button, the native save dialog and the real `Mod+Shift+Enter` key.
+
 ### 2026-10-23 — B25 review + B27
 - First visual review of the real window (14 tour screenshots) found and fixed: workspace wider than the window with a long editor line (the grid's implicit auto column), header and status bar ignoring the tab's own connection, clipped sidebar badges, "in 0 s", icon spacing, leftover tour profiles (D036). Re-ran the tour; all fixes confirmed in the window.
 - B27: quitting is held until the page checks for unsaved tabs, running statements and open transactions (dialog with Save drafts and quit). ⌘Q is our own menu item on macOS, a hung page can't block quitting (2 s), explicit exit codes pass, and log lines are flushed at exit (D038).

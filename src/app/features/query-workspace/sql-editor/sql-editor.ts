@@ -126,6 +126,8 @@ export class SqlEditor implements OnInit, OnDestroy {
   readonly names = input<NameSource | null>(null);
   /** Mod-Enter: the selection if non-empty, otherwise the whole document. */
   readonly run = output<RunRequest>();
+  /** Mod-Shift-Enter: the same text, run to a CSV file (B28). */
+  readonly runToFile = output<RunRequest>();
   readonly save = output<string>();
   readonly shortcut = output<EditorShortcut>();
   /** Every edit of the current document (not emitted by `load`). */
@@ -144,6 +146,14 @@ export class SqlEditor implements OnInit, OnDestroy {
         run: () => {
           this.shortcut.emit('run');
           this.run.emit(this.runRequest());
+          return true;
+        },
+      },
+      {
+        key: 'Mod-Shift-Enter',
+        preventDefault: true,
+        run: () => {
+          this.runToFile.emit(this.runRequest());
           return true;
         },
       },

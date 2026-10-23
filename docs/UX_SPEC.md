@@ -118,6 +118,7 @@ Shortcuts as built (B18; the in-app list is `Mod+/`, from `features/workspace/sh
 | Keys | Action |
 |---|---|
 | `Mod+Enter` | Run the selection; if no selection, the whole editor as one statement |
+| `Mod+Shift+Enter` | Run to a CSV file: every row, no result limit (B28) |
 | `Mod+.` | Stop the running statement |
 | `Mod+S` | Save the tab as a local draft |
 | `Mod+T` | New query tab |

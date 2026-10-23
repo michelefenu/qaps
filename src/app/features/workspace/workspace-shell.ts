@@ -38,6 +38,7 @@ import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
 import { Profile, ProfilesIpc, toProfileInput } from '../../core/ipc/profiles.ipc';
 import { SessionInfo } from '../../core/ipc/explorer.ipc';
+import { ExportIpc, ExportStarted } from '../../core/ipc/export.ipc';
 import { QueryIpc, RunningQuery } from '../../core/ipc/query.ipc';
 import { SettingsIpc } from '../../core/ipc/settings.ipc';
 import { HistoryIpc } from '../../core/ipc/history.ipc';
@@ -114,6 +115,7 @@ export class WorkspaceShell implements OnInit {
   private readonly ipc = inject(AppIpc);
   private readonly profilesIpc = inject(ProfilesIpc);
   private readonly queryIpc = inject(QueryIpc);
+  private readonly exportIpc = inject(ExportIpc);
   private readonly settingsIpc = inject(SettingsIpc);
   private readonly historyIpc = inject(HistoryIpc);
   private readonly destroyRef = inject(DestroyRef);
@@ -530,9 +532,9 @@ export class WorkspaceShell implements OnInit {
     return (await firstValueFrom(ref.closed)) === true;
   }
 
-  protected runFromToolbar(): void {
+  protected runFromToolbar(toFile = false): void {
     const request = this.editor()?.runRequest();
-    if (request) void this.run(request);
+    if (request) void this.run(request, toFile);
   }
 
   /**
@@ -540,8 +542,9 @@ export class WorkspaceShell implements OnInit {
    * and again in Rust). A protected profile asks first, every time. Opens the tab's
    * session if needed, then follows the statement through the UX_SPEC §3 states to its
    * end. Nothing is ever retried, and a discarded session needs Reconnect first.
+   * `toFile` (B28): the save dialog comes first, then every row goes into that file.
    */
-  protected async run(request: RunRequest): Promise<void> {
+  protected async run(request: RunRequest, toFile = false): Promise<void> {
     const tab = this.currentTab();
     if (!tab || this.confirming || isActive(this.runs.get(tab.id).phase)) return;
     const check = checkStatement(request.sql, request.firstLine);
@@ -573,40 +576,76 @@ export class WorkspaceShell implements OnInit {
       this.selectedResultTab.set('messages');
       return;
     }
+    let file: ExportStarted | undefined;
+    if (toFile) {
+      this.confirming = true;
+      try {
+        file = (await this.exportIpc.begin(tab.title.replace(/\.sql$/i, ''))) ?? undefined;
+      } catch (err) {
+        this.queryTabs.addMessage(tab.id, {
+          severity: 'error',
+          title: 'Nothing was run: the file could not be created',
+          detail: describeError(err as AppError).title,
+          error: err as AppError,
+        });
+        this.showResultView(tab.id, 'messages');
+        return;
+      } finally {
+        this.confirming = false;
+      }
+      // Save dialog cancelled: nothing runs.
+      if (!file) return;
+    }
+    try {
+      await this.runChecked(tab.id, tab.title, profile, check.sql, file);
+    } finally {
+      // Removes the partial file unless the run took it over (then this is a no-op).
+      if (file) await this.exportIpc.finish(file.exportId, false).catch(() => 0);
+    }
+  }
+
+  /** The checked statement: protected confirmation, session, then the run itself. */
+  private async runChecked(
+    tabId: string,
+    title: string,
+    profile: Profile,
+    sql: string,
+    file: ExportStarted | undefined,
+  ): Promise<void> {
     let confirmed = false;
     if (profile.protected) {
       this.confirming = true;
       try {
-        confirmed = await confirmRun(this.dialog, profile, check.sql);
+        confirmed = await confirmRun(this.dialog, profile, sql);
       } finally {
         this.confirming = false;
       }
       if (!confirmed) {
-        this.queryTabs.addMessage(tab.id, {
+        this.queryTabs.addMessage(tabId, {
           severity: 'info',
           title: 'Nothing was run',
           detail: `The statement was not confirmed for ${profile.name}.`,
         });
-        this.showResultView(tab.id, 'messages');
+        this.showResultView(tabId, 'messages');
         return;
       }
     }
-    if (!this.runs.begin(tab.id)) return;
+    if (!this.runs.begin(tabId)) return;
     const session = await this.openSession(profile, (password) =>
-      this.queryTabs.ensureSession(tab.id, password),
+      this.queryTabs.ensureSession(tabId, password),
     );
     if ('category' in session) {
-      this.runs.reject(tab.id, session);
+      this.runs.reject(tabId, session);
       this.announcer.announce(connectMessage(session, profile).title, 'assertive');
-      this.queryTabs.addMessage(tab.id, {
+      this.queryTabs.addMessage(tabId, {
         ...connectMessage(session, profile),
         context: contextFrom(profile, null, null),
       });
-      this.showResultView(tab.id, 'messages');
+      this.showResultView(tabId, 'messages');
       return;
     }
-    const hadTransaction = this.queryTabs.tabs().find((t) => t.id === tab.id)?.inTransaction;
-    const result = await this.runs.start(tab.id, session, check.sql, confirmed);
+    const hadTransaction = this.queryTabs.tabs().find((t) => t.id === tabId)?.inTransaction;
+    const result = await this.runs.start(tabId, session, sql, confirmed, file);
     const described = describeRun(result, profile.queryTimeoutMs);
     // B26: the connection went with an open transaction; say what became of it.
     const message =
@@ -619,21 +658,21 @@ export class WorkspaceShell implements OnInit {
           }
         : described;
     if (message) {
-      const where = this.queryTabs.selectedId() === tab.id ? '' : `${tab.title}: `;
+      const where = this.queryTabs.selectedId() === tabId ? '' : `${title}: `;
       this.announcer.announce(
         where + message.title,
         message.severity === 'error' ? 'assertive' : 'polite',
       );
-      this.queryTabs.addMessage(tab.id, {
+      this.queryTabs.addMessage(tabId, {
         ...message,
-        error: result.error ?? result.cancel?.error,
+        error: result.error ?? result.cancel?.error ?? result.export?.error,
         context: contextFrom(profile, session, result),
       });
     }
     const hasRows = result.results.some((r) => r.columns.length > 0);
     this.showResultView(
-      tab.id,
-      result.phase === 'succeeded' && message?.severity !== 'error' && hasRows
+      tabId,
+      result.phase === 'succeeded' && message?.severity !== 'error' && hasRows && !file
         ? 'results'
         : 'messages',
     );

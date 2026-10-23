@@ -6,6 +6,7 @@ import {
   CancelReason,
   CancelSummary,
   CapReason,
+  ExportOutcome,
   ServerWarning,
   StreamMessage,
 } from '../../core/ipc/row-stream';
@@ -69,13 +70,17 @@ export interface QueryRun {
   error: AppError | null;
   cancel: CancelState | null;
   truncation: Truncation | null;
+  /** Run to file (B28): the chosen file's name; rows go there, not to the grid. */
+  toFile: string | null;
+  /** Run to file: what became of the file, set on `ended`. */
+  export: ExportOutcome | null;
 }
 
 export type QueryEvent =
   /** Run pressed; the tab's session is being opened. */
   | { type: 'connect' }
   /** The session is open; the statement is about to be sent. */
-  | { type: 'ready' }
+  | { type: 'ready'; toFile?: string }
   /** Opening the session or `query_start` failed; nothing ran. */
   | { type: 'rejected'; error: AppError }
   /** Stop pressed (before the backend confirms KILL QUERY was sent). */
@@ -94,6 +99,8 @@ export const IDLE: QueryRun = {
   error: null,
   cancel: null,
   truncation: null,
+  toFile: null,
+  export: null,
 };
 
 const ACTIVE: readonly QueryPhase[] = [
@@ -115,7 +122,9 @@ export function reduce(run: QueryRun, event: QueryEvent): QueryRun {
     case 'connect':
       return isActive(run.phase) ? run : { ...IDLE, phase: 'connecting' };
     case 'ready':
-      return run.phase === 'connecting' ? { ...run, phase: 'ready' } : run;
+      return run.phase === 'connecting'
+        ? { ...run, phase: 'ready', toFile: event.toFile ?? null }
+        : run;
     case 'rejected':
       return run.phase === 'connecting' || run.phase === 'ready'
         ? { ...IDLE, phase: 'failed', error: event.error }
@@ -136,7 +145,13 @@ export function reduce(run: QueryRun, event: QueryEvent): QueryRun {
 function onMessage(run: QueryRun, m: StreamMessage, at: number): QueryRun {
   if (m.kind === 'started') {
     return run.phase === 'ready' || run.phase === 'connecting'
-      ? { ...IDLE, phase: 'running', queryId: m.queryId ?? null, startedAt: at }
+      ? {
+          ...IDLE,
+          phase: 'running',
+          queryId: m.queryId ?? null,
+          startedAt: at,
+          toFile: run.toFile,
+        }
       : run;
   }
   // Anything else belongs to the statement in flight; late messages are ignored.
@@ -151,6 +166,8 @@ function onMessage(run: QueryRun, m: StreamMessage, at: number): QueryRun {
       };
     case 'batch':
       return { ...run, phase: receiving, rows: m.rowsTotal };
+    case 'exportProgress':
+      return { ...run, phase: receiving, rows: m.rows };
     case 'resultEnd': {
       const results = run.results.slice();
       results[m.resultIndex] = {
@@ -203,6 +220,7 @@ function onMessage(run: QueryRun, m: StreamMessage, at: number): QueryRun {
         elapsedMs: m.elapsedMs,
         error: m.error ?? null,
         cancel: m.cancel ?? (run.cancel?.status === 'requested' ? null : run.cancel),
+        export: m.export ?? null,
         truncation: run.truncation && {
           ...run.truncation,
           rowsDiscarded: m.rowsDiscarded ?? run.truncation.rowsDiscarded,
@@ -295,8 +313,21 @@ export const breaksSession = (run: Pick<QueryRun, 'phase' | 'cancel'>) =>
  * as detail, never as the headline. A run that discarded the session offers Reconnect.
  */
 export function describeRun(run: QueryRun, deadlineMs: number | null): RunMessage | null {
-  const message = describeOutcome(run, deadlineMs);
+  let message = describeOutcome(run, deadlineMs);
+  if (message && run.export && !run.export.committed) message = withFileLost(message, run.export);
   return message && breaksSession(run) ? { ...message, actions: ['reconnect'] } : message;
+}
+
+/** Run to file (B28): no file was saved; a write failure makes it an error. */
+function withFileLost(message: RunMessage, file: ExportOutcome): RunMessage {
+  const why = file.error
+    ? ` ${describeError(file.error).title}${file.error.driverMessage ? ` (${file.error.driverMessage})` : ''}.`
+    : '';
+  return {
+    ...message,
+    severity: file.error ? 'error' : message.severity,
+    detail: `${message.detail}\nNo file was saved: the partial ${file.fileName} was removed.${why}`,
+  };
 }
 
 function describeOutcome(run: QueryRun, deadlineMs: number | null): RunMessage | null {
@@ -329,9 +360,11 @@ function describeOutcome(run: QueryRun, deadlineMs: number | null): RunMessage |
       const hasRows = run.results.some((r) => r.columns.length > 0);
       const warnings = run.results.reduce((n, r) => n + (r.warnings ?? 0), 0);
       const parts = [
-        hasRows
-          ? plural(run.rows, 'row') + ' received'
-          : plural(last?.affectedRows ?? 0, 'row') + ' affected',
+        run.export?.committed
+          ? `${plural(run.rows, 'row')} written to ${run.export.fileName}`
+          : hasRows
+            ? plural(run.rows, 'row') + ' received'
+            : plural(last?.affectedRows ?? 0, 'row') + ' affected',
       ];
       if (run.truncation) parts.push(describeTruncation(run.truncation));
       if (!hasRows && last?.lastInsertId !== undefined)

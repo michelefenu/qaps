@@ -258,10 +258,18 @@ describe('WorkspaceShell', () => {
     w.toggle().click();
     await w.settle();
     expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null, null);
-    expect(w.start).toHaveBeenCalledWith('s1', 'p1', 'SELECT id FROM t', expect.anything(), false, {
-      maxRows: 100_000,
-      maxBytes: 32 * 1024 * 1024,
-    });
+    expect(w.start).toHaveBeenCalledWith(
+      's1',
+      'p1',
+      'SELECT id FROM t',
+      expect.anything(),
+      false,
+      {
+        maxRows: 100_000,
+        maxBytes: 32 * 1024 * 1024,
+      },
+      undefined,
+    );
     expect(w.toggle().textContent).toContain('Stop');
     expect(w.status()).toMatch(/^Running…/);
     const id = { name: 'id', table: 't', schema: 'app', dbType: 'INT', kind: 'integer' };
@@ -411,6 +419,7 @@ describe('WorkspaceShell', () => {
         expect.anything(),
         true,
         expect.anything(),
+        undefined,
       );
       await w.emit(ended('succeeded'));
     }
@@ -501,6 +510,75 @@ describe('WorkspaceShell', () => {
     await w.settle();
     expect(exportIpc.finish).toHaveBeenLastCalledWith('e1', false);
     expect(view().querySelector('.feedback')?.textContent).toContain('No file was written');
+  });
+
+  it('runs to a CSV file: save dialog first, rows bypass the grid, Stop removes the file', async () => {
+    const exportIpc = {
+      begin: vi.fn(async () => null as { exportId: string; fileName: string } | null),
+      finish: vi.fn(async () => 0),
+    };
+    TestBed.overrideProvider(ExportIpc, { useValue: exportIpc });
+    const w = await workspace();
+    const toFile = () =>
+      Array.from(w.el.querySelectorAll<HTMLButtonElement>('.toolbar button')).find((b) =>
+        b.textContent?.includes('Run to CSV file'),
+      )!;
+    w.type('SELECT * FROM big');
+
+    // Dialog cancelled: nothing runs, not even a session.
+    toFile().click();
+    await w.settle();
+    expect(exportIpc.begin).toHaveBeenCalledWith('query-2');
+    expect(w.sessionOpen).not.toHaveBeenCalled();
+    expect(w.start).not.toHaveBeenCalled();
+
+    exportIpc.begin.mockResolvedValue({ exportId: 'e1', fileName: 'big.csv' });
+    toFile().click();
+    await w.settle();
+    expect(w.start).toHaveBeenCalledExactlyOnceWith(
+      's1',
+      'p1',
+      'SELECT * FROM big',
+      expect.anything(),
+      false,
+      expect.anything(),
+      'e1',
+    );
+    await w.emit({ kind: 'columns', resultIndex: 0, columns: [idColumn] as never, elapsedMs: 1 });
+    await w.emit({ kind: 'exportProgress', rows: 20_000, bytes: 1 << 20 });
+    expect(w.status()).toMatch(/^Receiving rows… · 20,000 rows/);
+    const view = () => w.el.querySelectorAll('app-query-results')[1] as HTMLElement;
+    expect(view().textContent).toContain('Writing rows to big.csv… 20,000 so far.');
+    expect(view().querySelector('app-results-grid')).toBeNull();
+
+    w.toggle().click();
+    await w.settle();
+    expect(w.cancel).toHaveBeenCalledExactlyOnceWith('q1');
+    await w.emit(
+      ended('cancelled', {
+        rows: 25_000,
+        cancel: { reason: 'stop', status: 'confirmed', latencyMs: 4 },
+        export: { fileName: 'big.csv', rows: 25_000, bytes: 1 << 21, committed: false },
+      }),
+    );
+    await w.untilEnded();
+    expect(w.panel()).toContain('Query cancelled by MySQL');
+    expect(w.panel()).toContain('No file was saved: the partial big.csv was removed.');
+    // The run took the export over; the shell's cleanup is a harmless no-op then.
+    expect(exportIpc.finish).toHaveBeenCalledWith('e1', false);
+
+    // Success: the message names the file and the rows written.
+    exportIpc.begin.mockResolvedValue({ exportId: 'e2', fileName: 'big.csv' });
+    toFile().click();
+    await w.settle();
+    await w.emit(
+      ended('succeeded', {
+        rows: 1_000_000,
+        export: { fileName: 'big.csv', rows: 1_000_000, bytes: 1 << 26, committed: true },
+      }),
+    );
+    await w.untilEnded();
+    expect(w.panel()).toContain('1,000,000 rows written to big.csv');
   });
 
   it('switches the sidebar between connections and history', async () => {

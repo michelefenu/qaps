@@ -1,5 +1,5 @@
 {
-  "comment": "CSV rules shared by the WebView export (copy-export.ts) and Rust's run-to-file writer (export/csv.rs), B28 / D024. Each case: cells (CellValue JSON) and the exact line.",
+  "comment": "CSV rules shared by the WebView export (copy-export.ts) and Rust's run-to-file writer (src-tauri/src/export.rs), B28 / D024. Each case: cells (CellValue JSON) and the exact line.",
   "rows": [
     {
       "cells": [{ "t": "null" }, { "t": "text", "v": "" }, { "t": "int", "v": 7 }],

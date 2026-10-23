@@ -30,6 +30,9 @@ const ROWS_TO_2500 =
   `FROM ${DIGITS} a, ${DIGITS} b, ${DIGITS} c, ${DIGITS} e) n WHERE n.i <= 2500`;
 
 /** Names the e2e gives its throwaway profiles (`e2e <Date.now()>`, then `… (session)`). */
+/** Marks the run-to-file statement, so the history check can find it (B28). */
+const FILE_RUN_MARK = '/* e2e run to file */';
+
 const E2E_PROFILE = /^e2e \d{13}( \(session\))?$/;
 
 interface Step {
@@ -76,7 +79,7 @@ export class E2ePage implements OnInit {
 
   /**
    * Runs `sql` through `query_start`, recording every phase; `stopAfterMs` presses Stop,
-   * `confirmed` is the protected-run confirmation.
+   * `confirmed` is the protected-run confirmation, `exportId` runs to that file (B28).
    */
   private async query(
     profileId: string,
@@ -84,6 +87,7 @@ export class E2ePage implements OnInit {
     sql: string,
     stopAfterMs?: number,
     confirmed = false,
+    exportId?: string,
   ): Promise<{ run: QueryRun; phases: QueryPhase[]; wallMs: number; endedAfterMs: number }> {
     let run = reduce(reduce(IDLE, { type: 'connect' }), { type: 'ready' });
     const phases: QueryPhase[] = [];
@@ -106,6 +110,8 @@ export class E2ePage implements OnInit {
           step({ type: 'message', message: { kind: 'batch', seq, rows: [], rowsTotal }, at: 0 }),
       },
       confirmed,
+      undefined,
+      exportId,
     );
     if (stopAfterMs !== undefined) {
       await new Promise((r) => setTimeout(r, stopAfterMs));
@@ -116,9 +122,8 @@ export class E2ePage implements OnInit {
     return { run, phases, wallMs: performance.now() - t0, endedAfterMs: endedAt - t0 };
   }
 
-  /** B13: the executor end to end in the real app, on the e2e profile's session. */
-  private async queryChecks(profileId: string, sessionId: string): Promise<void> {
-    // Responsiveness while a statement runs: event-loop lag and typing into CodeMirror.
+  /** Responsiveness while `work` runs: event-loop lag and typing into CodeMirror. */
+  private async whileProbing<T>(work: () => Promise<T>) {
     const editor = new EditorView({ parent: document.body, doc: '' });
     let maxLagMs = 0;
     let typed = 0;
@@ -136,10 +141,25 @@ export class E2ePage implements OnInit {
       }
     };
     const probing$ = probe();
-    const sleep = await this.query(profileId, sessionId, 'SELECT SLEEP(3)');
-    probing = false;
-    await probing$;
-    editor.destroy();
+    let result: T;
+    try {
+      result = await work();
+    } finally {
+      probing = false;
+      await probing$;
+      editor.destroy();
+    }
+    return { result, maxLagMs, maxKeyMs, typed };
+  }
+
+  /** B13: the executor end to end in the real app, on the e2e profile's session. */
+  private async queryChecks(profileId: string, sessionId: string): Promise<void> {
+    const {
+      result: sleep,
+      maxLagMs,
+      maxKeyMs,
+      typed,
+    } = await this.whileProbing(() => this.query(profileId, sessionId, 'SELECT SLEEP(3)'));
     this.record(
       'SLEEP(3) succeeds; ended only after the server result',
       // 3% slack: the compose MySQL runs in a VM whose clock drifts (~0.2% fast seen).
@@ -354,6 +374,83 @@ export class E2ePage implements OnInit {
       csv === expected && bytes === new TextEncoder().encode(expected).length,
       { bytes, csv },
     );
+    await this.fileChecks(profileId, sessionId, dir, expected);
+  }
+
+  /**
+   * B28: run to file. The same rows as the loaded-rows export give the same bytes, a
+   * million rows go to the file past the result cap with the UI responsive, and Stop
+   * leaves no file. (`mysql_query.rs` compares file contents; the WebView can't read them.)
+   */
+  private async fileChecks(profileId: string, sessionId: string, dir: string, codecCsv: string) {
+    const codec = await this.exports.beginAt(`${dir}/codec-run.csv`);
+    const run = await this.query(
+      profileId,
+      sessionId,
+      `${FILE_RUN_MARK} SELECT id, dec_max, dec2, ubig, sbig, dt6, t6, vc, dbl FROM threshold_test.codec_values ORDER BY id`,
+      undefined,
+      false,
+      codec!.exportId,
+    );
+    this.record(
+      'run to file: same size as the loaded-rows export',
+      run.run.phase === 'succeeded' &&
+        run.run.export?.committed === true &&
+        run.run.export.rows === 3 &&
+        run.run.export.bytes === new TextEncoder().encode(codecCsv).length,
+      { export: run.run.export, phases: run.phases },
+    );
+
+    // 1M rows: the result cap (100k by default) doesn't apply; exact size computed here.
+    const million = await this.exports.beginAt(`${dir}/million.csv`);
+    const probed = await this.whileProbing(() =>
+      this.query(
+        profileId,
+        sessionId,
+        `SELECT n.i, CAST('99999.000010' AS DECIMAL(20,6)) AS d, 18446744073709551615 AS u, ` +
+          `IF(n.i % 2 = 0, NULL, '') AS e, CAST('2024-02-29 23:59:59.123456' AS DATETIME(6)) AS t ` +
+          `FROM (SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 10000 * f.d + 100000 * g.d + 1 AS i ` +
+          `FROM ${DIGITS} a, ${DIGITS} b, ${DIGITS} c, ${DIGITS} e, ${DIGITS} f, ${DIGITS} g) n ORDER BY n.i`,
+        undefined,
+        false,
+        million!.exportId,
+      ),
+    );
+    let bytes = 'i,d,u,e,t\r\n'.length;
+    const fixed = ',99999.000010,18446744073709551615,,2024-02-29 23:59:59.123456\r\n'.length;
+    for (let i = 1; i <= 1_000_000; i++) bytes += String(i).length + fixed + (i % 2 ? 2 : 0);
+    const m = probed.result.run;
+    this.record(
+      '1M rows to file: every row, exact size, UI responsive',
+      m.phase === 'succeeded' &&
+        m.export?.committed === true &&
+        m.export.rows === 1_000_000 &&
+        m.export.bytes === bytes &&
+        probed.maxLagMs < 100 &&
+        probed.typed > 10,
+      {
+        export: m.export,
+        expectedBytes: bytes,
+        elapsedMs: m.elapsedMs,
+        maxLagMs: Math.round(probed.maxLagMs),
+        typed: probed.typed,
+      },
+    );
+
+    const stop = await this.exports.beginAt(`${dir}/stopped.csv`);
+    const stopped = await this.query(
+      profileId,
+      sessionId,
+      'SELECT SLEEP(20)',
+      300,
+      false,
+      stop!.exportId,
+    );
+    this.record(
+      'Stop on a run to file: cancelled, file removed',
+      stopped.run.phase === 'cancelled' && stopped.run.export?.committed === false,
+      { export: stopped.run.export },
+    );
   }
 
   /**
@@ -375,7 +472,9 @@ export class E2ePage implements OnInit {
         outcomes.has(o as never),
       ) &&
         mine[0]?.sql === `SELECT '${marker}'` &&
-        mine.some((e) => e.rows === 1000 && e.rowsDiscarded === 1500),
+        mine.some((e) => e.rows === 1000 && e.rowsDiscarded === 1500) &&
+        // B28: a run to file is recorded like any other.
+        mine.some((e) => e.sql?.startsWith(FILE_RUN_MARK) && e.rows === 3),
       { entries: mine.length, outcomes: [...outcomes] },
     );
     const found = await this.history.list({ search: marker });
@@ -734,6 +833,31 @@ export class E2ePage implements OnInit {
       this.queries.start(second.sessionId, id, 'SELECT 1', { onBatch: () => undefined }),
       (e) => e.category === 'validation' && e.reason === 'confirmation_required',
     );
+    // B28: an unconfirmed run to file is refused too, before it takes the file over.
+    const fileDir = await invoke<string | null>('ipc_bench_env', {
+      name: 'THRESHOLD_E2E_EXPORT_DIR',
+    });
+    if (fileDir) {
+      const file = await this.exports.beginAt(`${fileDir}/protected.csv`);
+      await this.expectError(
+        'protected profile refuses an unconfirmed run to file',
+        this.queries.start(
+          second.sessionId,
+          id,
+          'SELECT 1',
+          { onBatch: () => undefined },
+          false,
+          undefined,
+          file!.exportId,
+        ),
+        (e) => e.category === 'validation' && e.reason === 'confirmation_required',
+      );
+      // Still open: the refused run never took it, so the caller removes it.
+      this.record(
+        'the refused run left the file to its caller',
+        (await this.exports.finish(file!.exportId, false)) === 0,
+      );
+    }
     const confirmed = await this.query(id, second.sessionId, 'SELECT 1', undefined, true);
     this.record('protected profile runs once confirmed', confirmed.run.phase === 'succeeded');
     await this.historyChecks(id, second.sessionId, moved.name);

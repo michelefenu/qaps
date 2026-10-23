@@ -33,7 +33,8 @@ export class QueryIpc {
    * Starts one statement on the tab's session. Progress goes to `handlers`; the
    * consumer's `done` resolves with the terminal `ended` message. `confirmed` says the
    * user confirmed this run; a protected profile's statement is refused without it.
-   * `limits` overrides `StreamLimits` fields, e.g. the result cap (D024).
+   * `limits` overrides `StreamLimits` fields, e.g. the result cap (D024). `exportId`
+   * (from `ExportIpc.begin`) writes every row into that file instead of the stream (B28).
    */
   async start(
     sessionId: string,
@@ -42,6 +43,7 @@ export class QueryIpc {
     handlers: RowStreamHandlers,
     confirmed = false,
     limits?: Partial<StreamLimits>,
+    exportId?: string,
   ): Promise<{ started: StartedQuery; consumer: RowStreamConsumer }> {
     const consumer = new RowStreamConsumer(handlers, (streamId, seq) =>
       invoke<boolean>('stream_ack', { streamId, seq }),
@@ -55,6 +57,7 @@ export class QueryIpc {
         sql,
         confirmed,
         limits,
+        exportId,
         onEvent: channel,
       });
       return { started, consumer };

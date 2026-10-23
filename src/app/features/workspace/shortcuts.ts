@@ -13,6 +13,7 @@ export interface Shortcut {
  */
 export const SHORTCUTS: Shortcut[] = [
   { keys: 'Mod+Enter', action: 'Run the selection, or the whole editor' },
+  { keys: 'Mod+Shift+Enter', action: 'Run to a CSV file (every row, no result limit)' },
   { keys: 'Mod+.', action: 'Stop the running statement' },
   { keys: 'Mod+S', action: 'Save the tab as a draft' },
   { keys: 'Mod+T', action: 'New query tab' },

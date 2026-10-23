@@ -19,6 +19,17 @@ export interface CancelSummary {
   error?: AppError;
 }
 
+/** Where a run-to-file result went (`streaming::ExportOutcome`, B28). */
+export interface ExportOutcome {
+  fileName: string;
+  rows: number;
+  bytes: number;
+  /** Moved into place: only after the statement succeeded. */
+  committed: boolean;
+  /** Writing the file failed (disk full, permissions…). */
+  error?: AppError;
+}
+
 export interface ServerWarning {
   level: string;
   code: number;
@@ -48,6 +59,8 @@ export type StreamMessage =
       maxBytes: number;
     }
   | { kind: 'discarding'; rowsDiscarded: number }
+  /** Run to file (B28): rows written so far. */
+  | { kind: 'exportProgress'; rows: number; bytes: number }
   /** After each statement: whether the session holds an open transaction (B26). */
   | { kind: 'transaction'; open: boolean }
   /** After a typed `USE`: the session's schema now (B21). */
@@ -65,6 +78,8 @@ export type StreamMessage =
       elapsedMs: number;
       error?: AppError;
       cancel?: CancelSummary;
+      /** Run to file (B28): what became of the file. */
+      export?: ExportOutcome;
     };
 
 export type StreamEnd = Extract<StreamMessage, { kind: 'ended' }>;

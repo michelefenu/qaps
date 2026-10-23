@@ -96,3 +96,8 @@ Method: `THRESHOLD_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/t
 | mac-m5 | 2,500 rows × 2 columns through `query_start` with real `stream_ack` | 16 ms wall | 2026-10-22 · B13 |
 | mac-m5 | IPC bench 200k × 10 after the protocol change (`ended` replaces `finished`) | 392k rows/s, 106 / 269 MiB peak: unchanged | 2026-10-22 · B13 |
 
+
+## Run to CSV file (B28)
+| Machine | Scenario | Result | Date · commit |
+|---|---|---|---|
+| latitude-5450 (Ubuntu 24.04, 14 cores) | 1M rows × 5 columns (DECIMAL, BIGINT UNSIGNED, NULL/'', DATETIME(6)) to a file, release app (`/dev/e2e`), typing into CodeMirror meanwhile | 1,115 / 1,266 ms (2 runs), 70.9 MB; worst event-loop lag 4 ms | 2026-10-23 · B28 |

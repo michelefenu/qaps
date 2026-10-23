@@ -236,6 +236,11 @@ export class QueryResults implements OnInit, OnDestroy {
   protected readonly placeholder = computed(() => {
     const run = this.run();
     if (!run || run.phase === 'idle') return 'Run a query to see results here.';
+    if (run.toFile) {
+      return isActive(run.phase)
+        ? `Writing rows to ${run.toFile}… ${run.rows.toLocaleString('en-US')} so far.`
+        : 'The rows went to a file. See Messages for details.';
+    }
     if (isActive(run.phase)) return 'Waiting for the server…';
     if (run.phase === 'succeeded') {
       const last = run.results[run.results.length - 1];

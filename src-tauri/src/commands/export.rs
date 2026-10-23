@@ -26,7 +26,7 @@ pub async fn export_csv_begin(
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .set_title("Export loaded rows as CSV")
+        .set_title("Save as CSV")
         .set_file_name(suggested_file_name(&suggested_name))
         .add_filter("CSV", &["csv"])
         .save_file(move |path| {

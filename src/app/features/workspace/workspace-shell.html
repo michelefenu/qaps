@@ -171,6 +171,18 @@
                   <app-icon name="play" [size]="12" /> Run
                   <span class="kbd">{{ modKey }}+Enter</span>
                 </button>
+                <button
+                  appButton
+                  [disabled]="!tabProfile() || needsReconnect()"
+                  [title]="
+                    'Run and write every row to a CSV file, without the result limit (' +
+                    modKey +
+                    '+Shift+Enter)'
+                  "
+                  (click)="runFromToolbar(true)"
+                >
+                  Run to CSV file…
+                </button>
                 @if (needsReconnect() || reconnecting() === tab.id) {
                   <button
                     appButton
@@ -245,6 +257,7 @@
               (docChange)="onTextChange($event)"
               (save)="saveDraft()"
               (run)="run($event)"
+              (runToFile)="run($event, true)"
             />
           </section>
 

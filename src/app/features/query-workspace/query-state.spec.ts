@@ -271,3 +271,51 @@ describe('result cap', () => {
     expect(run(...started, ended('succeeded')).truncation).toBeNull();
   });
 });
+
+describe('run to file (B28)', () => {
+  const toFile = [
+    { type: 'connect' },
+    { type: 'ready', toFile: 'big.csv' },
+    msg({ kind: 'started', streamId: 1, queryId: 'q1' }, 100),
+    msg({ kind: 'columns', resultIndex: 0, columns: [], elapsedMs: 1 }),
+  ] as QueryEvent[];
+
+  it('keeps the target, counts written rows and says where they went', () => {
+    const r = run(...toFile, msg({ kind: 'exportProgress', rows: 10_000, bytes: 400_000 }));
+    expect(r).toMatchObject({ phase: 'receiving', rows: 10_000, toFile: 'big.csv' });
+    const file = { fileName: 'big.csv', rows: 12_000, bytes: 480_000, committed: true };
+    const done = reduce(r, ended('succeeded', { rows: 12_000, export: file }));
+    expect(done.export).toEqual(file);
+    expect(describeRun(done, null)).toMatchObject({
+      severity: 'info',
+      detail: '12,000 rows written to big.csv',
+    });
+  });
+
+  it('says the file was removed, and a write failure is an error', () => {
+    const file = { fileName: 'big.csv', rows: 5, bytes: 50, committed: false };
+    const writeError: AppError = {
+      category: 'storage',
+      summary: 'The export file could not be written',
+      phase: 'persist',
+      driverMessage: 'No space left on device',
+      retrySafety: 'safe',
+    };
+    const failed = describeRun(
+      run(...toFile, ended('succeeded', { rows: 5, export: { ...file, error: writeError } })),
+      null,
+    )!;
+    expect(failed.severity).toBe('error');
+    expect(failed.detail).toContain('No file was saved: the partial big.csv was removed.');
+    expect(failed.detail).toContain('(No space left on device)');
+    const stopped = describeRun(
+      run(
+        ...toFile,
+        ended('cancelled', { export: file, cancel: { reason: 'stop', status: 'confirmed' } }),
+      ),
+      null,
+    )!;
+    expect(stopped.severity).toBe('info');
+    expect(stopped.detail).toContain('No file was saved');
+  });
+});

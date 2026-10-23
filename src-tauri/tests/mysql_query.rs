@@ -1,6 +1,7 @@
 //! B13: the query executor against the compose MySQL (D022): streaming, DML results,
 //! warnings, SQL errors, the execution deadline, Stop and unconfirmed cancellation; B14:
-//! a connection lost mid-write is `outcome_unknown` and nothing is ever re-run.
+//! a connection lost mid-write is `outcome_unknown` and nothing is ever re-run; B28:
+//! runs to a CSV file.
 //! Needs `THRESHOLD_TEST_MYSQL_URL`; skipped when unset.
 
 use std::sync::{Arc, Mutex};
@@ -11,6 +12,7 @@ use serde_json::Value;
 use threshold_lib::db::cancellation::{CancelError, CancelRequest, DEFAULT_CONFIRM_GRACE};
 use threshold_lib::db::connection_manager::{self, ControlTarget, Session};
 use threshold_lib::db::query_executor::{self, QueryRequest, SinkClosed};
+use threshold_lib::export::{Export, Exports};
 use threshold_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
 use threshold_lib::secrets::Secret;
 use threshold_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
@@ -75,6 +77,8 @@ struct Run {
     grace: Duration,
     ack: bool,
     limits: StreamLimits,
+    /// Run to file (B28): rows go into this export.
+    file: Option<Export>,
 }
 
 impl Run {
@@ -85,6 +89,7 @@ impl Run {
             grace: DEFAULT_CONFIRM_GRACE,
             ack: true,
             limits: StreamLimits::default(),
+            file: None,
         }
     }
 }
@@ -117,6 +122,10 @@ async fn execute(
         ack: run.ack,
     };
     let sink = ChannelSink::start(1, Some("q".into()), out.clone(), gate, run.limits).unwrap();
+    let sink = match run.file {
+        Some(file) => sink.with_file(file),
+        None => sink,
+    };
     let (stop_tx, stop_rx) = mpsc::channel(4);
     let request = QueryRequest {
         query_id: "q".into(),
@@ -729,4 +738,118 @@ async fn each_statement_reports_whether_a_transaction_is_open() {
     );
     assert_eq!(transaction_open(&run("ROLLBACK").await), Some(false));
     run("SET autocommit = 1").await;
+}
+
+/// 100,000 rows of exact values: DECIMAL scale, BIGINT UNSIGNED max, NULL vs empty
+/// string, DATETIME(6), and a 300-byte binary value (longer than the grid's preview).
+const FILE_ROWS: &str = concat!(
+    "SELECT n.i, CAST('99999.000010' AS DECIMAL(20,6)) AS d, 18446744073709551615 AS u, \
+     IF(n.i % 2 = 0, NULL, '') AS e, CAST('2024-02-29 23:59:59.123456' AS DATETIME(6)) AS t, \
+     UNHEX(REPEAT('AB', 300)) AS b FROM (SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + \
+     10000 * f.d + 1 AS i FROM ",
+    digits!(),
+    " a, ",
+    digits!(),
+    " b, ",
+    digits!(),
+    " c, ",
+    digits!(),
+    " e, ",
+    digits!(),
+    " f) n ORDER BY n.i"
+);
+
+/// A fresh directory and an export to `name` in it, taken over as a query would.
+async fn file_export(name: &str) -> (std::path::PathBuf, Export) {
+    let dir = std::env::temp_dir().join(format!("threshold-b28-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let exports = Exports::default();
+    let id = exports.begin(dir.join(name)).await.unwrap();
+    let export = exports.take(&id).await.unwrap();
+    (dir, export)
+}
+
+fn dir_entries(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn a_run_to_file_writes_every_row_exactly_past_the_result_cap() {
+    let Some(session) = open().await else { return };
+    let (dir, export) = file_export("all.csv").await;
+    let mut run = Run::new(FILE_ROWS);
+    run.limits.max_rows = 1_000; // ignored for a file: the file is the point
+    run.file = Some(export);
+    let m = execute(&session, run, None, real_kill(&session)).await;
+    let k = kinds(&m);
+    assert!(!k.contains(&"batch"), "rows never cross the channel");
+    assert!(!k.contains(&"truncated"));
+    assert_eq!(k.iter().filter(|k| **k == "exportProgress").count(), 10);
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "succeeded");
+    assert_eq!(end["rows"], 100_000);
+    assert_eq!(end["export"]["fileName"], "all.csv");
+    assert_eq!(end["export"]["committed"], true);
+    assert_eq!(end["export"]["rows"], 100_000);
+
+    let text = std::fs::read_to_string(dir.join("all.csv")).unwrap();
+    assert_eq!(end["export"]["bytes"], text.len());
+    let lines: Vec<&str> = text.split_terminator("\r\n").collect();
+    assert_eq!(lines.len(), 100_001);
+    let hex = "AB".repeat(300);
+    assert_eq!(lines[0], "i,d,u,e,t,b");
+    assert_eq!(
+        lines[1],
+        format!("1,99999.000010,18446744073709551615,\"\",2024-02-29 23:59:59.123456,0x{hex}")
+    );
+    assert_eq!(
+        lines[100_000],
+        format!("100000,99999.000010,18446744073709551615,,2024-02-29 23:59:59.123456,0x{hex}")
+    );
+    assert_eq!(dir_entries(&dir), ["all.csv"], "no partial file left");
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_usable(&session).await;
+}
+
+#[tokio::test]
+async fn a_stopped_or_failed_run_to_file_leaves_no_file() {
+    let Some(session) = open().await else { return };
+    // Stop: the partial file goes, and an existing target is left as it was.
+    let (dir, export) = file_export("keep.csv").await;
+    std::fs::write(dir.join("keep.csv"), "before").unwrap();
+    let mut run = Run::new("SELECT SLEEP(10) AS s");
+    run.file = Some(export);
+    let m = execute(
+        &session,
+        run,
+        Some(Duration::from_millis(300)),
+        real_kill(&session),
+    )
+    .await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "cancelled");
+    assert_eq!(end["export"]["committed"], false);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("keep.csv")).unwrap(),
+        "before"
+    );
+    assert_eq!(dir_entries(&dir), ["keep.csv"]);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    // A SQL error: nothing at all.
+    let (dir, export) = file_export("err.csv").await;
+    let mut run = Run::new("SELECT * FROM no_such_table");
+    run.file = Some(export);
+    let m = execute(&session, run, None, real_kill(&session)).await;
+    let end = ended(&m);
+    assert_eq!(end["outcome"], "failed");
+    assert_eq!(end["export"]["committed"], false);
+    assert!(dir_entries(&dir).is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_usable(&session).await;
 }

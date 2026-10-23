@@ -2,6 +2,7 @@ import { DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { AppError } from '../../core/errors/app-error';
 import { CellValue, ColumnInfo } from '../../core/ipc/cell-value';
 import { SessionInfo } from '../../core/ipc/explorer.ipc';
+import { ExportStarted } from '../../core/ipc/export.ipc';
 import { QueryIpc } from '../../core/ipc/query.ipc';
 import { StreamEnd } from '../../core/ipc/row-stream';
 import {
@@ -100,18 +101,21 @@ export class QueryRunsStore {
   /**
    * Sends the statement once and follows it to its end. Resolves with the final state;
    * never rejects (failures are states) and never re-sends, whatever the outcome.
-   * `confirmed`: the user confirmed this run of a protected profile.
+   * `confirmed`: the user confirmed this run of a protected profile. `file`: run to
+   * file (B28), every row goes into that export and the grid stays empty.
    */
   async start(
     tabId: string,
     session: SessionInfo,
     sql: string,
     confirmed = false,
+    file?: ExportStarted,
   ): Promise<QueryRun> {
-    this.dispatch(tabId, { type: 'ready' });
-    const sink = this.sinks.get(tabId) ?? NULL_SINK;
+    this.dispatch(tabId, { type: 'ready', toFile: file?.fileName });
+    const grid = this.sinks.get(tabId) ?? NULL_SINK;
+    const sink = file ? NULL_SINK : grid;
     // One chain per run keeps grid calls in stream order (columns before their rows).
-    let chain: Promise<void> = sink.reset();
+    let chain: Promise<void> = grid.reset();
     const serial = (task: () => Promise<void>) => (chain = chain.then(task));
     let end: StreamEnd;
     try {
@@ -138,6 +142,7 @@ export class QueryRunsStore {
         },
         confirmed,
         this.limits.streamLimits(),
+        file?.exportId,
       );
       end = await consumer.done;
     } catch (err) {

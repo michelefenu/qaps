@@ -23,7 +23,9 @@ const BINARY_CHARSET: u16 = 63;
 const MAX_FSP: u8 = 6;
 
 /// One decoded cell. Serialised as `{"t": "<tag>", "v": <payload>}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+// Tests read the shared CSV vectors (`csv-vectors.json`, B28).
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(tag = "t", content = "v", rename_all = "camelCase")]
 pub enum CellValue {
     Null,

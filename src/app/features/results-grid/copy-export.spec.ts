@@ -108,4 +108,3 @@ describe('shared CSV vectors (B28: the Rust writer reads the same file)', () => 
     }
   });
 });
-

@@ -355,11 +355,12 @@ Rules for every batch:
 
 ## B28 — Run to CSV file (full results)
 **Depends on:** B15, B19
-- [ ] "Run to CSV file…" (toolbar + shortcut): pick the file first (save dialog in Rust), then the statement runs once and Rust streams every row into the file, without the result cap or the grid
-- [ ] Same CSV rules as the loaded-rows export (D024), byte for byte (shared test vectors)
-- [ ] Progress (rows written) and Stop; the file is moved into place only when the statement succeeded, otherwise the partial file is removed and the message says so
-- [ ] Protected-profile confirmation and history apply as for any run; nothing is re-run
-- [ ] Tests: Rust CSV writer vectors, MySQL test (large result to file, cancel removes it), frontend specs, e2e
+- [x] "Run to CSV file…" (toolbar + shortcut): pick the file first (save dialog in Rust), then the statement runs once and Rust streams every row into the file, without the result cap or the grid
+- [x] Same CSV rules as the loaded-rows export (D024), byte for byte (shared test vectors)
+- [x] Progress (rows written) and Stop; the file is moved into place only when the statement succeeded, otherwise the partial file is removed and the message says so
+- [x] Protected-profile confirmation and history apply as for any run; nothing is re-run
+- [x] Tests: Rust CSV writer vectors, MySQL test (large result to file, cancel removes it), frontend specs, e2e
 
 **Verify:** a 1M-row SELECT writes 1M rows with exact values while the UI stays responsive; Stop leaves no file.
+- Passed 2026-10-23 (Linux, release app, `/dev/e2e` 64 of 65, the miss being the usual history guard skip): 1,000,000 rows to file in 1.1–1.3 s, 70,888,907 bytes as computed, worst event-loop lag 4 ms while typing; spot-checked first/last lines and NULL vs `""`. Stop on `SELECT SLEEP(20)` → cancelled, no file. The codec run-to-file CSV is byte-identical to the loaded-rows export (`cmp`). MySQL only locally; MariaDB runs in CI.
 
