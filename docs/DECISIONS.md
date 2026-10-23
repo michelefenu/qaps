@@ -553,3 +553,11 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Chosen:** [Lucide](https://lucide.dev) (`lucide`, ISC, no dependencies, pinned to 1.53.0). It has the same 24-unit stroke style, so nothing else needs restyling. `Icon` keeps its API and names (`app-icon name=…`): each name maps to a Lucide icon imported by name, so tree-shaking keeps only the ones used, and `createElement` builds the SVG. Edit connection uses a new `pencil` name; the gear stays on Settings. Lucide's licence notice goes into the production build's `3rdpartylicenses.txt`.
 - **Sizes:** inline icons 16 px (they were 11–14), stroke 2. Activity bar 20 px. Schema-tree action buttons 24 px (they were 20) and the twisty 16 px.
 - Checked in the browser preview (UI gallery and workspace). Not checked in the Tauri window.
+
+## 2026-10-23 · D046 · Explicit connect/disconnect in the sidebar
+- **Owner:** clicking a profile's name or icon must not connect. There should be an explicit connect/disconnect control, and a green dot when the connection is live.
+- **Built:**
+  - Each profile row ends with a plug button that is always visible: Lucide `plug` with "Connect x", or `unplug` in the success colour with "Disconnect x". It is disabled while connecting. It replaces the hover-only power button.
+  - A disconnected profile is not expandable. Click, Space and ArrowRight do nothing on it. Enter, the tree's default action, connects it, so keyboard users don't need the button (tree buttons are `tabindex=-1`). A connected profile expands and collapses as before.
+  - A live connection shows an 8 px dot on the database icon, using the new `--success` token (`#2e8540` light, `#5fcf75` dark, ≥3:1 on the sidebar). The plug state and a visually hidden ", connected" make sure colour is never the only signal.
+- Checked in the browser preview (UI gallery tree). Frontend 193/193.

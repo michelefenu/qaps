@@ -40,7 +40,7 @@
 ### Regions
 
 - **Activity bar (B30):** fixed 40 px bar on the left, always visible. Top: the sidebar's views (Connections, History); the shown view is pressed and marked on the bar's edge. Clicking it hides the sidebar, another view shows it. Bottom: Keyboard shortcuts and Settings. A vertical toolbar: one tab stop, arrows between buttons.
-- **Connection sidebar:** collapsible, searchable tree, profile labels and environment identity. Target width 240–280 px; resizable and collapsible.
+- **Connection sidebar:** collapsible, searchable tree, profile labels and environment identity. Target width 240–280 px; resizable and collapsible. Each profile has an always-visible connect/disconnect (plug) button; clicking the row never connects, and Enter on a disconnected profile does. A live connection shows a green dot on its icon (plus the plug state and hidden ", connected" text, never colour alone) (D046).
 - **Workspace tabs:** one query tab per working context. Each tab owns its draft, result history and database session context.
 - **Editor toolbar:** Run, Stop, connection/schema context, elapsed time and execution status. Disable contradictory actions while busy. A tab without a connection keeps Run enabled: Run focuses and opens the connection select, which is outlined; a hint shows only when there are no profiles. The schema list loads as soon as the tab has a connection; loading and failures show in the toolbar (B31, D044).
 - **SQL editor:** CodeMirror 6, selectable text, line numbers, syntax highlighting, bracket matching, basic SQL keyword completion. Add schema-aware completion only after metadata state is reliable.

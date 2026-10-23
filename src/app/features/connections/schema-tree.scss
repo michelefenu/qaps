@@ -76,6 +76,13 @@
     display: inline-flex;
   }
 
+  // The shown actions take the free space; the plug button follows them.
+  &:hover .link,
+  &:focus-within .link,
+  &:focus .link {
+    margin-left: 0;
+  }
+
   .icon-btn {
     width: 24px;
     height: 24px;
@@ -90,7 +97,31 @@
 }
 
 .kind-icon {
+  position: relative;
+  display: inline-flex;
   color: var(--text-muted);
+}
+
+// D046: a live connection; the plug button and the hidden ", connected" say it too.
+.live-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--surface-0);
+  border-radius: 50%;
+  background: var(--success);
+}
+
+// Always visible at the row's end, unlike the hover actions.
+.link {
+  flex: none;
+  margin-left: auto;
+
+  &.on {
+    color: var(--success);
+  }
 }
 
 .label {

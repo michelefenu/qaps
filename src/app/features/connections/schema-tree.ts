@@ -68,7 +68,8 @@ const target = (p: Profile) => ({ host: p.host, port: p.port, timeoutMs: p.conne
 /**
  * Connections and schema tree (WAI-ARIA tree, B11). One tab stop; arrows move,
  * Right/Left expand/collapse or go to child/parent, Home/End, Enter activates. On a
- * table or view, double-click or Enter opens its first rows instead (B29).
+ * table or view, double-click or Enter opens its first rows instead (B29). A profile
+ * connects only from its plug button or Enter, never on a click (D046).
  */
 @Component({
   selector: 'app-schema-tree',
@@ -110,7 +111,8 @@ export class SchemaTree {
         label: p.name,
         title: `${p.name} — ${p.username}@${p.host}:${p.port}`,
         icon: 'database',
-        expandable: true,
+        // D046: only a live connection has children; a click never connects.
+        expandable: state?.status === 'connected',
         expanded,
         profile: p,
       });
@@ -322,19 +324,21 @@ export class SchemaTree {
     this.openTable.emit({ profileId: row.profile.id, schema: row.schema!, table: row.table! });
   }
 
-  private async toggleProfile(p: Profile): Promise<void> {
-    const state = this.explorer.connectionState()[p.id];
-    if (state?.status === 'connected') {
-      this.explorer.activeProfileId.set(p.id);
-      this.explorer.expanded.update((s) => {
-        const next = new Set(s);
-        if (next.has(p.id)) next.delete(p.id);
-        else next.add(p.id);
-        return next;
-      });
-      return;
-    }
-    await this.connect(p);
+  /** Expands or collapses a connected profile; a disconnected one stays as it is (D046). */
+  private toggleProfile(p: Profile): void {
+    if (!this.connected(p)) return;
+    this.explorer.activeProfileId.set(p.id);
+    this.explorer.expanded.update((s) => {
+      const next = new Set(s);
+      if (next.has(p.id)) next.delete(p.id);
+      else next.add(p.id);
+      return next;
+    });
+  }
+
+  /** The row's connect/disconnect button, and Enter on a disconnected profile. */
+  protected toggleConnection(p: Profile): Promise<void> {
+    return this.connected(p) ? this.explorer.disconnect(p.id) : this.connect(p);
   }
 
   /** Connects; asks for a password when the server rejects the saved (or missing) one. */
@@ -364,15 +368,15 @@ export class SchemaTree {
     return this.explorer.connectionState()[p.id]?.status === 'connected';
   }
 
+  protected connecting(p: Profile): boolean {
+    return this.explorer.connectionState()[p.id]?.status === 'connecting';
+  }
+
   protected edit(p: Profile): void {
     this.dialog.open<ProfileDialog, ProfileDialogData>(ProfileDialog, {
       label: 'Edit connection',
       data: { profile: p },
     });
-  }
-
-  protected disconnect(p: Profile): Promise<void> {
-    return this.explorer.disconnect(p.id);
   }
 
   protected async remove(p: Profile): Promise<void> {
@@ -444,6 +448,8 @@ export class SchemaTree {
         break;
       case 'Enter':
         if (row.kind === 'table') this.open(row);
+        else if (row.kind === 'profile' && !this.connected(row.profile))
+          void this.toggleConnection(row.profile);
         else void this.activate(row);
         break;
       case ' ':

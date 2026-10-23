@@ -77,9 +77,10 @@ describe('SchemaTree', () => {
     const { el, items, key } = await render(ipc);
     expect(el.querySelector('[role="tree"]')?.getAttribute('aria-label')).toBe('Connections');
     expect(items().map((i) => i.tabIndex)).toEqual([0]);
-    expect(items()[0].getAttribute('aria-expanded')).toBe('false');
+    // D046: a disconnected profile has nothing to expand.
+    expect(items()[0].getAttribute('aria-expanded')).toBeNull();
 
-    await key(items()[0], 'ArrowRight'); // connect + expand
+    await key(items()[0], 'Enter'); // connect + expand
     expect(items().map((i) => i.querySelector('.label')?.textContent?.trim())).toEqual([
       'dev',
       'app',
@@ -106,7 +107,7 @@ describe('SchemaTree', () => {
     const { fixture, items, key } = await render(ipc);
     const opened: TableRef[] = [];
     fixture.componentInstance.openTable.subscribe((ref) => opened.push(ref));
-    await key(items()[0], 'ArrowRight');
+    await key(items()[0], 'Enter');
     await key(items()[1], 'Enter'); // schema: expands, opens nothing
     expect(opened).toEqual([]);
     await key(items()[3], 'Enter'); // orders
@@ -118,6 +119,39 @@ describe('SchemaTree', () => {
     items()[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // a profile: nothing
     expect(opened[1]).toEqual({ profileId: 'p1', schema: 'app', table: 'v_orders' });
     expect(opened.length).toBe(2);
+  });
+
+  it('connects only from the plug button or Enter, and marks a live connection (D046)', async () => {
+    const open = vi.fn(async () => facts);
+    const close = vi.fn(async () => true);
+    const { el, items, key, settle } = await render({ ...ipc, open, close });
+    const plug = () => el.querySelector<HTMLButtonElement>('.link')!;
+    const dot = () => el.querySelector('.live-dot');
+    items()[0].click();
+    await key(items()[0], 'ArrowRight');
+    await key(items()[0], ' ');
+    expect(open).not.toHaveBeenCalled();
+    expect(plug().getAttribute('aria-label')).toBe('Connect dev');
+    expect(dot()).toBeNull();
+
+    plug().click();
+    await settle();
+    await settle();
+    expect(open).toHaveBeenCalledWith('p1', null);
+    expect(plug().getAttribute('aria-label')).toBe('Disconnect dev');
+    expect(dot()).not.toBeNull();
+    expect(items()[0].textContent).toContain(', connected');
+    // Clicking a connected row only collapses it.
+    items()[0].click();
+    await settle();
+    expect(items()[0].getAttribute('aria-expanded')).toBe('false');
+    expect(open).toHaveBeenCalledTimes(1);
+
+    plug().click();
+    await settle();
+    expect(close).toHaveBeenCalledWith('p1');
+    expect(dot()).toBeNull();
+    expect(plug().getAttribute('aria-label')).toBe('Connect dev');
   });
 
   it('quotes the preview statement’s names', () => {

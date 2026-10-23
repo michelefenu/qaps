@@ -26,9 +26,17 @@
         }
       </span>
       @if (row.icon) {
-        <app-icon class="kind-icon" [name]="row.icon" [size]="16" />
+        <span class="kind-icon">
+          <app-icon [name]="row.icon" [size]="16" />
+          @if (row.kind === 'profile' && connected(row.profile)) {
+            <span class="live-dot" title="Connected"></span>
+          }
+        </span>
       }
       <span class="label">{{ row.label }}</span>
+      @if (row.kind === 'profile' && connected(row.profile)) {
+        <span class="visually-hidden">, connected</span>
+      }
       @if (row.detail) {
         <span class="detail">{{ row.detail }}</span>
       }
@@ -46,14 +54,6 @@
                 (click)="$event.stopPropagation(); refresh(row)"
               >
                 <app-icon name="refresh" [size]="16" />
-              </button>
-              <button
-                appIconButton
-                tabindex="-1"
-                [label]="'Disconnect ' + row.label"
-                (click)="$event.stopPropagation(); disconnect(row.profile)"
-              >
-                <app-icon name="power" [size]="16" />
               </button>
             }
             <button
@@ -107,6 +107,20 @@
           }
         }
       </span>
+      @if (row.kind === 'profile') {
+        <!-- D046: connecting is always this explicit button (or Enter), never a click on the row. -->
+        <button
+          appIconButton
+          tabindex="-1"
+          class="link"
+          [class.on]="connected(row.profile)"
+          [label]="(connected(row.profile) ? 'Disconnect ' : 'Connect ') + row.label"
+          [disabled]="connecting(row.profile)"
+          (click)="$event.stopPropagation(); toggleConnection(row.profile)"
+        >
+          <app-icon [name]="connected(row.profile) ? 'unplug' : 'plug'" [size]="16" />
+        </button>
+      }
     </li>
   }
 </ul>
