@@ -5,6 +5,10 @@
 
 .shell {
   display: grid;
+  // One column that never grows past the window: an implicit `auto` track sizes to its
+  // content's min-content, so a long single-line statement in the editor widened the
+  // whole workspace and pushed toolbars and banners off-screen (B25 review).
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--header-height) minmax(0, 1fr) var(--statusbar-height);
   height: 100%;
 }

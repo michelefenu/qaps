@@ -139,6 +139,8 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
       flex: 1;
     }
     .banner {
+      min-width: 0;
+      overflow-wrap: anywhere;
       padding: var(--space-2) var(--space-3);
       border-bottom: 1px solid var(--border);
       border-left: 3px solid var(--danger);

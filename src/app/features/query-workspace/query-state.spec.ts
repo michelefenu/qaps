@@ -176,7 +176,7 @@ describe('describeRun', () => {
     );
     expect(describeRun(select, null)).toMatchObject({
       severity: 'info',
-      title: 'Statement succeeded in 0.4 s',
+      title: 'Statement succeeded in 420 ms',
       detail: '1,234 rows received',
     });
     const update = run(

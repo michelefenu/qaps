@@ -19,6 +19,21 @@ pub fn run() {
         .manage(db::metadata::Explorer::default())
         .manage(commands::query::Queries::default())
         .manage(export::Exports::default())
+        .manage(commands::quit::QuitGuard::default())
+        // B27: the app menu's own Quit (macOS, see `install_quit_menu`).
+        .on_menu_event(|app, event| {
+            if event.id() == commands::quit::QUIT_MENU_ID && !commands::quit::hold(app) {
+                app.exit(0);
+            }
+        })
+        // B27: closing the window is held until the page has checked what would be lost.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && commands::quit::hold(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
         // Used from Rust only (the save dialog for exports); the WebView has no
         // dialog permission (D024).
         .plugin(tauri_plugin_dialog::init())
@@ -38,6 +53,8 @@ pub fn run() {
                 arch = std::env::consts::ARCH,
                 "app started"
             );
+            #[cfg(target_os = "macos")]
+            commands::quit::install_quit_menu(app.handle())?;
             let data_dir = app.path().app_data_dir()?;
             let db = persistence::AppDb::open_in(&data_dir);
             // History age limits hold while the app was closed (D025); best effort.
@@ -85,6 +102,8 @@ pub fn run() {
         commands::query::query_cancel,
         commands::query::query_list_running,
         commands::query::renderer_reset,
+        commands::quit::quit_ack,
+        commands::quit::app_quit,
         commands::settings::settings_get_all,
         commands::settings::settings_set,
         commands::smoke::smoke_requested,
@@ -127,6 +146,8 @@ pub fn run() {
             commands::query::query_cancel,
             commands::query::query_list_running,
             commands::query::renderer_reset,
+            commands::quit::quit_ack,
+            commands::quit::app_quit,
             commands::settings::settings_get_all,
             commands::settings::settings_set,
             commands::smoke::smoke_requested,
@@ -139,9 +160,31 @@ pub fn run() {
             commands::ipc_bench::ipc_bench_stage,
             commands::ipc_bench::ipc_bench_env,
             commands::ipc_bench::tour_shot,
+            commands::ipc_bench::bench_close_window,
+            commands::ipc_bench::bench_app_menu,
         ]);
 
     builder
-        .run(tauri::generate_context!())
-        .expect("error while running Threshold SQL");
+        .build(tauri::generate_context!())
+        .expect("error while building Threshold SQL")
+        .run(|app, event| match event {
+            // B27: Cmd+Q / the app menu's Quit. Explicit exit codes (`app.exit(n)`) pass.
+            tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } => {
+                if commands::quit::hold(app) {
+                    api.prevent_exit();
+                }
+            }
+            tauri::RunEvent::ExitRequested { code: Some(_), .. } => {
+                commands::quit::exiting(app);
+            }
+            tauri::RunEvent::Exit => {
+                tracing::info!("app exiting");
+                if let Some(guard) = app.try_state::<logging::LogGuard>() {
+                    guard.flush();
+                }
+            }
+            _ => {}
+        });
 }

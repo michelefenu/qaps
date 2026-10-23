@@ -87,6 +87,38 @@ pub async fn tour_shot(name: String) -> bool {
     false
 }
 
+/// B27 check: asks the main window to close, as its close button would.
+#[tauri::command]
+pub fn bench_close_window(app: AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_some_and(|w| w.close().is_ok())
+}
+
+/// B27 check: the labels of the app menu (macOS: first submenu), to prove Quit is ours.
+#[tauri::command]
+pub fn bench_app_menu(app: AppHandle) -> Vec<String> {
+    use tauri::menu::MenuItemKind;
+    let Some(menu) = app.menu() else {
+        return Vec::new();
+    };
+    let Ok(items) = menu.items() else {
+        return Vec::new();
+    };
+    let Some(MenuItemKind::Submenu(first)) = items.into_iter().next() else {
+        return Vec::new();
+    };
+    first
+        .items()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|item| match item {
+            MenuItemKind::MenuItem(i) => i.text().ok().map(|t| format!("custom:{t}")),
+            MenuItemKind::Predefined(i) => i.text().ok().map(|t| format!("predefined:{t}")),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Page milestones from the WebView.
 #[tauri::command]
 pub fn ipc_bench_stage(name: String) {

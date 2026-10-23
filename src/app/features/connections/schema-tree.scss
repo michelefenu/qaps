@@ -63,16 +63,17 @@
     animation: tree-shimmer 1.4s ease-in-out infinite;
   }
 
+  // Hidden actions take no room (opacity alone made names truncate early); they appear
+  // on hover and on keyboard focus.
   .actions {
-    display: inline-flex;
+    display: none;
     margin-left: auto;
-    opacity: 0;
   }
 
   &:hover .actions,
   &:focus-within .actions,
   &:focus .actions {
-    opacity: 1;
+    display: inline-flex;
   }
 
   .icon-btn {
@@ -93,8 +94,9 @@
 }
 
 .label {
-  /* Names never shrink for details; only very long names are cut. */
-  flex: 0 0 auto;
+  /* Details are cut first; then a long name, so the environment badge stays whole. */
+  flex: 0 1 auto;
+  min-width: 2ch;
   max-width: 75%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -103,7 +105,7 @@
 
 .detail {
   /* Details take the remaining space and are cut first. */
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);

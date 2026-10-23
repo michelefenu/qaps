@@ -136,6 +136,10 @@ import { LoggedMessage, QueryTab } from './query-tabs.store';
     .message-title {
       font-weight: 600;
     }
+    .message-title app-icon {
+      margin-right: var(--space-1);
+      vertical-align: -1px;
+    }
     .message-title time {
       margin-right: var(--space-2);
       color: var(--text-muted);

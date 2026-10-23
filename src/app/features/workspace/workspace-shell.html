@@ -16,7 +16,7 @@
     <app-brand-mark [size]="24" />
     <h1 class="brand">Threshold SQL</h1>
     <span class="context" aria-live="polite">
-      @if (explorer.activeProfile(); as p) {
+      @if (headerProfile(); as p) {
         <!-- Production is always filled and stays visible while it is the active profile. -->
         <app-env-badge [env]="p.environment" [name]="p.name" [filled]="true" />
       } @else {

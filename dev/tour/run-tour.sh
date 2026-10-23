@@ -16,8 +16,10 @@ app="$root/src-tauri/target/release/threshold-sql"
 
 # A locked screen gives no window pixels ("could not create image"); stop early.
 locked="$(swift -e 'import CoreGraphics; let d = CGSessionCopyCurrentDictionary() as? [String: Any]; print((d?["CGSSessionScreenIsLocked"] as? Int) ?? 0)' 2>/dev/null || echo 0)"
-if [[ "$locked" == 1 ]]; then
+# THRESHOLD_TOUR_ALLOW_LOCKED=1 runs anyway, for the report's checks only (no pictures).
+if [[ "$locked" == 1 && "${THRESHOLD_TOUR_ALLOW_LOCKED:-}" != 1 ]]; then
   echo "the screen is locked: unlock it and run again (screenshots need a visible window)"
+  echo "or set THRESHOLD_TOUR_ALLOW_LOCKED=1 to run the checks without screenshots"
   exit 3
 fi
 
@@ -38,7 +40,9 @@ caffeinate -d "$app" 2>&1 >/dev/null | while IFS= read -r line; do
   if [[ "$line" =~ shot:([a-z0-9-]+) ]]; then
     name="${BASH_REMATCH[1]}"
     rect="$(window_rect || true)"
-    if [[ -n "$rect" ]] && limit 15 screencapture -x -R "$rect" "$out/$name.png"; then
+    if [[ "$locked" == 1 ]]; then
+      echo "shot $name: skipped (screen locked)"
+    elif [[ -n "$rect" ]] && limit 15 screencapture -x -R "$rect" "$out/$name.png"; then
       echo "shot $name"
     else
       echo "shot $name: not captured"

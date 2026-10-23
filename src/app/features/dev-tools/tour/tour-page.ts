@@ -47,6 +47,8 @@ export class TourPage implements OnInit {
   private readonly limits = inject(ResultLimitsStore);
   private readonly theme = inject(ThemeService);
   private readonly shots: { name: string; taken: boolean }[] = [];
+  /** Assertions the tour can make without a screenshot (B27). */
+  private readonly checks: { name: string; ok: boolean; detail?: unknown }[] = [];
 
   async ngOnInit(): Promise<void> {
     if (this.route.snapshot.queryParamMap.get('auto') !== '1') return;
@@ -56,7 +58,9 @@ export class TourPage implements OnInit {
     } catch (err) {
       error = err instanceof Error ? err.message : err;
     }
-    await invoke('ipc_bench_report', { report: { page: 'tour', shots: this.shots, error } });
+    await invoke('ipc_bench_report', {
+      report: { page: 'tour', shots: this.shots, checks: this.checks, error },
+    });
   }
 
   private async tour(): Promise<void> {
@@ -71,8 +75,10 @@ export class TourPage implements OnInit {
       defaultSchema: 'threshold_test',
       tlsMode: 'required',
       passwordStorage: 'session',
-      queryTimeoutMs: 60_000,
+      queryTimeoutMs: 120_000,
     };
+    // Profiles and history left by a tour that was killed before its cleanup.
+    await this.removeLeftovers();
     const theme = this.theme.mode();
     const maxRows = this.limits.maxRows();
     const profile = await this.profiles.create(input, await env('THRESHOLD_E2E_PASSWORD'));
@@ -162,15 +168,50 @@ export class TourPage implements OnInit {
       this.click('[aria-label="Result views"] [role="tab"]', 'Results');
       await this.pause();
       await this.shot('results-light');
+
+      // B27: our Quit in the app menu, and a close request held while work is unsaved.
+      const menu = await invoke<string[]>('bench_app_menu');
+      this.checks.push({
+        name: 'app menu Quit goes through the guard',
+        ok:
+          menu.includes('custom:Quit Threshold SQL') &&
+          !menu.some((m) => m.startsWith('predefined:Quit')),
+        detail: menu,
+      });
+      this.theme.set(theme);
+      this.type('SELECT 1 -- not saved');
+      await invoke('bench_close_window');
+      await this.until(() => document.querySelector('app-quit-dialog') !== null);
+      await this.pause();
+      await this.shot('quit-dialog');
+      const text = document.querySelector('app-quit-dialog')?.textContent ?? '';
+      this.checks.push({
+        name: 'closing with an unsaved tab asks first',
+        ok: text.includes('Unsaved tabs') && text.includes(tab.title),
+      });
+      this.click('app-quit-dialog [dialog-actions] button', 'Cancel');
+      await this.pause(2500);
+      // Still here after the 2 s safety valve: the page answered and Cancel kept the app.
+      this.checks.push({ name: 'Cancel keeps the app running', ok: true });
     } finally {
       this.theme.set(theme);
       this.limits.setMaxRows(maxRows);
       await this.profiles.delete(profile.id).catch(() => undefined);
-      const left = await this.history.list({ search: 'tour ', limit: 500 }).catch(() => []);
-      for (const e of left) {
-        if (/^tour \d{13}$/.test(e.profileName)) await this.history.delete(e.id).catch(() => false);
-      }
+      await this.removeLeftovers();
     }
+  }
+
+  /** Deletes every `tour <timestamp>` profile and its history; nothing else. */
+  private async removeLeftovers(): Promise<void> {
+    const tourName = /^tour \d{13}$/;
+    for (const p of await this.profiles.list().catch(() => [])) {
+      if (tourName.test(p.name)) await this.profiles.delete(p.id).catch(() => undefined);
+    }
+    const left = await this.history.list({ search: 'tour ', limit: 500 }).catch(() => []);
+    for (const e of left) {
+      if (tourName.test(e.profileName)) await this.history.delete(e.id).catch(() => false);
+    }
+    await this.connections.load();
   }
 
   /** Types `sql` into the editor and presses Run; confirms a protected run if asked. */
@@ -182,7 +223,9 @@ export class TourPage implements OnInit {
       this.click('app-run-confirm-dialog [dialog-actions] button', 'Run on');
     }
     await this.until(() => this.runs.get(tabId).phase !== 'idle');
-    await this.until(() => !isActive(this.runs.get(tabId).phase), 30_000);
+    // Generous: with the window hidden or the screen locked, WebKit throttles the grid's
+    // flushes and a 10k-row result streams slowly.
+    await this.until(() => !isActive(this.runs.get(tabId).phase), 90_000);
     await this.pause(400);
     return this.runs.get(tabId).phase;
   }

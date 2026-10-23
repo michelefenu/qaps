@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { AppIpc, AppVersion } from '../../core/ipc/app.ipc';
 import {
   EDITOR_FRACTION_MAX,
@@ -59,6 +59,8 @@ import { NameSource } from '../query-workspace/sql-editor/schema-completion';
 import { checkStatement, describeStatementCheck } from '../query-workspace/statement-validator';
 import { SettingsDialog } from '../settings/settings-dialog';
 import { ShortcutsDialog } from './shortcuts';
+import { hasRisks, QuitChoice, QuitDialog, QuitDialogData, QuitRisks } from './quit-dialog';
+import { listen } from '@tauri-apps/api/event';
 import { Announcer } from '../../core/a11y/announcer';
 import { confirmRun } from '../query-workspace/run-confirm-dialog';
 import { contextFrom } from '../query-workspace/diagnostics';
@@ -138,6 +140,13 @@ export class WorkspaceShell implements OnInit {
   protected readonly version = signal<AppVersion | null>(null);
   /** Status bar text for the active connection (UX_SPEC §2). */
   protected readonly statusText = computed(() => {
+    // The current tab's own session first: that's where its statements run (B25 review).
+    const tab = this.currentTab();
+    if (tab?.session.status === 'open') return connectedText(tab.session.info);
+    if (tab?.session.status === 'opening') {
+      return `Connecting to ${this.tabProfile()?.name ?? 'the server'}…`;
+    }
+    if (tab?.session.status === 'discarded') return 'Disconnected · Reconnect to continue';
     const p = this.explorer.activeProfile();
     const state = this.explorer.activeState();
     if (!p || !state) return 'Not connected';
@@ -146,17 +155,17 @@ export class WorkspaceShell implements OnInit {
         return `Connecting to ${p.name}…`;
       case 'error':
         return `Not connected · ${describeError(state.error, { host: p.host, port: p.port, timeoutMs: p.connectTimeoutMs }).title}`;
-      case 'connected': {
-        const f = state.facts;
-        const tls = !f.tlsCipher
-          ? 'not encrypted'
-          : f.tlsMode === 'verify_identity' || f.tlsMode === 'verify_ca'
-            ? 'TLS verified'
-            : 'TLS not verified';
-        return `Connected · MySQL ${f.serverVersion} · ${f.currentUser} · ${tls}`;
-      }
+      case 'connected':
+        return connectedText(state.facts);
     }
   });
+  /**
+   * The connection named in the header: the current tab's, else the explorer's active
+   * one. Production stays loud there whichever way it was chosen (B25 review).
+   */
+  protected readonly headerProfile = computed(
+    () => this.tabProfile() ?? this.explorer.activeProfile(),
+  );
   protected readonly backendError = signal<string | null>(null);
   /** `npm start` in a plain browser: no Tauri backend, which is expected. */
   protected readonly browserPreview = !isTauri();
@@ -272,6 +281,7 @@ export class WorkspaceShell implements OnInit {
   async ngOnInit(): Promise<void> {
     void this.queryTabs.restore();
     if (this.browserPreview) return;
+    void this.guardQuit();
     void this.adoptPreviousPage();
     try {
       this.version.set(await this.ipc.appVersion());
@@ -298,6 +308,48 @@ export class WorkspaceShell implements OnInit {
 
   protected resizeEditor(fraction: number): void {
     this.layout.update({ editorFraction: fraction });
+  }
+
+  /** What quitting now would lose (B27). */
+  quitRisks(): QuitRisks {
+    const tabs = this.queryTabs.tabs();
+    return {
+      unsaved: tabs.filter((t) => this.queryTabs.isDirty(t)).map((t) => t.title),
+      running: tabs.filter((t) => isActive(this.runs.get(t.id).phase)).map((t) => t.title),
+      transactions: tabs.filter((t) => t.inTransaction).map((t) => t.title),
+    };
+  }
+
+  /**
+   * B27: the backend holds a window close or app quit and asks here first. Acknowledged
+   * at once (else it quits after 2 s), then the app quits directly when nothing is at
+   * stake, or after the user chose in the dialog.
+   */
+  private async guardQuit(): Promise<void> {
+    const unlisten = await listen<number>('quit-requested', async (event) => {
+      await invoke('quit_ack', { id: event.payload }).catch(() => undefined);
+      const risks = this.quitRisks();
+      if (!hasRisks(risks)) {
+        await invoke('app_quit', { quit: true });
+        return;
+      }
+      const ref = this.dialog.open<QuitDialog, QuitDialogData, QuitChoice>(QuitDialog, {
+        label: 'Quit Threshold SQL?',
+        data: {
+          ...risks,
+          saveAll: async () => {
+            for (const tab of this.queryTabs.tabs().filter((t) => this.queryTabs.isDirty(t))) {
+              const error = await this.queryTabs.save(tab.id);
+              if (error) return `${tab.title} was not saved: ${describeError(error).title}.`;
+            }
+            return null;
+          },
+        },
+      });
+      const choice = (await firstValueFrom(ref.closed)) ?? 'cancel';
+      await invoke('app_quit', { quit: choice !== 'cancel' });
+    }).catch(() => null);
+    if (unlisten) this.destroyRef.onDestroy(unlisten);
   }
 
   /**
@@ -733,6 +785,21 @@ export class WorkspaceShell implements OnInit {
     const next = regions[(current + step + regions.length) % regions.length];
     next.focus();
   }
+}
+
+/** Status-bar text for an open connection: server, account, encryption. */
+function connectedText(f: {
+  serverVersion: string;
+  currentUser: string;
+  tlsMode: string;
+  tlsCipher: string | null;
+}): string {
+  const tls = !f.tlsCipher
+    ? 'not encrypted'
+    : f.tlsMode === 'verify_identity' || f.tlsMode === 'verify_ca'
+      ? 'TLS verified'
+      : 'TLS not verified';
+  return `Connected · MySQL ${f.serverVersion} · ${f.currentUser} · ${tls}`;
 }
 
 /**

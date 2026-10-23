@@ -9,6 +9,7 @@ pub mod history;
 pub mod ipc_bench;
 pub mod profiles;
 pub mod query;
+pub mod quit;
 pub mod settings;
 pub mod smoke;
 pub mod stream;

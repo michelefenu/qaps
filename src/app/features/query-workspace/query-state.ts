@@ -301,7 +301,9 @@ export function describeRun(run: QueryRun, deadlineMs: number | null): RunMessag
 
 function describeOutcome(run: QueryRun, deadlineMs: number | null): RunMessage | null {
   const seconds = (ms: number) => `${Math.round(ms / 100) / 10} s`;
-  const took = run.elapsedMs === null ? '' : ` in ${seconds(run.elapsedMs)}`;
+  // Under a second, milliseconds: "in 0 s" read as nothing happened (B25 review).
+  const duration = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : seconds(ms));
+  const took = run.elapsedMs === null ? '' : ` in ${duration(run.elapsedMs)}`;
   const cancelNote = (): string => {
     const c = run.cancel;
     if (!c) return '';

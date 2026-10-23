@@ -34,13 +34,13 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B22 | Schema-aware autocomplete | post-MVP | done | 7014eb9 |
 | B23 | MariaDB compatibility tests | post-MVP | done | a60d151 |
 | B24 | Multiple result sets | post-MVP | done | 4371606 |
-| B25 | Visual tour of the real window | post-MVP | in-progress | 4aae625 |
-| B26 | Open-transaction awareness | post-MVP | done | |
+| B25 | Visual tour of the real window | post-MVP | done | 4aae625 |
+| B27 | Quit safely | post-MVP | done | |
+| B26 | Open-transaction awareness | post-MVP | done | b03b22b |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
-- B25: the visual tour needs an unlocked screen (`dev/tour/run-tour.sh` exits 3 when locked). Run it once while the owner is at the machine, then review the 13 screenshots.
 - B18 (deferred by the owner, do it later): the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
 - B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
 - GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
@@ -53,6 +53,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-23 — B25 review + B27
+- First visual review of the real window (14 tour screenshots) found and fixed: workspace wider than the window with a long editor line (the grid's implicit auto column), header and status bar ignoring the tab's own connection, clipped sidebar badges, "in 0 s", icon spacing, leftover tour profiles (D036). Re-ran the tour; all fixes confirmed in the window.
+- B27: quitting is held until the page checks for unsaved tabs, running statements and open transactions (dialog with Save drafts and quit). ⌘Q is our own menu item on macOS, a hung page can't block quitting (2 s), explicit exit codes pass, and log lines are flushed at exit (D038).
+- Verified: frontend 175/175; tour 14/14 with the three B27 checks passing in the real app; smoke exit codes 0 and 2 preserved.
+
 ### 2026-10-23 — B26
 - The tab now knows when its session holds an open transaction (the server's status flag, reported after every statement). The toolbar shows a "Transaction open" badge, closing the tab or switching connection asks before rolling back, and a lost connection mid-transaction says so (D037).
 - Verify passed: Rust 89 unit tests and every MySQL suite (`mysql_query` 15/15 on MySQL and MariaDB), frontend 171/171 (3 runs), `/dev/e2e` 59 of 60 on both servers (the guard skip).

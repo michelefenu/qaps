@@ -330,7 +330,7 @@ Rules for every batch:
 - [x] Dev-only `/dev/tour` page (`THRESHOLD_UI_TOUR`, `ipc-bench` builds) that hosts the real shell and walks 13 states: workspace, results, schema tree, error details, diagnostics, truncation, result sets, running, cancelled, history, protected confirmation, settings, light theme
 - [x] `dev/tour/run-tour.sh` screenshots the app window at each state (handshake through `tour_shot`), with hard time limits, and refuses a locked screen
 - [x] The tour cleans up its profile and history and restores the theme and limits
-- [ ] One run on an unlocked screen, then review the screenshots and fix what they show
+- [x] One run on an unlocked screen, then review the screenshots and fix what they show
 
 **Verify:** 13 screenshots of the real window, reviewed; visual bugs fixed or listed.
 
@@ -342,4 +342,14 @@ Rules for every batch:
 - [x] Tests (Rust: BEGIN/COMMIT/ROLLBACK, failure inside a transaction; frontend: badge, confirmations) and e2e
 
 **Verify:** BEGIN shows the badge, COMMIT clears it, closing an open-transaction tab asks first; on MySQL and MariaDB.
+
+## B27 — Quit safely
+**Depends on:** B26
+- [x] Window close and the app's Quit are held in Rust and the page is asked (`quit-requested` / `quit_ack` / `app_quit`); the app quits anyway after 2 s if the page doesn't answer
+- [x] Dialog listing unsaved tabs, running statements and open transactions: Cancel · Quit (without saving) · Save drafts and quit
+- [x] macOS: our own "Quit Threshold SQL" (⌘Q) replaces the predefined one, which bypassed any hold
+- [x] Explicit exits (`app.exit(n)`: autoruns, smoke) are never held and keep their exit code
+- [x] Tests: dialog specs; tour checks in the real app (menu, held close, Cancel); smoke exit codes 0 and 2
+
+**Verify:** closing with an unsaved tab asks first and Cancel keeps the app; a smoke failure still exits non-zero.
 

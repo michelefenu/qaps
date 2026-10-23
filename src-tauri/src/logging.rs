@@ -22,8 +22,17 @@ pub const LOG_PREFIX: &str = "threshold";
 pub const FILTER_ENV: &str = "THRESHOLD_LOG";
 const DEFAULT_FILTER: &str = "threshold_lib=info";
 
-/// Keeps the background writer alive; dropping it flushes the log.
-pub struct LogGuard(#[allow(dead_code)] WorkerGuard);
+/// Keeps the background writer alive; dropping it flushes the log. Managed as Tauri
+/// state and dropped on `RunEvent::Exit` (`flush`): the process exits without running
+/// destructors, which lost the last lines (found in B27).
+pub struct LogGuard(std::sync::Mutex<Option<WorkerGuard>>);
+
+impl LogGuard {
+    /// Flushes and stops the writer; later events are dropped.
+    pub fn flush(&self) {
+        drop(self.0.lock().unwrap_or_else(|e| e.into_inner()).take());
+    }
+}
 
 /// Starts logging to `dir`. Returns `None` (the app runs without a log) if the directory
 /// can't be used or a subscriber is already set.
@@ -47,7 +56,7 @@ pub fn init(dir: &Path) -> Option<LogGuard> {
         .with_span_list(false)
         .try_init()
         .ok()?;
-    Some(LogGuard(guard))
+    Some(LogGuard(std::sync::Mutex::new(Some(guard))))
 }
 
 /// Logs `err` with its safe fields only: never the summary text (it can name a field
