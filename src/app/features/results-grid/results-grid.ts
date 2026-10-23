@@ -1,4 +1,11 @@
-import { Component, ElementRef, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { AgGridAngular } from 'ag-grid-angular';
 import {
   CellClassParams,
@@ -78,9 +85,12 @@ const theme = themeQuartz.withParams({
  * `FLUSH_FALLBACK_MS` when frames stop, e.g. hidden window or locked screen, so the
  * stream and the MySQL connection never stall on rendering), and each `appendRows`
  * promise resolves after its rows were applied, so stream acks follow rendering.
+ * `rowBuffer` 5 (AG Grid's default is 10): fewer off-screen rows to draw per scroll
+ * frame, fling and jumps 44 → 35 ms on WebKitGTK (D041).
  */
 @Component({
   selector: 'app-results-grid',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AgGridAngular],
   template: `<ag-grid-angular
     class="grid"
@@ -89,6 +99,7 @@ const theme = themeQuartz.withParams({
     [rowData]="[]"
     [suppressFieldDotNotation]="true"
     [animateRows]="false"
+    [rowBuffer]="5"
     [rowSelection]="selectable() ? selection : undefined"
     (gridReady)="onGridReady($event)"
     (selectionChanged)="selectedCount.set(api?.getSelectedNodes()?.length ?? 0)"

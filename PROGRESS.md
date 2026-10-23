@@ -55,6 +55,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-10-23 — Grid performance pass (D041)
+- Owner asked whether the grid uses every optimisation. Audit, then the first Linux/WebKitGTK measurement: smooth scroll was ~29–36 ms/frame. The WebKit DMABUF renderer was the main cause; Linux now starts with it off (re-`exec`, no `unsafe`; `=0` opts out). Also `rowBuffer` 5, OnPush on the last five components, and a once-per-frame row counter in the run state.
+- Result with checkboxes: smooth 29 → 16 ms median (60 fps), fling and jumps 51/60 → 35 ms. Frontend 183/183 (3 runs), Rust clippy/fmt clean, smoke 9/9 exit 0 (2 when the report can't be written), `/dev/e2e` 64 of 65 (history guard skip).
+- Open for the owner: whether to keep the row checkboxes (~10 ms per full redraw on WebKitGTK).
+
 ### 2026-10-23 — B29
 - Owner request: double-click (or Enter) on a table or view in the schema tree opens its first 1,000 rows in a new tab, on that connection and schema, through the normal run path (protected confirmation, history). Space and arrows still expand (D040).
 - Verified through specs only: frontend 182/182 (3 new). Not tried by hand in the window; add it to the Linux manual checklist.

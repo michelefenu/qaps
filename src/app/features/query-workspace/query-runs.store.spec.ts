@@ -65,6 +65,30 @@ describe('QueryRunsStore', () => {
     expect((await running).phase).toBe('cancelled');
   });
 
+  it('updates the row counter once per frame, not per batch, and keeps it exact', async () => {
+    const t = setup();
+    t.store.begin('t1');
+    const running = t.store.start('t1', session, 'SELECT * FROM big');
+    await Promise.resolve();
+    t.emit({ kind: 'columns', resultIndex: 0, columns: [], elapsedMs: 1 });
+    const updates = vi.spyOn(t.store.runs, 'update');
+    for (let seq = 0; seq < 50; seq++) {
+      t.emit({ kind: 'batch', seq, rows: [], rowsTotal: (seq + 1) * 100 });
+    }
+    expect(updates).not.toHaveBeenCalled();
+    // A frame (or the 250 ms fallback) applies only the latest count.
+    await vi.waitFor(() => expect(t.store.get('t1').rows).toBe(5000), { timeout: 1000 });
+    expect(updates).toHaveBeenCalledTimes(1);
+
+    // Any other message applies a pending count first, so state order holds.
+    t.emit({ kind: 'batch', seq: 50, rows: [], rowsTotal: 5100 });
+    t.emit({ kind: 'resultEnd', resultIndex: 0, affectedRows: 0, warnings: 0, elapsedMs: 9 });
+    await vi.waitFor(() => expect(t.store.get('t1').results[0].affectedRows).toBe(0));
+    expect(t.store.get('t1').rows).toBe(5100);
+    t.emit(ended('succeeded', { rows: 5100 }));
+    expect((await running).rows).toBe(5100);
+  });
+
   it('ignores messages for a closed tab', async () => {
     const t = setup();
     t.store.begin('t1');

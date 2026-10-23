@@ -1,4 +1,13 @@
-import { Component, ElementRef, inject, input, OnDestroy, OnInit, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  OnDestroy,
+  OnInit,
+  output,
+} from '@angular/core';
 import {
   autocompletion,
   closeBrackets,
@@ -108,6 +117,7 @@ export interface RunRequest {
  */
 @Component({
   selector: 'app-sql-editor',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
   styles: `
     :host {

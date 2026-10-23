@@ -101,3 +101,15 @@ Method: `THRESHOLD_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/t
 | Machine | Scenario | Result | Date · commit |
 |---|---|---|---|
 | latitude-5450 (Ubuntu 24.04, 14 cores) | 1M rows × 5 columns (DECIMAL, BIGINT UNSIGNED, NULL/'', DATETIME(6)) to a file, release app (`/dev/e2e`), typing into CodeMirror meanwhile | 1,115 / 1,266 ms (2 runs), 70.9 MB; worst event-loop lag 4 ms | 2026-10-23 · B28 |
+
+## Grid scroll on Linux / WebKitGTK (2026-10-23, D041)
+Machine `latitude-5450`: Ubuntu 24.04, Intel Meteor Lake graphics, Wayland, DPR 1, window 1280×800. Same method as "Grid render and scroll" (`THRESHOLD_GRID_BENCH="rows=50000&credits=16[&selectable=1]"`, release with `ipc-bench`); medians of the per-run frame medians, 3–4 runs each. `selectable=1` is the query results configuration (row checkboxes).
+
+| Config | Smooth median / p99 | Fling median / p99 | Jumps median / p99 | First rows |
+|---|---|---|---|---|
+| Before, checkboxes (DMABUF renderer) | 29 / 46–51 ms | 51 / 86–107 ms | 60 / 95–152 ms | 110–132 ms |
+| WebKit DMABUF off, checkboxes (A/B interleaved with the row above) | 18 / 21–33 ms | 44 / 86–104 ms | 44 / 82–94 ms | 102–138 ms |
+| **After: DMABUF off + `rowBuffer` 5 + OnPush, checkboxes** | **16 / 25–32 ms** | **35 / 71–92 ms** | **35 / 81–94 ms** | 110–139 ms |
+| After without checkboxes (DMABUF off, `rowBuffer` 10) | 17 / 23–32 ms | 33 / 57–65 ms | 33 / 53–86 ms | 90–92 ms |
+
+Run-to-run noise between sessions is large (the same binary gave 29 and 36 ms smooth medians in two sessions), so the DMABUF comparison was interleaved run by run. `/dev/e2e` after the change: 64 of 65 (history guard skip), worst event-loop lag 4 ms during `SLEEP(3)` and during a 1M-row run to file.

@@ -276,6 +276,11 @@ describe('WorkspaceShell', () => {
     const id = { name: 'id', table: 't', schema: 'app', dbType: 'INT', kind: 'integer' };
     await w.emit({ kind: 'columns', resultIndex: 0, columns: [id as never], elapsedMs: 2 });
     await w.emit({ kind: 'batch', seq: 0, rows: [[{ t: 'int', v: 1 }]], rowsTotal: 1200 });
+    // The row counter is applied on the next frame, not per batch (D041).
+    for (let i = 0; i < 50 && !w.status().includes('1,200 rows'); i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      await w.settle();
+    }
     expect(w.status()).toMatch(/^Receiving rows… · 1,200 rows/);
     await w.emit(ended('succeeded', { rows: 1200 }));
     // `ended` is applied only after the grid rendered the batch (250 ms fallback in jsdom).

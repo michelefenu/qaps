@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
@@ -58,6 +58,7 @@ function jsHeapUsedMiB(): number | null {
 /** Dev-only IPC throughput page (B05). Requires the `ipc-bench` cargo feature. */
 @Component({
   selector: 'app-ipc-bench',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule],
   templateUrl: './ipc-bench.html',
   styleUrl: './ipc-bench.scss',

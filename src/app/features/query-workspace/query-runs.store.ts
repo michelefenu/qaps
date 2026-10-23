@@ -36,6 +36,9 @@ const NULL_SINK: ResultSink = {
 /** Live clock refresh while a statement runs. */
 const TICK_MS = 100;
 
+/** Upper bound between row-counter updates when requestAnimationFrame does not fire. */
+const COUNTER_FALLBACK_MS = 250;
+
 /**
  * Query execution per tab (B13, D022): the UX_SPEC §3 state machine fed by the stream,
  * Stop, and a clock for the elapsed time. Rows go straight to the tab's grid; this
@@ -117,6 +120,25 @@ export class QueryRunsStore {
     // One chain per run keeps grid calls in stream order (columns before their rows).
     let chain: Promise<void> = grid.reset();
     const serial = (task: () => Promise<void>) => (chain = chain.then(task));
+    // The row counter enters state once per frame, not per batch: every `runs()` reader
+    // (tab badges, status, toolbar) recomputes on each update. Any other message flushes
+    // it first, so state order and the final count stay exact.
+    let counter: { seq: number; rowsTotal: number } | null = null;
+    let frame: number | null = null;
+    let fallback: ReturnType<typeof setTimeout> | null = null;
+    const flushCounter = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (fallback !== null) clearTimeout(fallback);
+      frame = fallback = null;
+      if (!counter) return;
+      const { seq, rowsTotal } = counter;
+      counter = null;
+      this.dispatch(tabId, {
+        type: 'message',
+        message: { kind: 'batch', seq, rows: [], rowsTotal },
+        at: performance.now(),
+      });
+    };
     let end: StreamEnd;
     try {
       const { consumer } = await this.ipc.start(
@@ -125,6 +147,7 @@ export class QueryRunsStore {
         sql,
         {
           onMessage: (message) => {
+            flushCounter();
             if (message.kind === 'schemaChanged') this.tabs.noteSchema(tabId, message.schema);
             if (message.kind === 'transaction') this.tabs.noteTransaction(tabId, message.open);
             this.dispatch(tabId, { type: 'message', message, at: performance.now() });
@@ -132,11 +155,12 @@ export class QueryRunsStore {
           onColumns: (_index, columns) => void serial(() => sink.setColumns(columns)),
           onBatch: (rows, seq, rowsTotal) => {
             // Only the counter enters state; the rows themselves go to the grid.
-            this.dispatch(tabId, {
-              type: 'message',
-              message: { kind: 'batch', seq, rows: [], rowsTotal },
-              at: performance.now(),
-            });
+            counter = { seq, rowsTotal };
+            if (frame === null) {
+              frame = requestAnimationFrame(flushCounter);
+              // Frames stop in a hidden window; the counter still moves.
+              fallback = setTimeout(flushCounter, COUNTER_FALLBACK_MS);
+            }
             return serial(() => sink.appendRows(rows));
           },
         },
@@ -146,6 +170,7 @@ export class QueryRunsStore {
       );
       end = await consumer.done;
     } catch (err) {
+      flushCounter();
       const run = this.get(tabId);
       if (run.phase === 'ready') {
         // query_start refused (validation, busy or stale session): nothing ran.

@@ -1,4 +1,12 @@
-import { Component, HostListener, inject, OnInit, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { completionStatus, startCompletion } from '@codemirror/autocomplete';
@@ -104,6 +112,7 @@ interface LoadResult {
 /** Dev-only page for B06: editor + grid behaviour and performance in each webview. */
 @Component({
   selector: 'app-editor-grid-lab',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, SqlEditor, ResultsGrid],
   templateUrl: './editor-grid-lab.html',
   styleUrl: './editor-grid-lab.scss',
