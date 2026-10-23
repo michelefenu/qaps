@@ -40,7 +40,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B26 | Open-transaction awareness | post-MVP | done | b03b22b |
 | B29 | Table preview from the schema tree | post-MVP | done | 05f4954 |
 | B30 | Activity bar | post-MVP | done | d878f03 |
-| B31 | Query toolbar guidance | post-MVP | done | |
+| B31 | Query toolbar guidance | post-MVP | done | b6b55c8 |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
