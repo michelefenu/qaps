@@ -4,15 +4,6 @@
   [style.--sidebar-width.px]="prefs().sidebarWidth"
 >
   <header class="header" data-region tabindex="-1" aria-label="Application header">
-    <button
-      appIconButton
-      [label]="prefs().sidebarCollapsed ? 'Show connections' : 'Hide connections'"
-      [attr.aria-expanded]="!prefs().sidebarCollapsed"
-      aria-controls="sidebar"
-      (click)="toggleSidebar()"
-    >
-      <app-icon name="sidebar" />
-    </button>
     <app-brand-mark [size]="24" />
     <h1 class="brand">Threshold SQL</h1>
     <span class="context" aria-live="polite">
@@ -23,42 +14,32 @@
         No connection
       }
     </span>
-    <span class="spacer"></span>
-    <button
-      appIconButton
-      [label]="'Keyboard shortcuts (' + modKey + '+/)'"
-      (click)="openShortcuts()"
-    >
-      <app-icon name="keyboard" />
-    </button>
-    <button appIconButton label="Settings" (click)="openSettings()">
-      <app-icon name="gear" />
-    </button>
   </header>
 
   <div class="body">
+    <!-- B30: the sidebar's views, Shortcuts and Settings; always shown. -->
+    <app-activity-bar
+      data-region
+      tabindex="-1"
+      [view]="sidebarView()"
+      [collapsed]="prefs().sidebarCollapsed"
+      [modKey]="modKey"
+      (viewClick)="activateView($event)"
+      (shortcuts)="openShortcuts()"
+      (settings)="openSettings()"
+    />
     @if (!prefs().sidebarCollapsed) {
-      <nav id="sidebar" class="sidebar" data-region tabindex="-1" aria-label="Sidebar">
-        <app-tab-strip
-          label="Sidebar views"
-          idPrefix="side"
-          [tabs]="sidebarTabs"
-          [selected]="sidebarView()"
-          (selectedChange)="sidebarView.set($any($event))"
-        />
+      <nav
+        id="sidebar"
+        class="sidebar"
+        data-region
+        tabindex="-1"
+        [attr.aria-label]="sidebarView() === 'connections' ? 'Connections' : 'History'"
+      >
         @if (sidebarView() === 'connections') {
-          <app-connection-sidebar
-            role="tabpanel"
-            id="side-panel-connections"
-            aria-labelledby="side-tab-connections"
-            (openTable)="previewTable($event)"
-          />
+          <app-connection-sidebar (openTable)="previewTable($event)" />
         } @else {
-          <app-query-history
-            role="tabpanel"
-            id="side-panel-history"
-            aria-labelledby="side-tab-history"
-          />
+          <app-query-history />
         }
       </nav>
       <app-splitter

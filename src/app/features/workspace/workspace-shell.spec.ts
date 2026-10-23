@@ -64,7 +64,8 @@ describe('WorkspaceShell', () => {
   it('renders the UX_SPEC regions as labelled landmarks', async () => {
     const { el } = await render(ok);
     expect(el.querySelector('header[aria-label="Application header"]')).not.toBeNull();
-    expect(el.querySelector('nav[aria-label="Sidebar"]')).not.toBeNull();
+    expect(el.querySelector('[role="toolbar"][aria-label="Activity bar"]')).not.toBeNull();
+    expect(el.querySelector('nav[aria-label="Connections"]')).not.toBeNull();
     expect(el.querySelector('main[aria-label="Query workspace"]')).not.toBeNull();
     expect(el.querySelector('[role="tablist"][aria-label="Query tabs"]')).not.toBeNull();
     expect(el.querySelector('[role="toolbar"][aria-label="Query actions"]')).not.toBeNull();
@@ -79,15 +80,27 @@ describe('WorkspaceShell', () => {
     expect(el.querySelector('footer [role="alert"]')?.textContent).toContain('no ipc');
   });
 
-  it('collapses the sidebar and keeps the toggle state accessible', async () => {
+  it('collapses the sidebar from the activity bar and keeps the state accessible (B30)', async () => {
     const { fixture, el } = await render(ok);
-    const toggle = el.querySelector<HTMLButtonElement>('button[aria-controls="sidebar"]')!;
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    toggle.click();
+    expect(el.querySelector('header button')).toBeNull();
+    const bar = el.querySelector('[role="toolbar"][aria-label="Activity bar"]')!;
+    const button = (id: string) => bar.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!;
+    expect(button('connections').getAttribute('aria-pressed')).toBe('true');
+    expect(button('connections').getAttribute('aria-controls')).toBe('sidebar');
+    expect(el.querySelector('nav#sidebar')?.getAttribute('aria-label')).toBe('Connections');
+
+    // The shown view's icon hides the sidebar; nothing shows as pressed then.
+    button('connections').click();
     fixture.detectChanges();
-    expect(el.querySelector('nav[aria-label="Sidebar"]')).toBeNull();
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.getAttribute('aria-label')).toBe('Show connections');
+    expect(el.querySelector('nav#sidebar')).toBeNull();
+    expect(button('connections').getAttribute('aria-pressed')).toBe('false');
+    expect(button('connections').getAttribute('aria-label')).toBe('Connections');
+
+    // Another view's icon opens the sidebar on that view.
+    button('connections').click();
+    fixture.detectChanges();
+    expect(el.querySelector('nav#sidebar')?.getAttribute('aria-label')).toBe('Connections');
+    expect(button('connections').getAttribute('aria-label')).toContain('Ctrl+B to hide');
   });
 
   it('adds and closes query tabs', async () => {
@@ -115,6 +128,9 @@ describe('WorkspaceShell', () => {
     expect(document.activeElement).not.toBe(first);
     press(true);
     expect(document.activeElement).toBe(first);
+    // B30: the activity bar is a region of its own, right after the header.
+    const regions = Array.from(el.querySelectorAll('[data-region]'));
+    expect(regions[1]?.tagName).toBe('APP-ACTIVITY-BAR');
   });
 
   it('labels the active production connection persistently in the header', async () => {
@@ -624,15 +640,22 @@ describe('WorkspaceShell', () => {
       },
     });
     const { fixture, el } = await render(ok);
-    const tabs = () => Array.from(el.querySelectorAll('[aria-label="Sidebar views"] [role="tab"]'));
-    expect(tabs().map((t) => t.textContent?.trim())).toEqual(['Connections', 'History']);
+    const history = el.querySelector<HTMLButtonElement>(
+      '[aria-label="Activity bar"] [data-id="history"]',
+    )!;
     expect(el.querySelector('app-connection-sidebar')).not.toBeNull();
-    (tabs()[1] as HTMLButtonElement).click();
+    // Collapsed first: History opens the sidebar on History.
+    el.querySelector<HTMLButtonElement>(
+      '[aria-label="Activity bar"] [data-id="connections"]',
+    )!.click();
+    fixture.detectChanges();
+    history.click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     const panel = el.querySelector('app-query-history')!;
-    expect(panel.getAttribute('aria-labelledby')).toBe('side-tab-history');
+    expect(el.querySelector('nav#sidebar')?.getAttribute('aria-label')).toBe('History');
+    expect(history.getAttribute('aria-pressed')).toBe('true');
     expect(el.querySelector('app-connection-sidebar')).toBeNull();
     expect(panel.textContent).toContain('Statements you run appear here.');
     expect(panel.textContent).toContain('SQL text is not kept');

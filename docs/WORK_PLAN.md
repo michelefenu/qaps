@@ -375,3 +375,13 @@ Rules for every batch:
 
 **Verify:** a double-click on a table shows its first 1,000 rows in a new tab, and the tab you were editing keeps its text.
 - Passed 2026-10-23 through specs only (frontend 182/182). Not tried by hand in the window: the terminal can't double-click.
+
+## B30 — Activity bar
+**Depends on:** B08, B18
+- [x] Fixed left bar: Connections and History (replacing the sidebar's tab strip), Keyboard shortcuts and Settings at the bottom; the header keeps only the brand and the connection badge
+- [x] Clicking the shown view hides the sidebar, another view shows it; `Mod+B` unchanged
+- [x] Vertical toolbar semantics (one tab stop, arrows/Home/End, `aria-pressed`, `aria-controls`), its own F6 region; active view marked by an edge bar, not colour alone
+- [x] Tests: activity bar spec, shell specs (collapse, switch, landmarks, F6), tour selectors
+
+**Verify:** the sidebar collapses and switches from the bar with mouse and keyboard; nothing is left in the header but the brand and the badge.
+- Passed 2026-10-23: frontend 187/187 (2 runs). Checked in the browser preview (Chrome, light and dark): bar 40 px, views top and actions bottom, collapse, then History opens on History. Not checked in the Tauri window.

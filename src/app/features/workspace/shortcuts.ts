@@ -19,7 +19,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Mod+T', action: 'New query tab' },
   { keys: 'Mod+L', action: 'Focus the editor' },
   { keys: 'Mod+B', action: 'Show or hide the sidebar' },
-  { keys: 'F6 / Shift+F6', action: 'Next / previous region' },
+  { keys: 'F6 / Shift+F6', action: 'Next / previous region (header, activity bar, sidebar…)' },
   { keys: '← → Home End', action: 'Move between tabs in a tab strip' },
   { keys: 'Delete', action: 'Close the focused query tab' },
   { keys: '↑ ↓ ← →', action: 'Move in the schema tree and the results grid' },

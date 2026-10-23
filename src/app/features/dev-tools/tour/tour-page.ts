@@ -136,10 +136,10 @@ export class TourPage implements OnInit {
       await this.pause();
       await this.shot('cancelled');
 
-      this.click('[aria-label="Sidebar views"] [role="tab"]', 'History');
+      this.click('[aria-label="Activity bar"] [data-id="history"]');
       await this.pause(600);
       await this.shot('history');
-      this.click('[aria-label="Sidebar views"] [role="tab"]', 'Connections');
+      this.click('[aria-label="Activity bar"] [data-id="connections"]');
 
       await this.profiles.update(
         profile.id,

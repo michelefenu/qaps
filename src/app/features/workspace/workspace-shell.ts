@@ -21,7 +21,7 @@ import {
   SIDEBAR_MAX,
   SIDEBAR_MIN,
 } from '../../core/layout/layout-prefs.service';
-import { Button, IconButton, Select } from '../../shared/ui/button';
+import { Button, Select } from '../../shared/ui/button';
 import { BrandMark } from '../../shared/ui/brand-mark';
 import { EnvBadge } from '../../shared/ui/env-badge';
 import { AppDialog } from '../../shared/ui/dialog';
@@ -30,6 +30,7 @@ import { Splitter } from '../../shared/ui/splitter';
 import { TabItem, TabStrip } from '../../shared/ui/tab-strip';
 import { ConfirmData, ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { ConnectionSidebar } from '../connections/connection-sidebar';
+import { ActivityBar, SidebarView } from './activity-bar';
 import { QueryHistory } from '../query-history/query-history';
 import { ConnectionsStore } from '../connections/connections.store';
 import { ExplorerStore } from '../connections/explorer.store';
@@ -68,11 +69,6 @@ import { confirmRun } from '../query-workspace/run-confirm-dialog';
 import { contextFrom } from '../query-workspace/diagnostics';
 import { TabMessages } from '../query-workspace/tab-messages';
 
-const SIDEBAR_TABS: TabItem[] = [
-  { id: 'connections', label: 'Connections' },
-  { id: 'history', label: 'History' },
-];
-
 const RESULT_TABS: TabItem[] = [
   { id: 'results', label: 'Results' },
   { id: 'messages', label: 'Messages' },
@@ -96,11 +92,11 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     BrandMark,
     EnvBadge,
     Button,
-    IconButton,
     Select,
     Icon,
     Splitter,
     TabStrip,
+    ActivityBar,
     ConnectionSidebar,
     QueryHistory,
     SqlEditor,
@@ -217,8 +213,7 @@ export class WorkspaceShell implements OnInit {
     return this.connections.profiles().find((p) => p.id === id) ?? null;
   });
   protected readonly resultTabs = RESULT_TABS;
-  protected readonly sidebarTabs = SIDEBAR_TABS;
-  protected readonly sidebarView = signal<'connections' | 'history'>('connections');
+  protected readonly sidebarView = signal<SidebarView>('connections');
   protected readonly selectedResultTab = signal('results');
   /** A Test connection from a message is running. */
   protected readonly testing = signal(false);
@@ -303,6 +298,17 @@ export class WorkspaceShell implements OnInit {
 
   protected toggleSidebar(): void {
     this.layout.update({ sidebarCollapsed: !this.prefs().sidebarCollapsed });
+  }
+
+  /** Activity bar (B30): the shown view's icon hides the sidebar; another one shows it. */
+  protected activateView(view: SidebarView): void {
+    const collapsed = this.prefs().sidebarCollapsed;
+    if (!collapsed && view === this.sidebarView()) {
+      this.toggleSidebar();
+      return;
+    }
+    this.sidebarView.set(view);
+    if (collapsed) this.toggleSidebar();
   }
 
   protected resizeSidebar(width: number): void {

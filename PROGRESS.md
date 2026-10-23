@@ -38,7 +38,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B27 | Quit safely | post-MVP | done | dbb6a74 |
 | B28 | Run to CSV file | post-MVP | done | c38bb5e |
 | B26 | Open-transaction awareness | post-MVP | done | b03b22b |
-| B29 | Table preview from the schema tree | post-MVP | done | |
+| B29 | Table preview from the schema tree | post-MVP | done | 05f4954 |
+| B30 | Activity bar | post-MVP | done | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
@@ -55,6 +56,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-10-23 — B30
+- Owner request: a fixed left activity bar (VS Code style) with Connections/History, Shortcuts and Settings; the header buttons and the sidebar's tab strip are gone (D043).
+- Verified: frontend 187/187 (2 runs), lint and format clean; checked in the browser preview in both themes. Not checked in the Tauri window (tour screenshots are macOS-only).
+- Also recorded D042 (signal stores, no NgRx) and the Linux grid performance pass (D041) earlier today.
+
 ### 2026-10-23 — Grid performance pass (D041)
 - Owner asked whether the grid uses every optimisation. Audit, then the first Linux/WebKitGTK measurement: smooth scroll was ~29–36 ms/frame. The WebKit DMABUF renderer was the main cause; Linux now starts with it off (re-`exec`, no `unsafe`; `=0` opts out). Also `rowBuffer` 5, OnPush on the last five components, and a once-per-frame row counter in the run state.
 - Result with checkboxes: smooth 29 → 16 ms median (60 fps), fling and jumps 51/60 → 35 ms. Frontend 183/183 (3 runs), Rust clippy/fmt clean, smoke 9/9 exit 0 (2 when the report can't be written), `/dev/e2e` 64 of 65 (history guard skip).

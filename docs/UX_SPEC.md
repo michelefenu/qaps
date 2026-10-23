@@ -18,29 +18,28 @@
 ## 2. Main workspace layout
 
 ```text
-┌───────────────────────────────────────────────────────────────────────────────┐
-│ Threshold SQL   [PRODUCTION • db-prod]                         Search / actions  ⚙     │
-├─────────────────────┬─────────────────────────────────────────────────────────┤
-│ CONNECTIONS         │ [ query-1.sql ] [ users.sql ] [+]                        │
-│                     ├─────────────────────────────────────────────────────────┤
-│ ▾ db-local          │ [Run Ctrl+Enter] [Stop]  schema: app_db   00:00.42       │
-│   ▾ app_db          │                                                         │
-│     Tables          │ SELECT id, email FROM users WHERE active = 1;            │
-│       users         │                                                         │
-│       orders        │                                                         │
-│     Views           │                                                         │
-│                     ├─────────────────────────────────────────────────────────┤
-│ ▾ db-staging        │ [Results] [Messages] [Query info]                        │
-│                     │ id      email                         ...               │
-│ + New connection    │ 101     ...                                               │
-│                     │ 102     ...                                               │
-├─────────────────────┴─────────────────────────────────────────────────────────┤
-│ Connected · MySQL 8.x · 2,451 rows received · 0.42 s · TLS verified             │
-└───────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ Threshold SQL   [PRODUCTION • db-prod]                                           │
+├──┬──────────────────┬────────────────────────────────────────────────────────────┤
+│▣ │ ▾ db-local       │ [ query-1.sql ] [ users.sql ] [+]                            │
+│◷ │   ▾ app_db       ├────────────────────────────────────────────────────────────┤
+│  │     Tables       │ [Run Ctrl+Enter] [Stop]  schema: app_db   00:00.42           │
+│  │       users      │                                                            │
+│  │       orders     │ SELECT id, email FROM users WHERE active = 1;               │
+│  │     Views        │                                                            │
+│  │                  ├────────────────────────────────────────────────────────────┤
+│  │ ▾ db-staging     │ [Results] [Messages] [Query info]                            │
+│  │                  │ id      email                         ...                  │
+│⌨ │ + New connection │ 101     ...                                                  │
+│⚙ │                  │ 102     ...                                                  │
+├──┴──────────────────┴────────────────────────────────────────────────────────────┤
+│ Connected · MySQL 8.x · 2,451 rows received · 0.42 s · TLS verified                │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Regions
 
+- **Activity bar (B30):** fixed 40 px bar on the left, always visible. Top: the sidebar's views (Connections, History); the shown view is pressed and marked on the bar's edge. Clicking it hides the sidebar, another view shows it. Bottom: Keyboard shortcuts and Settings. A vertical toolbar: one tab stop, arrows between buttons.
 - **Connection sidebar:** collapsible, searchable tree, profile labels and environment identity. Target width 240–280 px; resizable and collapsible.
 - **Workspace tabs:** one query tab per working context. Each tab owns its draft, result history and database session context.
 - **Editor toolbar:** Run, Stop, connection/schema context, elapsed time and execution status. Disable contradictory actions while busy.
@@ -124,7 +123,7 @@ Shortcuts as built (B18; the in-app list is `Mod+/`, from `features/workspace/sh
 | `Mod+T` | New query tab |
 | `Mod+L` | Focus the editor |
 | `Mod+B` | Show or hide the sidebar |
-| `F6` / `Shift+F6` | Next / previous region (header, sidebar, editor, results, status) |
+| `F6` / `Shift+F6` | Next / previous region (header, activity bar, sidebar, editor, results, status) |
 | `←` `→` `Home` `End` | Move between tabs in a tab strip; `Delete` closes the focused query tab |
 | Arrow keys | Move in the schema tree and the results grid |
 | `Enter` / double-click on a table | In the schema tree: open its first 1,000 rows in a new tab (B29) |
