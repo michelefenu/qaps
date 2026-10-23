@@ -13,6 +13,9 @@ import {
 } from '../../core/ipc/row-stream';
 import { ExplorerStore } from '../connections/explorer.store';
 import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
+import { QueryRunsStore } from '../query-workspace/query-runs.store';
+import { QueryTabsStore } from '../query-workspace/query-tabs.store';
+import { isActive } from '../query-workspace/query-state';
 import { ExportIpc } from '../../core/ipc/export.ipc';
 import { HistoryIpc } from '../../core/ipc/history.ipc';
 import { Announcer } from '../../core/a11y/announcer';
@@ -186,10 +189,26 @@ describe('WorkspaceShell', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
+    /**
+     * Waits until the current tab's run is no longer active. `ended` is applied only
+     * after the grid rendered its rows (up to the 250 ms fallback flush), so a fixed
+     * wait flakes on a loaded machine.
+     */
+    const untilEnded = async () => {
+      const runs = TestBed.inject(QueryRunsStore);
+      const tabs = TestBed.inject(QueryTabsStore);
+      for (let i = 0; i < 200; i++) {
+        const id = tabs.selectedId();
+        if (id && !isActive(runs.get(id).phase)) break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      await settle();
+    };
     return {
       el,
       fixture,
       view,
+      untilEnded,
       sessionOpen,
       sessionClose: sessionIpc.sessionClose as ReturnType<typeof vi.fn>,
       start,
@@ -251,7 +270,7 @@ describe('WorkspaceShell', () => {
     expect(w.status()).toMatch(/^Receiving rows… · 1,200 rows/);
     await w.emit(ended('succeeded', { rows: 1200 }));
     // `ended` is applied only after the grid rendered the batch (250 ms fallback in jsdom).
-    await new Promise((r) => setTimeout(r, 300));
+    await w.untilEnded();
     await w.settle();
     expect(w.toggle().textContent).toContain('Run');
     expect(w.status()).toBe('Succeeded · 1,200 rows · 00:01.25');
@@ -310,7 +329,7 @@ describe('WorkspaceShell', () => {
       retrySafety: 'unsafe',
     } as const;
     await w.emit(ended('outcome_unknown', { rows: 1, error: lost }));
-    await new Promise((r) => setTimeout(r, 300));
+    await w.untilEnded();
     await w.settle();
 
     expect(w.panel()).toContain('Connection lost before the operation could be confirmed');
@@ -362,27 +381,29 @@ describe('WorkspaceShell', () => {
       Array.from(dialog()!.querySelectorAll('button'))
         .find((b) => label.test(b.textContent ?? ''))!
         .click();
+    // Waits on the state itself, not a fixed number of passes (flaky under load).
+    const until = async (check: () => boolean) => {
+      for (let i = 0; i < 100 && !check(); i++) await w.settle();
+      expect(check()).toBe(true);
+    };
     w.type('DELETE FROM orders');
     w.toggle().click();
-    await w.settle();
+    await until(() => dialog()?.querySelector('pre')?.textContent === 'DELETE FROM orders');
     expect(dialog()?.textContent).toContain('db-prod');
     expect(dialog()?.textContent).toContain('Production');
     expect(dialog()?.textContent).toContain('ops@db.example.org:3306');
     expect(dialog()?.querySelector('pre')?.textContent).toBe('DELETE FROM orders');
     expect(w.sessionOpen).not.toHaveBeenCalled();
     press(/^Cancel$/);
-    await w.settle();
-    expect(dialog()).toBeNull();
+    await until(() => dialog() === null && w.panel().includes('Nothing was run'));
     expect(w.start).not.toHaveBeenCalled();
-    expect(w.panel()).toContain('Nothing was run');
 
     for (let i = 1; i <= 2; i++) {
+      await until(() => w.toggle().textContent?.includes('Run') === true);
       w.toggle().click();
-      await w.settle();
-      expect(dialog()).not.toBeNull();
+      await until(() => dialog()?.querySelector('pre')?.textContent === 'DELETE FROM orders');
       press(/Run on db-prod/);
-      await w.settle();
-      expect(w.start).toHaveBeenCalledTimes(i);
+      await until(() => w.start.mock.calls.length === i);
       expect(w.start).toHaveBeenLastCalledWith(
         's1',
         'p1',
@@ -436,7 +457,7 @@ describe('WorkspaceShell', () => {
       maxBytes: 1 << 20,
     });
     await w.emit(ended('succeeded', { rows: 2, rowsDiscarded: 5 }));
-    await new Promise((r) => setTimeout(r, 300));
+    await w.untilEnded();
     await w.settle();
 
     const view = () => w.el.querySelectorAll('app-query-results')[1] as HTMLElement;
@@ -642,7 +663,7 @@ describe('WorkspaceShell', () => {
     }
     await new Promise((r) => setTimeout(r, 250));
     await w.emit(ended('succeeded', { rows: 5 }));
-    await new Promise((r) => setTimeout(r, 300));
+    await w.untilEnded();
     await w.settle();
     // "Connecting…" is coalesced away when the session opens at once, as here.
     expect(announce.mock.calls.map((c) => c[0]).filter((t) => t !== 'Connecting…')).toEqual([
@@ -774,7 +795,7 @@ describe('WorkspaceShell', () => {
     // The procedure's final OK packet: a set without columns adds no grid.
     await w.emit({ kind: 'columns', resultIndex: 2, columns: [], elapsedMs: 3 });
     await w.emit(ended('succeeded', { rows: 3 }));
-    await new Promise((r) => setTimeout(r, 300));
+    await w.untilEnded();
     await w.settle();
 
     const view = () => w.el.querySelectorAll('app-query-results')[1] as HTMLElement;
