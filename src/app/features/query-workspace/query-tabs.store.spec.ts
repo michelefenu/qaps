@@ -32,15 +32,16 @@ const draft = (tabId: string, sql: string, profileId: string | null = 'p1'): Dra
 function setup(drafts: Partial<DraftsIpc> = {}, sessions: Partial<ExplorerIpc> = {}) {
   const profiles = signal([{ id: 'p1' }, { id: 'p2' }] as Profile[]);
   const loaded = signal(true);
+  const activeProfileId = signal<string | null>('p1');
   TestBed.configureTestingModule({
     providers: [
       { provide: DraftsIpc, useValue: { list: async () => [], ...drafts } },
       { provide: ExplorerIpc, useValue: { sessionClose: vi.fn(async () => true), ...sessions } },
       { provide: ConnectionsStore, useValue: { profiles, loaded } },
-      { provide: ExplorerStore, useValue: { activeProfileId: signal('p1') } },
+      { provide: ExplorerStore, useValue: { activeProfileId } },
     ],
   });
-  return { store: TestBed.inject(QueryTabsStore), profiles };
+  return { store: TestBed.inject(QueryTabsStore), profiles, activeProfileId };
 }
 
 describe('QueryTabsStore', () => {
@@ -58,6 +59,20 @@ describe('QueryTabsStore', () => {
     const empty = setup().store;
     await empty.restore();
     expect(empty.tabs().map((t) => [t.title, t.profileId])).toEqual([['query-1.sql', 'p1']]);
+  });
+
+  it("opens new tabs on the active profile, else the current tab's, else the only one", () => {
+    const { store, profiles, activeProfileId } = setup();
+    activeProfileId.set(null);
+    expect(store.add().profileId).toBeNull();
+    store.bind(store.current()!.id, 'p2');
+    expect(store.add().profileId).toBe('p2');
+    activeProfileId.set('p1');
+    expect(store.add().profileId).toBe('p1');
+    activeProfileId.set(null);
+    store.bind(store.current()!.id, null);
+    profiles.set([{ id: 'p3' }] as Profile[]);
+    expect(store.add().profileId).toBe('p3');
   });
 
   it('keeps unsaved text per tab and saves text and binding on request', async () => {

@@ -175,8 +175,11 @@ export class QueryTabsStore {
     this.restored = true;
   }
 
-  /** Opens a tab bound to `profileId` (default: the active profile) and selects it. */
-  add(profileId: string | null = this.explorer.activeProfileId()): QueryTab {
+  /**
+   * Opens a tab bound to `profileId` and selects it. Default (B31): the active profile,
+   * else the current tab's, else the only profile there is.
+   */
+  add(profileId: string | null = this.defaultProfileId()): QueryTab {
     const numbers = this.tabs().map((t) => Number(TITLE.exec(t.title)?.[1] ?? 0));
     const tab = emptyTab(
       crypto.randomUUID(),
@@ -186,6 +189,15 @@ export class QueryTabsStore {
     this.tabs.update((tabs) => [...tabs, tab]);
     this.selectedId.set(tab.id);
     return tab;
+  }
+
+  private defaultProfileId(): string | null {
+    const profiles = this.connections.profiles();
+    return (
+      this.explorer.activeProfileId() ??
+      this.current()?.profileId ??
+      (profiles.length === 1 ? profiles[0].id : null)
+    );
   }
 
   /** Opens a new, unsaved tab holding `text` (e.g. from history) and selects it. Never runs. */

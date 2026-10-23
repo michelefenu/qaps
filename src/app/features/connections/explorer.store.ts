@@ -75,11 +75,16 @@ export class ExplorerStore {
   /**
    * The profile's schemas for the toolbar (B21): opens the metadata connection quietly
    * if needed (not selecting the profile in the header) and loads the list once.
-   * Failures stay in `schemas()`; nothing is thrown.
+   * Failures stay in `schemas()` or `connectionState()`; nothing is thrown. `password`
+   * is for a retry after an authentication failure (B31).
    */
-  async ensureSchemas(profileId: string): Promise<void> {
-    if (this.schemas()[profileId]?.status === 'loaded') return;
-    if (await this.openQuietly(profileId)) await this.loadSchemas(profileId);
+  async ensureSchemas(profileId: string, password: string | null = null): Promise<void> {
+    // Checked again after the open: another caller may have started the load meanwhile.
+    const pending = () => ['loaded', 'loading'].includes(this.schemas()[profileId]?.status ?? '');
+    if (pending()) return;
+    if ((await this.openQuietly(profileId, password)) && !pending()) {
+      await this.loadSchemas(profileId);
+    }
   }
 
   /**
@@ -113,13 +118,13 @@ export class ExplorerStore {
   }
 
   /** Opens the metadata connection without selecting the profile; `true` when open. */
-  private async openQuietly(profileId: string): Promise<boolean> {
+  private async openQuietly(profileId: string, password: string | null = null): Promise<boolean> {
     const state = this.connectionState()[profileId]?.status;
     if (state === 'connected') return true;
     if (state === 'connecting') return false;
     this.setConnection(profileId, { status: 'connecting' });
     try {
-      const facts = await this.ipc.open(profileId, null);
+      const facts = await this.ipc.open(profileId, password);
       this.setConnection(profileId, { status: 'connected', facts });
       return true;
     } catch (err) {

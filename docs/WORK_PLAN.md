@@ -376,6 +376,18 @@ Rules for every batch:
 **Verify:** a double-click on a table shows its first 1,000 rows in a new tab, and the tab you were editing keeps its text.
 - Passed 2026-10-23 through specs only (frontend 182/182). Not tried by hand in the window: the terminal can't double-click.
 
+## B31 — Query toolbar guidance
+**Depends on:** B21, B30
+- [x] Schemas load when the tab gets a connection (not on select focus); no double load while one is in flight
+- [x] Schema list states in the toolbar: "Loading schemas…", a retry button on failure (asks for a rejected password), "Default (x)" / "Server default"
+- [x] Run without a connection stays enabled and leads to the connection select; "Choose a connection…" with an outline and a visible hint
+- [x] Connection and schema grouped after a separator; transaction badge after them
+- [x] New tabs default to the active profile, else the current tab's, else the only one
+- [x] Tests: shell specs (eager load, connecting wait, retry with password, Run guidance), tab store default profile
+
+**Verify:** a new tab without a connection says what to do and Run leads to the select; picking a connection fills Schema before it is opened.
+- Passed 2026-10-23: frontend 192/192 (3 runs), lint clean. Browser preview (Chrome): hint, outline, Run focuses and opens the connection select. Not checked in the Tauri window, which needs the WebKitGTK schema-popup case with a real profile.
+
 ## B30 — Activity bar
 **Depends on:** B08, B18
 - [x] Fixed left bar: Connections and History (replacing the sidebar's tab strip), Keyboard shortcuts and Settings at the bottom; the header keeps only the brand and the connection badge

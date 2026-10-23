@@ -126,6 +126,7 @@ export class WorkspaceShell implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly split = viewChild.required<ElementRef<HTMLElement>>('split');
   private readonly editor = viewChild(SqlEditor);
+  private readonly connectionSelect = viewChild<ElementRef<HTMLSelectElement>>('connectionSelect');
 
   protected readonly modKey = isMac() ? '⌘' : 'Ctrl';
   protected readonly prefs = this.layout.prefs;
@@ -264,6 +265,16 @@ export class WorkspaceShell implements OnInit {
       announced = key;
       if (phase === 'connecting' || phase === 'running' || phase === 'cancellation_requested') {
         untracked(() => this.announcer.announce(PHASE_LABELS[phase]));
+      }
+    });
+
+    // B31: list the tab's schemas as soon as it has a connection, so the native select
+    // is filled before it opens. Failures wait for the retry button, never loop.
+    effect(() => {
+      const id = this.tabProfile()?.id;
+      const status = this.tabConnectionStatus();
+      if (id && status !== 'connecting' && status !== 'error') {
+        untracked(() => void this.explorer.ensureSchemas(id));
       }
     });
 
@@ -486,6 +497,64 @@ export class WorkspaceShell implements OnInit {
     return tab?.schema && !names.includes(tab.schema) ? [tab.schema, ...names] : names;
   });
 
+  /** The metadata connection's status for the tab's profile (a string, so effects see changes only). */
+  private readonly tabConnectionStatus = computed(() => {
+    const id = this.tabProfile()?.id;
+    return id ? this.explorer.connectionState()[id]?.status : undefined;
+  });
+
+  /** The schema list's state for the toolbar (B31): connecting counts as loading. */
+  protected readonly schemaLoad = computed<
+    { status: 'idle' | 'loading' | 'loaded' } | { status: 'error'; error: AppError }
+  >(() => {
+    const id = this.tabProfile()?.id;
+    if (!id) return { status: 'idle' };
+    const connection = this.explorer.connectionState()[id];
+    if (connection?.status === 'error') return connection;
+    const load = this.explorer.schemas()[id];
+    if (load?.status === 'error' || load?.status === 'loaded') return load;
+    return connection?.status === 'connecting' || load?.status === 'loading'
+      ? { status: 'loading' }
+      : { status: 'idle' };
+  });
+
+  /** The empty schema choice names what the session falls back to. */
+  protected readonly defaultSchemaLabel = computed(() => {
+    const schema = this.tabProfile()?.defaultSchema;
+    return schema ? `Default (${schema})` : 'Server default';
+  });
+
+  protected readonly schemaErrorTitle = computed(() => {
+    const load = this.schemaLoad();
+    return load.status === 'error' ? describeError(load.error).title : '';
+  });
+
+  /** Retry after a failed schema list; a rejected password is asked for once. */
+  protected async retrySchemas(): Promise<void> {
+    const profile = this.tabProfile();
+    const load = this.schemaLoad();
+    if (!profile || load.status !== 'error') return;
+    let password: string | null = null;
+    if (isAuthFailure(load.error, profile)) {
+      password = (await askPassword(this.dialog, profile)) ?? null;
+      if (!password) return;
+    }
+    await this.explorer.ensureSchemas(profile.id, password);
+  }
+
+  /** B31: Run without a connection leads to the connection picker instead of an error. */
+  private focusConnectionPicker(): void {
+    const select = this.connectionSelect()?.nativeElement;
+    if (!select) return;
+    select.focus();
+    try {
+      select.showPicker?.();
+    } catch {
+      // Not supported (or no user gesture): focus alone is enough.
+    }
+    this.announcer.announce('Choose a connection for this tab');
+  }
+
   protected loadSchemas(): void {
     const id = this.currentTab()?.profileId;
     if (id) void this.explorer.ensureSchemas(id);
@@ -566,19 +635,14 @@ export class WorkspaceShell implements OnInit {
   protected async run(request: RunRequest, toFile = false): Promise<void> {
     const tab = this.currentTab();
     if (!tab || this.confirming || isActive(this.runs.get(tab.id).phase)) return;
+    const profile = this.tabProfile();
+    if (!profile) {
+      this.focusConnectionPicker();
+      return;
+    }
     const check = checkStatement(request.sql, request.firstLine);
     if (check.kind !== 'single') {
       this.queryTabs.addMessage(tab.id, { severity: 'error', ...describeStatementCheck(check) });
-      this.selectedResultTab.set('messages');
-      return;
-    }
-    const profile = this.tabProfile();
-    if (!profile) {
-      this.queryTabs.addMessage(tab.id, {
-        severity: 'error',
-        title: 'No connection for this tab',
-        detail: 'Choose a connection in the toolbar, then run again.',
-      });
       this.selectedResultTab.set('messages');
       return;
     }

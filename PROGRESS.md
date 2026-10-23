@@ -39,7 +39,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B28 | Run to CSV file | post-MVP | done | c38bb5e |
 | B26 | Open-transaction awareness | post-MVP | done | b03b22b |
 | B29 | Table preview from the schema tree | post-MVP | done | 05f4954 |
-| B30 | Activity bar | post-MVP | done | |
+| B30 | Activity bar | post-MVP | done | d878f03 |
+| B31 | Query toolbar guidance | post-MVP | done | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
@@ -56,6 +57,10 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-10-23 — B31
+- Owner report: it wasn't clear that Run was disabled for lack of a connection, and the Schema dropdown was sometimes empty. Causes: a tooltip on a disabled button; schemas loaded only when the native select opened; silent failures (connecting, password not saved). Fix and owner choices in D044.
+- Verified: frontend 192/192 (5 new tests), lint clean; browser preview checked with no profiles. Not checked in the Tauri window with a real profile (the original WebKitGTK case): add it to the Linux manual checklist.
+
 ### 2026-10-23 — B30
 - Owner request: a fixed left activity bar (VS Code style) with Connections/History, Shortcuts and Settings; the header buttons and the sidebar's tab strip are gone (D043).
 - Verified: frontend 187/187 (2 runs), lint and format clean; checked in the browser preview in both themes. Not checked in the Tauri window (tour screenshots are macOS-only).

@@ -96,10 +96,31 @@
   align-items: center;
   gap: var(--space-1);
 
+  // B31: the context group starts after the run buttons.
+  &.context {
+    padding-left: var(--space-2);
+    border-left: 1px solid var(--border);
+  }
+
   .label {
     color: var(--text-muted);
     font-size: var(--font-size-sm);
   }
+}
+
+// B31: an unbound tab points at the connection select; the hint says it in words.
+.needs-connection {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.schema-retry {
+  color: var(--danger);
 }
 
 .run-toggle {

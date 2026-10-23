@@ -21,10 +21,20 @@ import { ExportIpc } from '../../core/ipc/export.ipc';
 import { HistoryIpc } from '../../core/ipc/history.ipc';
 import { Announcer } from '../../core/a11y/announcer';
 import { ResultsGrid } from '../results-grid/results-grid';
+import { AppDialog } from '../../shared/ui/dialog';
+import { of } from 'rxjs';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }));
 import { WorkspaceShell } from './workspace-shell';
+
+const facts = {
+  serverVersion: '8.4',
+  currentUser: 'u@%',
+  connectionId: 1,
+  tlsMode: 'required' as const,
+  tlsCipher: null,
+};
 
 const local = {
   ...DEFAULT_PROFILE,
@@ -171,7 +181,7 @@ describe('WorkspaceShell', () => {
   });
 
   /** A tab bound to `local`, with helpers to type, press the run toggle and read panels. */
-  async function workspace(profile = local) {
+  async function workspace(profile = local, explorer: Partial<ExplorerIpc> = {}) {
     const sessionOpen = vi.fn(async () => ({
       sessionId: 's1',
       profileId: 'p1',
@@ -181,7 +191,7 @@ describe('WorkspaceShell', () => {
       tlsMode: 'required' as const,
       tlsCipher: 'X',
     }));
-    sessionIpc = { sessionOpen, sessionClose: vi.fn(async () => true) };
+    sessionIpc = { sessionOpen, sessionClose: vi.fn(async () => true), ...explorer };
     let emit!: (m: StreamMessage) => void;
     const start = vi.fn(
       async (_session: string, _profile: string, _sql: string, handlers: RowStreamHandlers) => {
@@ -843,30 +853,34 @@ describe('WorkspaceShell', () => {
     }
   });
 
-  it('lists schemas from the explorer, switches the session and follows a typed USE', async () => {
-    const w = await workspace();
+  it('lists schemas once the tab has a connection, switches the session and follows a typed USE', async () => {
+    let release!: () => void;
+    const listed = new Promise<void>((r) => (release = r));
     const sessionUseSchema = vi.fn(async (_s: string, _p: string, schema: string) => schema);
-    Object.assign(sessionIpc, {
-      open: vi.fn(async () => ({ serverVersion: '8.4', connectionId: 1 })),
-      schemas: vi.fn(async () => ({
-        items: [
-          { name: 'app_db', system: false },
-          { name: 'reports', system: false },
-        ],
-        truncated: false,
-      })),
+    const w = await workspace(local, {
+      open: vi.fn(async () => facts),
+      schemas: vi.fn(async () => {
+        await listed;
+        return {
+          items: [
+            { name: 'app_db', system: false },
+            { name: 'reports', system: false },
+          ],
+          truncated: false,
+        };
+      }),
       sessionUseSchema,
     });
     const select = () =>
       w.el.querySelector<HTMLSelectElement>('[aria-label="Schema for this tab"]')!;
+    const labels = () => Array.from(select().options).map((o) => o.textContent?.trim());
     expect(select().disabled).toBe(false);
-    select().dispatchEvent(new Event('focus'));
+    // B31: listed without opening the select, so the native popup is never empty.
     await w.settle();
-    expect(Array.from(select().options).map((o) => o.textContent?.trim())).toEqual([
-      'Default',
-      'app_db',
-      'reports',
-    ]);
+    expect(labels()).toEqual(['Server default', 'Loading schemas…']);
+    release();
+    await w.settle();
+    expect(labels()).toEqual(['Server default', 'app_db', 'reports']);
     // Without a session the choice is kept for the next one.
     select().value = 'reports';
     select().dispatchEvent(new Event('change'));
@@ -886,6 +900,87 @@ describe('WorkspaceShell', () => {
     select().dispatchEvent(new Event('change'));
     await w.settle();
     expect(sessionUseSchema).toHaveBeenCalledWith('s1', 'p1', 'reports');
+  });
+
+  it('leads Run without a connection to the connection select, with a visible hint', async () => {
+    const w = await workspace();
+    const connection = w.el.querySelector<HTMLSelectElement>(
+      '[aria-label="Connection for this tab"]',
+    )!;
+    connection.value = '';
+    connection.dispatchEvent(new Event('change'));
+    await w.settle();
+    expect(connection.classList).toContain('needs-connection');
+    expect(w.el.querySelector('.toolbar .hint')?.textContent).toContain(
+      'Choose a connection to run this tab',
+    );
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    w.type('SELECT 1');
+    expect(w.toggle().disabled).toBe(false);
+    w.toggle().click();
+    await w.settle();
+    expect(document.activeElement).toBe(connection);
+    expect(announce).toHaveBeenCalledWith('Choose a connection for this tab');
+    expect(w.panel()).not.toContain('No connection');
+    expect(w.sessionOpen).not.toHaveBeenCalled();
+  });
+
+  it("lists a connecting profile's schemas once it connects, and only once", async () => {
+    let connected!: () => void;
+    const opened = new Promise<void>((r) => (connected = r));
+    const schemas = vi.fn(async () => ({
+      items: [{ name: 'app_db', system: false }],
+      truncated: false,
+    }));
+    const open = vi.fn(async () => {
+      await opened;
+      return facts;
+    });
+    const w = await workspace(local, { open, schemas });
+    await w.settle();
+    expect(schemas).not.toHaveBeenCalled();
+    connected();
+    await w.settle();
+    expect(schemas).toHaveBeenCalledTimes(1);
+    expect(
+      Array.from(
+        w.el.querySelector<HTMLSelectElement>('[aria-label="Schema for this tab"]')!.options,
+      ).map((o) => o.textContent?.trim()),
+    ).toContain('app_db');
+  });
+
+  it('shows a failed schema list with a retry that asks for a rejected password', async () => {
+    const auth = {
+      category: 'authentication' as const,
+      summary: 's',
+      phase: 'authenticate' as const,
+      retrySafety: 'safe' as const,
+    };
+    const open = vi
+      .fn()
+      .mockImplementationOnce(() => Promise.reject(auth))
+      .mockImplementationOnce(async () => facts);
+    const schemas = vi.fn(async () => ({
+      items: [{ name: 'app_db', system: false }],
+      truncated: false,
+    }));
+    const dialogOpen = vi.fn(() => ({ closed: of('typed-pw') }));
+    TestBed.overrideProvider(AppDialog, { useValue: { open: dialogOpen } });
+    const w = await workspace({ ...local, passwordStorage: 'session' }, { open, schemas });
+    await w.settle();
+    const retry = w.el.querySelector<HTMLButtonElement>('.schema-retry')!;
+    expect(retry.getAttribute('aria-label')).toMatch(/^Couldn't list schemas: .+\. Retry$/);
+    expect(schemas).not.toHaveBeenCalled();
+    retry.click();
+    await w.settle();
+    expect(dialogOpen).toHaveBeenCalled();
+    expect(open).toHaveBeenLastCalledWith('p1', 'typed-pw');
+    expect(w.el.querySelector('.schema-retry')).toBeNull();
+    expect(
+      Array.from(
+        w.el.querySelector<HTMLSelectElement>('[aria-label="Schema for this tab"]')!.options,
+      ).map((o) => o.textContent?.trim()),
+    ).toContain('app_db');
   });
 
   it('keeps each result set in its own grid with a switcher; export follows the shown set', async () => {
