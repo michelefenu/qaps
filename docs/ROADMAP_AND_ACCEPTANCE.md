@@ -95,7 +95,7 @@
 - [x] Rust unit tests cover error classification, value serialization, timeout state transitions and history retention.
 - [x] MySQL integration suite covers query success, SQL error, permissions, `SELECT SLEEP(30)`, large rows, TLS and disconnection.
 - [x] CI runs frontend typecheck/lint/tests and Rust fmt/clippy/tests.
-- [ ] A packaged build for each of Linux, macOS and Windows is installed and smoke-tested; browser-only tests are not treated as sufficient.
+- [x] A packaged build for each of Linux, macOS and Windows is installed and smoke-tested; browser-only tests are not treated as sufficient.
 
 ### Acceptance evidence (B20 walk, 2026-10-22)
 
@@ -128,8 +128,8 @@ Each ticked item and what proves it. Open items are listed at the end.
 | Errors persist in Messages | Per-tab log (B17 shell spec) |
 | Reconnect keeps the editor | B14 shell spec (editor text and rows kept) |
 | Distinct terminal states | `query-state.spec` ("words each outcome distinctly") and e2e per state |
+| Packaged installs on each OS | CI run 39932889443 (2026-10-23): msi and NSIS (Windows), dmg (macOS), deb and AppImage (Ubuntu 22.04), rpm (Fedora 41) each installed, 9/9 smoke self-checks, uninstalled; earlier local runs on macOS 26 and arm64 containers (D030) |
 
 **Still open:**
-- Testing baseline item 5, packaged installs. Install → smoke → uninstall passes locally for the universal `.dmg` (macOS 26) and for `.deb` and AppImage (Ubuntu 22.04) and `.rpm` (Fedora 41) built and tested in arm64 containers. The CI `Install smoke` jobs (x86_64 Linux, macOS, MSI and NSIS on Windows) haven't run yet, and Windows hasn't been tested anywhere.
 - Manual checks: real keys per OS (D010) and the B18 keyboard-only/VoiceOver run.
 
