@@ -1,6 +1,11 @@
 <div class="strip" role="tablist" [attr.aria-label]="label()">
   @for (tab of tabs(); track tab.id; let i = $index) {
-    <div class="tab" [class.selected]="tab.id === selected()">
+    <div
+      class="tab"
+      [class.selected]="tab.id === selected()"
+      (mousedown)="onMiddleClick($event, tab)"
+      (auxclick)="onMiddleClick($event, tab)"
+    >
       <button
         #tab
         type="button"

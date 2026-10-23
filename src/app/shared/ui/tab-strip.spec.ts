@@ -60,4 +60,21 @@ describe('TabStrip', () => {
     key(tabs()[2], 'Delete');
     expect(fixture.componentInstance.closed).toEqual(['a']);
   });
+
+  it('closes a closable tab on middle-click only', () => {
+    const { fixture, el } = render();
+    const tab = (i: number) => el.querySelectorAll<HTMLElement>('.tab')[i];
+    const click = (target: HTMLElement, button: number) => {
+      const down = new MouseEvent('mousedown', { button, bubbles: true, cancelable: true });
+      target.dispatchEvent(down);
+      target.dispatchEvent(new MouseEvent('auxclick', { button, bubbles: true }));
+      fixture.detectChanges();
+      return down.defaultPrevented;
+    };
+    expect(click(tab(1), 1)).toBe(true);
+    expect(fixture.componentInstance.closed).toEqual(['b']);
+    click(tab(0), 2); // right button
+    click(tab(2), 1); // not closable
+    expect(fixture.componentInstance.closed).toEqual(['b']);
+  });
 });

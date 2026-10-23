@@ -21,7 +21,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Mod+B', action: 'Show or hide the sidebar' },
   { keys: 'F6 / Shift+F6', action: 'Next / previous region (header, activity bar, sidebar…)' },
   { keys: '← → Home End', action: 'Move between tabs in a tab strip' },
-  { keys: 'Delete', action: 'Close the focused query tab' },
+  { keys: 'Delete', action: 'Close the focused query tab (or middle-click it)' },
   { keys: '↑ ↓ ← →', action: 'Move in the schema tree and the results grid' },
   { keys: 'Enter', action: 'On a table in the schema tree: its first 1,000 rows in a new tab' },
   { keys: 'Mod+C', action: 'In results: copy the selected rows, else the focused cell' },

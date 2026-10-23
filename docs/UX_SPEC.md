@@ -124,7 +124,7 @@ Shortcuts as built (B18; the in-app list is `Mod+/`, from `features/workspace/sh
 | `Mod+L` | Focus the editor |
 | `Mod+B` | Show or hide the sidebar |
 | `F6` / `Shift+F6` | Next / previous region (header, activity bar, sidebar, editor, results, status) |
-| `←` `→` `Home` `End` | Move between tabs in a tab strip; `Delete` closes the focused query tab |
+| `←` `→` `Home` `End` | Move between tabs in a tab strip; `Delete` (or a middle-click) closes the focused query tab |
 | Arrow keys | Move in the schema tree and the results grid |
 | `Enter` / double-click on a table | In the schema tree: open its first 1,000 rows in a new tab (B29) |
 | `Mod+C` / `Mod+Shift+C` | In results: copy the selected rows (else the focused cell) / the focused row |

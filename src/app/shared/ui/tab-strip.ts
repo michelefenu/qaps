@@ -21,7 +21,7 @@ export interface TabItem {
 
 /**
  * WAI-ARIA tabs with automatic activation: one tab stop; Left/Right/Home/End move and
- * select; Delete closes a closable tab. Panels are rendered by the parent and must use
+ * select; Delete or a middle-click closes a closable tab. Panels are rendered by the parent and must use
  * `id="{idPrefix}-panel-{tab.id}"` with `aria-labelledby="{idPrefix}-tab-{tab.id}"`.
  */
 @Component({
@@ -60,6 +60,16 @@ export class TabStrip {
       event.preventDefault();
       this.closeTab.emit(tabs[index].id);
     }
+  }
+
+  /**
+   * Middle-click closes a closable tab, as in browsers and editors. The `mousedown` is
+   * stopped too, so WebView2 doesn't start autoscroll.
+   */
+  protected onMiddleClick(event: MouseEvent, tab: TabItem): void {
+    if (event.button !== 1 || !tab.closable) return;
+    event.preventDefault();
+    if (event.type === 'auxclick') this.closeTab.emit(tab.id);
   }
 
   private focusAndSelect(index: number): void {
