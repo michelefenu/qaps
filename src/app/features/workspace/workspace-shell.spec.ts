@@ -819,4 +819,41 @@ describe('WorkspaceShell', () => {
     await w.settle();
     expect(written.join('')).toBe('a\r\n1\r\n');
   });
+
+  it('shows an open transaction and asks before closing the tab', async () => {
+    const w = await workspace();
+    const until = async (check: () => boolean) => {
+      for (let i = 0; i < 100 && !check(); i++) await w.settle();
+      expect(check()).toBe(true);
+    };
+    w.type('BEGIN');
+    w.toggle().click();
+    await w.settle();
+    await w.emit({ kind: 'transaction', open: true });
+    await w.emit(ended('succeeded'));
+    await w.untilEnded();
+    const badge = () => w.el.querySelector('.tx-badge');
+    expect(badge()?.textContent).toContain('Transaction open');
+
+    const tabs = () => w.el.querySelectorAll('[aria-label="Query tabs"] [role="tab"]').length;
+    const before = tabs();
+    w.el.querySelector<HTMLButtonElement>('[aria-label="Close query-2.sql"]')!.click();
+    const dialog = () => document.querySelector('app-confirm-dialog');
+    await until(() => dialog()?.textContent?.includes('roll back') === true);
+    expect(dialog()?.textContent).toContain('query-2.sql has an open transaction');
+    Array.from(dialog()!.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Cancel')!
+      .click();
+    await until(() => dialog() === null);
+    expect(tabs()).toBe(before);
+
+    // COMMIT ends it: the badge goes and closing doesn't ask about it.
+    w.type('COMMIT');
+    w.toggle().click();
+    await w.settle();
+    await w.emit({ kind: 'transaction', open: false });
+    await w.emit(ended('succeeded'));
+    await w.untilEnded();
+    expect(badge()).toBeNull();
+  });
 });

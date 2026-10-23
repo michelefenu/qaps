@@ -477,6 +477,23 @@ export class E2ePage implements OnInit {
         multi.end.rows === 3,
       { sets: sets.length, rows: multi.end.rows },
     );
+    // B26: the transaction state after each statement.
+    const tx = async (sql: string) => {
+      const r = await this.collect(profileId, s2.sessionId, sql, undefined, true);
+      const last = r.messages.filter((m) => m.kind === 'transaction').at(-1);
+      return last?.kind === 'transaction' ? last.open : null;
+    };
+    const states = [
+      await tx('BEGIN'),
+      await tx('SELECT COUNT(*) FROM codec_values'),
+      await tx('SELECT * FROM no_such_table_b26'),
+      await tx('ROLLBACK'),
+    ];
+    this.record(
+      'each statement reports the open transaction',
+      JSON.stringify(states) === JSON.stringify([true, true, true, false]),
+      states,
+    );
     await this.explorer.sessionClose(s2.sessionId);
 
     // B22: completion over the real metadata connection (closed by the profile update).

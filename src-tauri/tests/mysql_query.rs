@@ -203,7 +203,8 @@ async fn select_streams_metadata_then_batches_then_ends() {
     let batches: Vec<&Value> = m.iter().filter(|x| x["kind"] == "batch").collect();
     assert_eq!(batches.len(), 25, "100-row batches");
     assert_eq!(batches[24]["rowsTotal"], 2500);
-    assert_eq!(k[k.len() - 2], "resultEnd");
+    // Then the transaction report (B26), then `ended`.
+    assert_eq!(&k[k.len() - 3..], ["resultEnd", "transaction", "ended"]);
     let end = ended(&m);
     assert_eq!(
         (&end["outcome"], &end["rows"], &end["batches"]),
@@ -250,10 +251,11 @@ async fn dml_reports_affected_rows_last_insert_id_and_warnings() {
         .unwrap_or_else(|| panic!("warnings: {m:?}"));
     assert_eq!(warnings["items"][0]["code"], 1292);
     assert_eq!(warnings["truncated"], false);
+    let k = kinds(&m);
     assert_eq!(
-        kinds(&m)[kinds(&m).len() - 2],
-        "warnings",
-        "warnings precede ended"
+        &k[k.len() - 3..],
+        ["warnings", "transaction", "ended"],
+        "warnings, then the transaction report, precede ended"
     );
     // Regression: a SELECT must not report the previous INSERT's counts.
     let result = m.iter().find(|x| x["kind"] == "resultEnd").unwrap();
@@ -683,4 +685,48 @@ async fn a_typed_use_reports_the_new_schema() {
     .await;
     assert_eq!(ended(&m)["outcome"], "succeeded");
     assert!(!kinds(&m).contains(&"schemaChanged"));
+}
+
+/// The last `transaction` report of a run.
+fn transaction_open(m: &[Value]) -> Option<bool> {
+    m.iter()
+        .rev()
+        .find(|x| x["kind"] == "transaction")
+        .and_then(|x| x["open"].as_bool())
+}
+
+#[tokio::test]
+async fn each_statement_reports_whether_a_transaction_is_open() {
+    let Some(session) = open().await else { return };
+    let run = |sql: &'static str| {
+        let session = Arc::clone(&session);
+        async move { execute(&session, Run::new(sql), None, real_kill(&session)).await }
+    };
+    assert_eq!(transaction_open(&run("SELECT 1").await), Some(false));
+    assert_eq!(transaction_open(&run("BEGIN").await), Some(true));
+    assert_eq!(
+        transaction_open(&run("SELECT COUNT(*) FROM codec_values").await),
+        Some(true)
+    );
+    // A failed statement doesn't end the transaction; DO 0 re-reads the flags.
+    let failed = run("SELECT * FROM no_such_table_b26").await;
+    assert_eq!(ended(&failed)["outcome"], "failed");
+    assert_eq!(transaction_open(&failed), Some(true));
+    assert_eq!(transaction_open(&run("COMMIT").await), Some(false));
+    assert_eq!(
+        transaction_open(&run("START TRANSACTION").await),
+        Some(true)
+    );
+    assert_eq!(transaction_open(&run("ROLLBACK").await), Some(false));
+    // With autocommit off, InnoDB opens a transaction at the first read.
+    assert_eq!(
+        transaction_open(&run("SET autocommit = 0").await),
+        Some(false)
+    );
+    assert_eq!(
+        transaction_open(&run("SELECT COUNT(*) FROM codec_values").await),
+        Some(true)
+    );
+    assert_eq!(transaction_open(&run("ROLLBACK").await), Some(false));
+    run("SET autocommit = 1").await;
 }

@@ -60,6 +60,8 @@ export interface QueryTab {
   session: TabSession;
   /** The tab's schema (B21): the session's current one once open; `null` = the profile default. */
   schema: string | null;
+  /** The session holds an open transaction, as the server last reported (B26). */
+  inTransaction: boolean;
   /** Every notice since the tab opened or was cleared, oldest first (B17). */
   messages: LoggedMessage[];
 }
@@ -280,7 +282,7 @@ export class QueryTabsStore {
     const tab = this.find(id);
     if (!tab || tab.profileId === profileId) return;
     this.closeSession(tab);
-    this.patch(id, { profileId, session: { status: 'none' }, schema: null });
+    this.patch(id, { profileId, session: { status: 'none' }, schema: null, inTransaction: false });
   }
 
   /**
@@ -306,6 +308,12 @@ export class QueryTabsStore {
     } catch (err) {
       return err as AppError;
     }
+  }
+
+  /** The session reported its transaction state after a statement (B26). */
+  noteTransaction(id: string, open: boolean): void {
+    const tab = this.find(id);
+    if (tab && tab.inTransaction !== open) this.patch(id, { inTransaction: open });
   }
 
   /** The session reported its schema (a typed `USE`, B21). */
@@ -364,7 +372,7 @@ export class QueryTabsStore {
     const tab = this.find(id);
     if (!tab) return;
     this.closeSession(tab);
-    this.patch(id, { session: { status: 'discarded', error } });
+    this.patch(id, { session: { status: 'discarded', error }, inTransaction: false });
   }
 
   /**
@@ -376,7 +384,7 @@ export class QueryTabsStore {
     if (!tab) return unbound('The query tab was closed');
     if (tab.session.status === 'opening') return this.ensureSession(id, password);
     this.closeSession(tab);
-    this.patch(id, { session: { status: 'none' } });
+    this.patch(id, { session: { status: 'none' }, inTransaction: false });
     return this.ensureSession(id, password);
   }
 
@@ -404,6 +412,7 @@ function emptyTab(id: string, title: string, profileId: string | null): QueryTab
     saved: null,
     session: { status: 'none' },
     schema: null,
+    inTransaction: false,
     messages: [],
   };
 }

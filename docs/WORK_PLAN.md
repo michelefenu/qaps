@@ -334,3 +334,12 @@ Rules for every batch:
 
 **Verify:** 13 screenshots of the real window, reviewed; visual bugs fixed or listed.
 
+## B26 — Open-transaction awareness
+**Depends on:** B13, B14
+- [x] Backend reports the session's transaction state after each statement (`SERVER_STATUS_IN_TRANS` from the OK packet; a no-op `DO 0` after a failed statement)
+- [x] Toolbar badge "Transaction open" (text + icon) while the tab's session holds one
+- [x] Closing the tab, switching its connection or Reconnect asks first when a transaction is open (uncommitted work is rolled back)
+- [x] Tests (Rust: BEGIN/COMMIT/ROLLBACK, failure inside a transaction; frontend: badge, confirmations) and e2e
+
+**Verify:** BEGIN shows the badge, COMMIT clears it, closing an open-transaction tab asks first; on MySQL and MariaDB.
+

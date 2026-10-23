@@ -34,7 +34,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B22 | Schema-aware autocomplete | post-MVP | done | 7014eb9 |
 | B23 | MariaDB compatibility tests | post-MVP | done | a60d151 |
 | B24 | Multiple result sets | post-MVP | done | 4371606 |
-| B25 | Visual tour of the real window | post-MVP | in-progress | |
+| B25 | Visual tour of the real window | post-MVP | in-progress | 4aae625 |
+| B26 | Open-transaction awareness | post-MVP | done | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
@@ -52,6 +53,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need certificates. Decide in B20.
 
 ## Session log
+### 2026-10-23 — B26
+- The tab now knows when its session holds an open transaction (the server's status flag, reported after every statement). The toolbar shows a "Transaction open" badge, closing the tab or switching connection asks before rolling back, and a lost connection mid-transaction says so (D037).
+- Verify passed: Rust 89 unit tests and every MySQL suite (`mysql_query` 15/15 on MySQL and MariaDB), frontend 171/171 (3 runs), `/dev/e2e` 59 of 60 on both servers (the guard skip).
+- Also made the shell specs wait on state instead of fixed delays (they were flaky under load).
+
 ### 2026-10-23 — B25 (tooling)
 - Added the `/dev/tour` visual tour and `dev/tour/run-tour.sh`, which screenshots the real app window in 13 states (D036). The tour ran end to end (all steps acknowledged, cleanup done), but the screen was locked, so no screenshots yet. The script now detects that.
 

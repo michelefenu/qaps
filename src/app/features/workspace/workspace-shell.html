@@ -190,7 +190,7 @@
                   aria-label="Connection for this tab"
                   [disabled]="running()"
                   [value]="tab.profileId ?? ''"
-                  (change)="bindProfile($any($event.target).value)"
+                  (change)="bindProfile($any($event.target).value, $any($event.target))"
                 >
                   <option value="">None</option>
                   @for (p of connections.profiles(); track p.id) {
@@ -200,6 +200,12 @@
               </label>
               @if (tabProfile(); as p) {
                 <app-env-badge [env]="p.environment" />
+              }
+              @if (tab.inTransaction) {
+                <!-- B26: text + icon; changes are announced by the shell, once. -->
+                <span class="tx-badge" title="COMMIT or ROLLBACK to end it">
+                  <app-icon name="alert" [size]="12" /> Transaction open
+                </span>
               }
               <label class="schema">
                 <span class="label">Schema</span>

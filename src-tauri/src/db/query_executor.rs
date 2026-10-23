@@ -6,6 +6,7 @@ use std::future::Future;
 use std::time::{Duration, Instant};
 
 use futures_util::TryStreamExt;
+use mysql_async::consts::StatusFlags;
 use mysql_async::prelude::{Protocol, Queryable};
 use mysql_async::{Conn, QueryResult, Row};
 use tokio::sync::mpsc;
@@ -271,6 +272,20 @@ where
                 // Best effort, and on the same session before anything else runs there.
                 if let Ok(warnings) = show_warnings(conn).await {
                     let _ = sink.output().send(warnings);
+                }
+            }
+            // Whether the session holds an open transaction (B26), from the server's own
+            // status flags. A successful statement's final OK packet carries them; after a
+            // failure or a cancel (no OK packet, or a deadlock that rolled back) a no-op
+            // `DO 0` asks again. Skipped when the session is about to be discarded.
+            if matches!(health, Health::Usable) {
+                if outcome != Outcome::Succeeded {
+                    let _ = conn.query_drop("DO 0").await;
+                }
+                if let Some(ok) = conn.last_ok_packet() {
+                    let _ = sink.output().send(StreamMessage::Transaction {
+                        open: ok.status_flags().contains(StatusFlags::SERVER_STATUS_IN_TRANS),
+                    });
                 }
             }
             ((sink, outcome, error, summary), health)

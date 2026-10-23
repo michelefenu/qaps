@@ -204,6 +204,9 @@ pub enum StreamMessage {
         max_rows: u64,
         max_bytes: u64,
     },
+    /// After each statement on a still-usable session: whether it holds an open
+    /// transaction, from the server's status flags (B26).
+    Transaction { open: bool },
     /// After a typed `USE`: the session's schema as the server reports it (B21).
     SchemaChanged { schema: Option<String> },
     /// Rows read and dropped since the cap, so far (progress while draining).

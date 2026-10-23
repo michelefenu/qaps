@@ -122,6 +122,7 @@ export class QueryRunsStore {
         {
           onMessage: (message) => {
             if (message.kind === 'schemaChanged') this.tabs.noteSchema(tabId, message.schema);
+            if (message.kind === 'transaction') this.tabs.noteTransaction(tabId, message.open);
             this.dispatch(tabId, { type: 'message', message, at: performance.now() });
           },
           onColumns: (_index, columns) => void serial(() => sink.setColumns(columns)),

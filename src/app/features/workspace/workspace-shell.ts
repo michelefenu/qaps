@@ -46,6 +46,7 @@ import { QueryTabsStore, TabMessage } from '../query-workspace/query-tabs.store'
 import { QueryResults } from '../query-workspace/query-results';
 import { QueryRunsStore } from '../query-workspace/query-runs.store';
 import {
+  breaksSession,
   describeRun,
   describeTruncation,
   formatElapsed,
@@ -230,6 +231,21 @@ export class WorkspaceShell implements OnInit {
     queueMicrotask(() => observer?.observe(this.split().nativeElement));
     inject(DestroyRef).onDestroy(() => observer?.disconnect());
 
+    // B26: announce when the current tab's transaction opens or ends.
+    let transaction: string | null = null;
+    effect(() => {
+      const tab = this.currentTab();
+      const key = tab ? `${tab.id} ${tab.inTransaction}` : null;
+      if (key === transaction) return;
+      const changed = transaction?.split(' ')[0] === tab?.id;
+      transaction = key;
+      if (tab && changed) {
+        untracked(() =>
+          this.announcer.announce(tab.inTransaction ? 'Transaction open' : 'Transaction ended'),
+        );
+      }
+    });
+
     // Announce the current tab's active states once each; terminal states are
     // announced by `run` with the outcome's wording.
     let announced: string | null = null;
@@ -347,6 +363,7 @@ export class WorkspaceShell implements OnInit {
   protected async closeTab(id: string): Promise<void> {
     const tab = this.queryTabs.tabs().find((t) => t.id === id);
     if (!tab) return;
+    if (tab.inTransaction && !(await this.confirmEndTransaction(tab.title, 'Close tab'))) return;
     if (this.queryTabs.isDirty(tab)) {
       const ref = this.dialog.open<ConfirmDialog, ConfirmData, boolean>(ConfirmDialog, {
         label: 'Close tab with unsaved changes',
@@ -431,9 +448,34 @@ export class WorkspaceShell implements OnInit {
     }
   }
 
-  protected bindProfile(profileId: string): void {
-    const id = this.queryTabs.selectedId();
-    if (id) this.queryTabs.bind(id, profileId || null);
+  protected async bindProfile(profileId: string, select?: HTMLSelectElement): Promise<void> {
+    const tab = this.currentTab();
+    if (!tab) return;
+    if (tab.inTransaction && !(await this.confirmEndTransaction(tab.title, 'Switch connection'))) {
+      // Keep showing the connection the tab still uses.
+      if (select) select.value = tab.profileId ?? '';
+      return;
+    }
+    this.queryTabs.bind(tab.id, profileId || null);
+  }
+
+  /**
+   * B26: closing the session ends its open transaction, and MySQL rolls back what wasn't
+   * committed. Asks first; `true` to go ahead.
+   */
+  private async confirmEndTransaction(title: string, action: string): Promise<boolean> {
+    const ref = this.dialog.open<ConfirmDialog, ConfirmData, boolean>(ConfirmDialog, {
+      label: `${action}: transaction open`,
+      data: {
+        title: `${action}: transaction open`,
+        message:
+          `${title} has an open transaction. Closing its connection makes MySQL roll back ` +
+          'every change not yet committed. Run COMMIT first to keep them.',
+        confirmLabel: `${action} and roll back`,
+        danger: true,
+      },
+    });
+    return (await firstValueFrom(ref.closed)) === true;
   }
 
   protected runFromToolbar(): void {
@@ -511,8 +553,19 @@ export class WorkspaceShell implements OnInit {
       this.showResultView(tab.id, 'messages');
       return;
     }
+    const hadTransaction = this.queryTabs.tabs().find((t) => t.id === tab.id)?.inTransaction;
     const result = await this.runs.start(tab.id, session, check.sql, confirmed);
-    const message = describeRun(result, profile.queryTimeoutMs);
+    const described = describeRun(result, profile.queryTimeoutMs);
+    // B26: the connection went with an open transaction; say what became of it.
+    const message =
+      described && hadTransaction && breaksSession(result)
+        ? {
+            ...described,
+            detail:
+              described.detail +
+              '\nA transaction was open on this connection: MySQL rolls back its uncommitted changes when the connection ends, unless this statement was the COMMIT and it completed.',
+          }
+        : described;
     if (message) {
       const where = this.queryTabs.selectedId() === tab.id ? '' : `${tab.title}: `;
       this.announcer.announce(

@@ -48,6 +48,8 @@ export type StreamMessage =
       maxBytes: number;
     }
   | { kind: 'discarding'; rowsDiscarded: number }
+  /** After each statement: whether the session holds an open transaction (B26). */
+  | { kind: 'transaction'; open: boolean }
   /** After a typed `USE`: the session's schema now (B21). */
   | { kind: 'schemaChanged'; schema: string | null }
   | { kind: 'cancelRequested'; reason: CancelReason; elapsedMs: number }

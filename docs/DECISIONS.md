@@ -488,3 +488,12 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - A locked screen yields no pixels; the script checks `CGSSessionScreenIsLocked` and exits 3 with a message.
 - **Status:** the tour ran all 13 states with every step acknowledged and cleanup done, but the screen was locked during the session, so no screenshots exist yet. The next step is one run on an unlocked screen and a review.
 
+## 2026-10-23 · D037 · Open-transaction awareness (B26)
+- **Backend:** after every statement on a session that stays usable, the executor sends `transaction{open}` before `ended`, from the server's own `SERVER_STATUS_IN_TRANS` flag in the last OK packet (`Conn::last_ok_packet().status_flags()`). Nothing in the SQL is parsed. A successful statement's final OK packet already carries the flag. After a failure or a cancel there's no fresh OK packet, and a deadlock (1213) rolls the transaction back, so a no-op `DO 0` re-reads it. No report is sent when the session is being discarded. The order is now `resultEnd`* → `schemaChanged`? → `warnings`? → `transaction` → `ended` (amends D022). It covers `BEGIN`/`START TRANSACTION`, `COMMIT`/`ROLLBACK`, failures inside a transaction and `autocommit = 0` (InnoDB opens one at the first read). Tested on MySQL 8.4 and MariaDB 11.4.
+- **Frontend:**
+  - `QueryTab.inTransaction` follows the reports, and is reset when the session is discarded, rebound or reconnected.
+  - The toolbar shows a "Transaction open" badge (alert icon + text, danger colour, 4.5:1 on `surface-2`). The shell announces "Transaction open" / "Transaction ended" once per change on the current tab.
+  - Closing the tab or switching its connection while a transaction is open asks first ("… roll back"), since closing the session makes MySQL roll back uncommitted work; cancelling keeps the select on the current connection.
+  - Reconnect is offered only after the session is already gone, so nothing is left to lose there. Instead, a run that discards the session while a transaction was open says the uncommitted changes are rolled back unless that statement was the COMMIT and it completed. That stays honest for `outcome_unknown`.
+- **Tests:** `mysql_query::each_statement_reports_whether_a_transaction_is_open` (both servers), the two protocol-order assertions updated, a shell spec (badge, close confirmation, COMMIT clears) and an e2e step on both servers (`[true, true, true, false]` for BEGIN, a read, a failure, ROLLBACK).
+
