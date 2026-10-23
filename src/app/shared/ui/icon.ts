@@ -27,6 +27,7 @@ const PATHS = {
   question:
     'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17v.5',
   dots: 'M6 12h.5M12 12h.5M18 12h.5',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   // Environments: never colour alone (UX_SPEC §1).
   envLocal: 'M4 12l8-7 8 7M6 10v9h12v-9',
   envDev: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.7-.7-2.5z',
