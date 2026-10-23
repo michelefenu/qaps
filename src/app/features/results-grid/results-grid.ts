@@ -61,6 +61,11 @@ const theme = themeQuartz.withParams({
   headerBackgroundColor: 'var(--surface-2)',
   headerTextColor: 'var(--text)',
   borderColor: 'var(--border)',
+  // Vertical lines between columns, header included; the header's short resize mark
+  // would double them, so it's hidden (the drag handle itself stays).
+  columnBorder: true,
+  headerColumnBorder: true,
+  headerColumnResizeHandleColor: 'transparent',
   accentColor: 'var(--accent)',
   rowHoverColor: 'var(--surface-2)',
   selectedRowBackgroundColor: 'var(--selection)',
