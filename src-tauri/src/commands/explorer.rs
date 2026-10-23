@@ -71,7 +71,14 @@ pub async fn explorer_open(
     let (profile, password) = prepare(&db, &secrets, &profile_id, password).await?;
     let facts = explorer
         .open(&profile_id, &profile, password.as_ref())
-        .await?;
+        .await
+        .inspect_err(|e| {
+            tracing::warn!(
+                profile_id,
+                category = crate::logging::name(&e.category),
+                "explorer open failed"
+            )
+        })?;
     tracing::info!(
         profile_id,
         connection_id = facts.connection_id,
@@ -153,7 +160,15 @@ pub async fn session_open(
     if let Some(schema) = schema {
         profile.default_schema = Some(valid_schema(schema)?);
     }
-    let (conn, facts, _) = connection_manager::connect(&profile, password.as_ref()).await?;
+    let (conn, facts, _) = connection_manager::connect(&profile, password.as_ref())
+        .await
+        .inspect_err(|e| {
+            tracing::warn!(
+                profile_id,
+                category = crate::logging::name(&e.category),
+                "session open failed"
+            )
+        })?;
     let control = ControlTarget::new(profile.clone(), password.clone());
     let session = sessions.insert(Session::new(&profile_id, conn, facts).with_control(control));
     tracing::info!(
