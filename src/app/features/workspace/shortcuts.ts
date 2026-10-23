@@ -23,6 +23,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: '← → Home End', action: 'Move between tabs in a tab strip' },
   { keys: 'Delete', action: 'Close the focused query tab' },
   { keys: '↑ ↓ ← →', action: 'Move in the schema tree and the results grid' },
+  { keys: 'Enter', action: 'On a table in the schema tree: its first 1,000 rows in a new tab' },
   { keys: 'Mod+C', action: 'In results: copy the selected rows, else the focused cell' },
   { keys: 'Mod+Shift+C', action: 'In results: copy the focused row' },
   { keys: 'Escape', action: 'Close a dialog or popup (never stops a query)' },

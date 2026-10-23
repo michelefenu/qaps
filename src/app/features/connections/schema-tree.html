@@ -16,6 +16,7 @@
       [style.--level]="row.level"
       [attr.aria-selected]="row.key === tabStop()"
       (click)="activate(row)"
+      (dblclick)="open(row)"
       (keydown)="onKeydown($event)"
       (focus)="focusedKey.set(row.key)"
     >

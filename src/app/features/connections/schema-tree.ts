@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -45,12 +46,29 @@ interface Row {
   error?: AppError;
 }
 
+/** A table or view in the tree, to open its first rows (B29). */
+export interface TableRef {
+  profileId: string;
+  schema: string;
+  table: string;
+}
+
+/** Rows shown by a table preview (B29). */
+export const PREVIEW_ROWS = 1000;
+
+/** `SELECT * FROM \`schema\`.\`table\` LIMIT 1000`, names quoted with doubled backticks. */
+export function previewSql({ schema, table }: Pick<TableRef, 'schema' | 'table'>): string {
+  const q = (name: string) => '`' + name.replaceAll('`', '``') + '`';
+  return `SELECT * FROM ${q(schema)}.${q(table)} LIMIT ${PREVIEW_ROWS}`;
+}
+
 /** Host, port and connect timeout for error wording. */
 const target = (p: Profile) => ({ host: p.host, port: p.port, timeoutMs: p.connectTimeoutMs });
 
 /**
  * Connections and schema tree (WAI-ARIA tree, B11). One tab stop; arrows move,
- * Right/Left expand/collapse or go to child/parent, Home/End, Enter activates.
+ * Right/Left expand/collapse or go to child/parent, Home/End, Enter activates. On a
+ * table or view, double-click or Enter opens its first rows instead (B29).
  */
 @Component({
   selector: 'app-schema-tree',
@@ -67,6 +85,8 @@ export class SchemaTree {
 
   /** Filters profiles by name/host/user. */
   readonly filter = input('');
+  /** Double-click or Enter on a table or view (B29). */
+  readonly openTable = output<TableRef>();
   protected readonly focusedKey = signal<string | null>(null);
   /** Tables/Views groups are open by default; this records the closed ones. */
   private readonly closedGroups = signal<ReadonlySet<string>>(new Set());
@@ -297,6 +317,11 @@ export class SchemaTree {
     }
   }
 
+  protected open(row: Row): void {
+    if (row.kind !== 'table') return;
+    this.openTable.emit({ profileId: row.profile.id, schema: row.schema!, table: row.table! });
+  }
+
   private async toggleProfile(p: Profile): Promise<void> {
     const state = this.explorer.connectionState()[p.id];
     if (state?.status === 'connected') {
@@ -418,6 +443,9 @@ export class SchemaTree {
         else if (row.parent) this.focus(row.parent);
         break;
       case 'Enter':
+        if (row.kind === 'table') this.open(row);
+        else void this.activate(row);
+        break;
       case ' ':
         void this.activate(row);
         break;

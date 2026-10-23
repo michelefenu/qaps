@@ -11,6 +11,7 @@ import {
   RowStreamHandlers,
   StreamMessage,
 } from '../../core/ipc/row-stream';
+import { ConnectionSidebar } from '../connections/connection-sidebar';
 import { ExplorerStore } from '../connections/explorer.store';
 import { SqlEditor } from '../query-workspace/sql-editor/sql-editor';
 import { QueryRunsStore } from '../query-workspace/query-runs.store';
@@ -579,6 +580,34 @@ describe('WorkspaceShell', () => {
     );
     await w.untilEnded();
     expect(w.panel()).toContain('1,000,000 rows written to big.csv');
+  });
+
+  it('previews a table from the tree in a new tab, on its connection and schema (B29)', async () => {
+    const w = await workspace();
+    w.type('SELECT 1 -- my own work');
+    const sidebar = w.fixture.debugElement.query(By.directive(ConnectionSidebar));
+    (sidebar.componentInstance as ConnectionSidebar).openTable.emit({
+      profileId: 'p1',
+      schema: 'app',
+      table: 'orders',
+    });
+    await w.settle();
+    const sql = 'SELECT * FROM `app`.`orders` LIMIT 1000';
+    expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null, 'app');
+    expect(w.start).toHaveBeenCalledExactlyOnceWith(
+      's1',
+      'p1',
+      sql,
+      expect.anything(),
+      false,
+      expect.anything(),
+      undefined,
+    );
+    const tabs = TestBed.inject(QueryTabsStore).tabs();
+    expect(tabs.length).toBe(3);
+    expect(tabs[2].text).toBe(sql);
+    expect(tabs[1].text).toBe('SELECT 1 -- my own work');
+    expect(TestBed.inject(QueryTabsStore).selectedId()).toBe(tabs[2].id);
   });
 
   it('switches the sidebar between connections and history', async () => {

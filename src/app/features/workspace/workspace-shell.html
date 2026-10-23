@@ -51,6 +51,7 @@
             role="tabpanel"
             id="side-panel-connections"
             aria-labelledby="side-tab-connections"
+            (openTable)="previewTable($event)"
           />
         } @else {
           <app-query-history

@@ -365,3 +365,13 @@ Rules for every batch:
 **Verify:** a 1M-row SELECT writes 1M rows with exact values while the UI stays responsive; Stop leaves no file.
 - Passed 2026-10-23 (Linux, release app, `/dev/e2e` 64 of 65, the miss being the usual history guard skip): 1,000,000 rows to file in 1.1–1.3 s, 70,888,907 bytes as computed, worst event-loop lag 4 ms while typing; spot-checked first/last lines and NULL vs `""`. Stop on `SELECT SLEEP(20)` → cancelled, no file. The codec run-to-file CSV is byte-identical to the loaded-rows export (`cmp`). MySQL only locally; MariaDB runs in CI.
 
+
+## B29 — Table preview from the schema tree
+**Depends on:** B11, B13
+- [x] Double-click (or Enter) on a table or view in the schema tree opens a new query tab on its connection and schema with `SELECT * FROM \`schema\`.\`table\` LIMIT 1000` and runs it; the user's other tabs are untouched
+- [x] Same run path as Run: statement check, protected-profile confirmation, history; names quoted with doubled backticks
+- [x] Keyboard: Enter on a table previews, Space and Right/Left still expand; shortcut list and UX_SPEC §6
+- [x] Tests: tree spec (Enter, Space, double-click, quoting), shell spec (new tab, session in the table's schema, the run)
+
+**Verify:** a double-click on a table shows its first 1,000 rows in a new tab, and the tab you were editing keeps its text.
+- Passed 2026-10-23 through specs only (frontend 182/182). Not tried by hand in the window: the terminal can't double-click.

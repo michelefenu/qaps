@@ -38,6 +38,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B27 | Quit safely | post-MVP | done | dbb6a74 |
 | B28 | Run to CSV file | post-MVP | done | c38bb5e |
 | B26 | Open-transaction awareness | post-MVP | done | b03b22b |
+| B29 | Table preview from the schema tree | post-MVP | done | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
@@ -54,6 +55,10 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-10-23 — B29
+- Owner request: double-click (or Enter) on a table or view in the schema tree opens its first 1,000 rows in a new tab, on that connection and schema, through the normal run path (protected confirmation, history). Space and arrows still expand (D040).
+- Verified through specs only: frontend 182/182 (3 new). Not tried by hand in the window; add it to the Linux manual checklist.
+
 ### 2026-10-23 — B20 closed
 - Pushed B28 on the owner's request. CI run 39932889443 is green on all 15 jobs: frontend, Rust (MySQL and MariaDB, `mysql_query` 17/17 on each with the two B28 tests), bundles, and the first `Install smoke` run: msi, NSIS, dmg, deb, AppImage and rpm each installed, 9/9 smoke self-checks, removed. Windows is now tested.
 - B20 is done. Signing stays open as an owner action (D030); builds are unsigned previews.

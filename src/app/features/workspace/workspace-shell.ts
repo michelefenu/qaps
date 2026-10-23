@@ -34,6 +34,7 @@ import { QueryHistory } from '../query-history/query-history';
 import { ConnectionsStore } from '../connections/connections.store';
 import { ExplorerStore } from '../connections/explorer.store';
 import { askPassword } from '../connections/password-dialog';
+import { previewSql, TableRef } from '../connections/schema-tree';
 import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
 import { Profile, ProfilesIpc, toProfileInput } from '../../core/ipc/profiles.ipc';
@@ -530,6 +531,18 @@ export class WorkspaceShell implements OnInit {
       },
     });
     return (await firstValueFrom(ref.closed)) === true;
+  }
+
+  /**
+   * B29: a table's first rows, from the schema tree. Opens a new tab on the table's
+   * connection and schema and runs the preview there, as any run (protected profiles
+   * still confirm). The user's other tabs are left alone.
+   */
+  protected async previewTable(ref: TableRef): Promise<void> {
+    const sql = previewSql(ref);
+    const tab = this.queryTabs.openWith(sql, ref.profileId);
+    await this.queryTabs.setSchema(tab.id, ref.schema);
+    if (this.queryTabs.selectedId() === tab.id) await this.run({ sql, firstLine: 1 });
   }
 
   protected runFromToolbar(toFile = false): void {

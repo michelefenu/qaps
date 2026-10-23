@@ -5,7 +5,7 @@ import { ExplorerIpc } from '../../core/ipc/explorer.ipc';
 import { DEFAULT_PROFILE, Profile } from '../../core/ipc/profiles.ipc';
 import { AppDialog } from '../../shared/ui/dialog';
 import { ConnectionsStore } from './connections.store';
-import { SchemaTree } from './schema-tree';
+import { previewSql, SchemaTree, TableRef } from './schema-tree';
 
 const profile: Profile = {
   ...DEFAULT_PROFILE,
@@ -100,6 +100,33 @@ describe('SchemaTree', () => {
     expect(items()[4].textContent).toContain('int · PK, not null');
     await key(items()[4], 'ArrowLeft');
     expect(document.activeElement).toBe(items()[3]);
+  });
+
+  it('opens a table or view on Enter or double-click; Space and click still expand (B29)', async () => {
+    const { fixture, items, key } = await render(ipc);
+    const opened: TableRef[] = [];
+    fixture.componentInstance.openTable.subscribe((ref) => opened.push(ref));
+    await key(items()[0], 'ArrowRight');
+    await key(items()[1], 'Enter'); // schema: expands, opens nothing
+    expect(opened).toEqual([]);
+    await key(items()[3], 'Enter'); // orders
+    expect(opened).toEqual([{ profileId: 'p1', schema: 'app', table: 'orders' }]);
+    expect(items()[3].getAttribute('aria-expanded')).toBe('false');
+    await key(items()[3], ' ');
+    expect(items()[3].getAttribute('aria-expanded')).toBe('true');
+    items()[6].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // v_orders
+    items()[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // a profile: nothing
+    expect(opened[1]).toEqual({ profileId: 'p1', schema: 'app', table: 'v_orders' });
+    expect(opened.length).toBe(2);
+  });
+
+  it('quotes the preview statement’s names', () => {
+    expect(previewSql({ schema: 'app', table: 'orders' })).toBe(
+      'SELECT * FROM `app`.`orders` LIMIT 1000',
+    );
+    expect(previewSql({ schema: 'we`ird', table: 'a b' })).toBe(
+      'SELECT * FROM `we``ird`.`a b` LIMIT 1000',
+    );
   });
 
   it('shows connection failures as a row and asks for a password on authentication errors', async () => {
