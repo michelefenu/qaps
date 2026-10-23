@@ -902,7 +902,7 @@ describe('WorkspaceShell', () => {
     expect(sessionUseSchema).toHaveBeenCalledWith('s1', 'p1', 'reports');
   });
 
-  it('leads Run without a connection to the connection select, with a visible hint', async () => {
+  it('leads Run without a connection to the outlined connection select', async () => {
     const w = await workspace();
     const connection = w.el.querySelector<HTMLSelectElement>(
       '[aria-label="Connection for this tab"]',
@@ -911,9 +911,7 @@ describe('WorkspaceShell', () => {
     connection.dispatchEvent(new Event('change'));
     await w.settle();
     expect(connection.classList).toContain('needs-connection');
-    expect(w.el.querySelector('.toolbar .hint')?.textContent).toContain(
-      'Choose a connection to run this tab',
-    );
+    expect(w.el.querySelector('.toolbar .hint')).toBeNull();
     const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
     w.type('SELECT 1');
     expect(w.toggle().disabled).toBe(false);

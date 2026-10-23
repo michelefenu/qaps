@@ -380,7 +380,7 @@ Rules for every batch:
 **Depends on:** B21, B30
 - [x] Schemas load when the tab gets a connection (not on select focus); no double load while one is in flight
 - [x] Schema list states in the toolbar: "Loading schemas…", a retry button on failure (asks for a rejected password), "Default (x)" / "Server default"
-- [x] Run without a connection stays enabled and leads to the connection select; "Choose a connection…" with an outline and a visible hint
+- [x] Run without a connection stays enabled and leads to the connection select; "Choose a connection…" with an outline (a hint only when there are no profiles)
 - [x] Connection and schema grouped after a separator; transaction badge after them
 - [x] New tabs default to the active profile, else the current tab's, else the only one
 - [x] Tests: shell specs (eager load, connecting wait, retry with password, Run guidance), tab store default profile

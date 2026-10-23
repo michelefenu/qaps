@@ -239,14 +239,9 @@
                 </span>
               }
               <span class="spacer"></span>
-              @if (!tabProfile() && !running()) {
-                <span class="hint">
-                  {{
-                    connections.profiles().length === 0
-                      ? 'Add a connection in the sidebar'
-                      : 'Choose a connection to run this tab'
-                  }}
-                </span>
+              @if (connections.profiles().length === 0) {
+                <!-- The outlined select says the rest; with no profiles it has nothing to offer. -->
+                <span class="hint">Add a connection in the sidebar</span>
               }
               @if (currentRun(); as run) {
                 @if (run.phase !== 'idle') {
