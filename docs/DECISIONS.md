@@ -403,6 +403,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - macOS: one **universal** `.dmg` (Apple silicon and Intel; CI adds both Rust targets and builds `--target universal-apple-darwin`), `minimumSystemVersion` 11.0.
   - Windows: MSI (per machine) and NSIS (`installMode: currentUser`, no elevation), both with an **embedded WebView2 bootstrapper**, so installing doesn't depend on reaching Microsoft's download first (about 1.8 MB more).
 - **Signing:** **not signed yet; preview builds only.** macOS notarisation needs an Apple Developer ID certificate and Windows code signing an OV/EV certificate or Azure Trusted Signing, which only the owner can obtain. Until then the README explains the Gatekeeper and SmartScreen first-launch steps. When certificates exist, CI gets `APPLE_CERTIFICATE`/`APPLE_ID` secrets for `tauri build` notarisation and a Windows `signCommand`. That's a new D-entry and a re-run of the smoke jobs. A public release waits for signing and for the name check (BRAND §10).
+- **CI result (2026-10-23):** run 39932889443, the first with the smoke jobs: msi and NSIS (Windows), dmg (macOS), deb, AppImage (Ubuntu 22.04) and rpm (Fedora 41) each installed, passed the 9 smoke self-checks and uninstalled cleanly.
 - **Smoke mode** (`commands/smoke.rs`, `core/smoke.ts`): present in every build and inert unless `THRESHOLD_SMOKE_OUT` is set. When set, the shell runs 9 checks once it's up:
   - the backend answers;
   - the shell regions render;

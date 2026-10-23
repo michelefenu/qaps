@@ -280,11 +280,12 @@ Rules for every batch:
 - [x] Linux: .deb, .AppImage, .rpm; document runtime deps
 - [x] macOS: .dmg; decide signing/notarisation (DECISIONS)
 - [x] Windows: .msi/NSIS; decide code signing; WebView2 bootstrapper
-- [ ] Install/uninstall smoke test on each OS (macOS + Linux done locally; CI `Install smoke` jobs, including Windows, still to run)
+- [x] Install/uninstall smoke test on each OS (macOS + Linux locally; CI run 39932889443: msi, NSIS, dmg, deb, AppImage, rpm each installed, 9/9 self-checks, removed)
 - [x] Support matrix + known limitations in README
 - [x] Walk the full MVP acceptance checklist in ROADMAP and tick it
 
 **Verify:** artefacts install and run on each OS; acceptance checklist complete or gaps documented.
+- Passed 2026-10-23: CI run 39932889443 green on all 15 jobs, the 6 `Install smoke` jobs included (Windows for the first time). Acceptance walk 29 of 30 with the gap documented. Builds stay unsigned previews until the owner has certificates (D030).
 
 ---
 

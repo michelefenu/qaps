@@ -1,7 +1,7 @@
 # Progress
 
-**Current batch:** B20 — Packaging + release (in progress)
-**Next step:** Run the CI `Install smoke` jobs: needs a push, which the owner must allow (it also runs B28's tests on MariaDB, not run locally). Then signing, once the owner has certificates (D030). Still open: B18's manual keyboard and VoiceOver run, deferred by the owner (checklist in WORK_PLAN B18); remind them.
+**Current batch:** none: B00–B28 are done or wait only on manual checks
+**Next step:** Owner actions: the manual checks (B18 keyboard-only and VoiceOver run, checklist in WORK_PLAN B18; B15 copy/save dialog by hand; B06 real-key shortcuts incl. `Mod+Shift+Enter`), the certificates for signing (D030), confirming the publisher and the name check. Then plan the next post-MVP batch with the owner.
 
 Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
 
@@ -29,14 +29,14 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B17 | Messages, error details, diagnostics, logs | M3 | done | 38907c1 |
 | B18 | Accessibility + polish | M3 | in-progress | |
 | B19 | Integration test suite | M4 | done | d96e957, 75ded95 |
-| B20 | Packaging + release | M4 | in-progress | c8c7403 |
+| B20 | Packaging + release | M4 | done | c8c7403 |
 | B21 | Schema context per tab | post-MVP | done | 93e95ca |
 | B22 | Schema-aware autocomplete | post-MVP | done | 7014eb9 |
 | B23 | MariaDB compatibility tests | post-MVP | done | a60d151 |
 | B24 | Multiple result sets | post-MVP | done | 4371606 |
 | B25 | Visual tour of the real window | post-MVP | done | 4aae625 |
 | B27 | Quit safely | post-MVP | done | dbb6a74 |
-| B28 | Run to CSV file | post-MVP | done | |
+| B28 | Run to CSV file | post-MVP | done | c38bb5e |
 | B26 | Open-transaction awareness | post-MVP | done | b03b22b |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
@@ -51,9 +51,14 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - Windows runner IPC throughput is low (~17k rows/s); profile WebView2 on real hardware in B13/B15 (D013).
 - M0 isn't formally exited until the real-key shortcut check is done on each OS (D013).
 - Is the name "Threshold SQL" free to use? GitHub, domains and trademarks must be checked before any public release (BRAND §10).
-- macOS notarisation and Windows code signing need certificates. Decide in B20.
+- macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-10-23 — B20 closed
+- Pushed B28 on the owner's request. CI run 39932889443 is green on all 15 jobs: frontend, Rust (MySQL and MariaDB, `mysql_query` 17/17 on each with the two B28 tests), bundles, and the first `Install smoke` run: msi, NSIS, dmg, deb, AppImage and rpm each installed, 9/9 smoke self-checks, removed. Windows is now tested.
+- B20 is done. Signing stays open as an owner action (D030); builds are unsigned previews.
+- `gh` is now installed and logged in on the Linux machine too.
+
 ### 2026-10-23 — B28
 - Run to CSV file: the save dialog first, then one run whose every row Rust writes into the file, past the result cap and without the grid. Progress and Stop as for any run; the file is moved into place only on success, otherwise removed, and Messages says which. Protected confirmation and history apply as usual (D039). `Mod+Shift+Enter` added to the shortcut list and UX_SPEC §6.
 - Verify passed on Linux: `/dev/e2e` 64 of 65 in the release app (the history guard skip: the owner has 6 entries). 1M rows to file in 1.1–1.3 s with the exact computed size and 4 ms worst lag; Stop leaves no file; the run-to-file CSV of `codec_values` is byte-identical to the loaded-rows export. Rust 89 unit tests, `mysql_query` 17/17 (2 new), clippy and fmt clean; frontend 179/179.
