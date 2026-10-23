@@ -31,7 +31,7 @@ import { LoggedMessage, QueryTab } from './query-tabs.store';
           <li class="message" [class.error]="m.severity === 'error'">
             <p class="message-title">
               @if (m.severity === 'error') {
-                <app-icon name="alert" [size]="12" /><span class="visually-hidden">Error:</span>
+                <app-icon name="alert" [size]="16" /><span class="visually-hidden">Error:</span>
               }
               <time [attr.datetime]="iso(m.at)">{{ time(m.at) }}</time>
               {{ m.title }}
@@ -82,7 +82,7 @@ import { LoggedMessage, QueryTab } from './query-tabs.store';
                     [disabled]="reconnecting() || running()"
                     (click)="reconnect.emit()"
                   >
-                    <app-icon name="refresh" [size]="12" />
+                    <app-icon name="refresh" [size]="16" />
                     {{ reconnecting() ? 'Reconnecting…' : 'Reconnect' }}
                   </button>
                 }

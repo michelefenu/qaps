@@ -57,7 +57,7 @@
       @if (orphans().length > 0) {
         <div class="reload-banner" role="region" aria-label="Statements from before the reload">
           <p>
-            <app-icon name="alert" [size]="14" />
+            <app-icon name="alert" [size]="16" />
             The window reloaded while statements were running. Their results can't be shown here;
             each outcome is recorded in History when it ends.
           </p>
@@ -132,7 +132,7 @@
                   "
                   (click)="stop()"
                 >
-                  <app-icon name="stop" [size]="12" />
+                  <app-icon name="stop" [size]="16" />
                   {{ currentRun()?.phase === 'cancellation_requested' ? 'Stopping…' : 'Stop' }}
                 </button>
               } @else {
@@ -148,7 +148,7 @@
                   "
                   (click)="runFromToolbar()"
                 >
-                  <app-icon name="play" [size]="12" /> Run
+                  <app-icon name="play" [size]="16" /> Run
                   <span class="kbd">{{ modKey }}+Enter</span>
                 </button>
                 <button
@@ -170,7 +170,7 @@
                     [disabled]="reconnecting() !== null"
                     (click)="reconnect()"
                   >
-                    <app-icon name="refresh" [size]="12" />
+                    <app-icon name="refresh" [size]="16" />
                     {{ reconnecting() === tab.id ? 'Reconnecting…' : 'Reconnect' }}
                   </button>
                 }
@@ -229,13 +229,13 @@
                   [disabled]="running()"
                   (click)="retrySchemas()"
                 >
-                  <app-icon name="alert" [size]="12" />
+                  <app-icon name="alert" [size]="16" />
                 </button>
               }
               @if (tab.inTransaction) {
                 <!-- B26: text + icon; changes are announced by the shell, once. -->
                 <span class="tx-badge" title="COMMIT or ROLLBACK to end it">
-                  <app-icon name="alert" [size]="12" /> Transaction open
+                  <app-icon name="alert" [size]="16" /> Transaction open
                 </span>
               }
               <span class="spacer"></span>
@@ -252,7 +252,7 @@
                 @if (run.phase !== 'idle') {
                   <!-- Announced by the shell's live region, not here (once per state). -->
                   <span class="phase" [attr.data-phase]="run.phase">
-                    <app-icon [name]="phaseIcons[run.phase]" [size]="12" />
+                    <app-icon [name]="phaseIcons[run.phase]" [size]="16" />
                     {{ phaseLabels[run.phase] }}
                   </span>
                 }
@@ -378,7 +378,7 @@
           <div class="no-tabs">
             <p>No open query tabs.</p>
             <button appButton (click)="addTab()">
-              <app-icon name="plus" [size]="14" /> New query tab
+              <app-icon name="plus" [size]="16" /> New query tab
             </button>
           </div>
         }

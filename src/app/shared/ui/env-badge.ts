@@ -16,7 +16,7 @@ const ENVIRONMENTS: Record<Environment, { label: string; icon: IconName }> = {
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class]': "'env env-' + env()", '[class.env-strong]': 'strong()' },
-  template: `<app-icon [name]="meta().icon" [size]="12" />
+  template: `<app-icon [name]="meta().icon" [size]="16" />
     <span class="env-label">{{ meta().label }}</span>
     @if (name(); as n) {
       <span class="env-sep" aria-hidden="true">•</span><span class="env-name">{{ n }}</span>

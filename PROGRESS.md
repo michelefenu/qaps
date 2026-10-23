@@ -57,6 +57,9 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-10-23 — Icons
+- Owner: icons barely readable and Edit connection unclear. Now Lucide (ISC) behind the same `Icon` API, 16 px inline and 20 px on the activity bar, with a pencil for Edit connection (D045). Frontend 192/192; checked in the browser preview.
+
 ### 2026-10-23 — B31
 - Owner report: it wasn't clear that Run was disabled for lack of a connection, and the Schema dropdown was sometimes empty. Causes: a tooltip on a disabled button; schemas loaded only when the native select opened; silent failures (connecting, password not saved). Fix and owner choices in D044.
 - Verified: frontend 192/192 (5 new tests), lint clean; browser preview checked with no profiles. Not checked in the Tauri window with a real profile (the original WebKitGTK case): add it to the Linux manual checklist.

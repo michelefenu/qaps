@@ -22,11 +22,11 @@
     >
       <span class="twisty" aria-hidden="true">
         @if (row.expandable) {
-          <app-icon [name]="row.expanded ? 'chevronDown' : 'chevronRight'" [size]="12" />
+          <app-icon [name]="row.expanded ? 'chevronDown' : 'chevronRight'" [size]="16" />
         }
       </span>
       @if (row.icon) {
-        <app-icon class="kind-icon" [name]="row.icon" [size]="14" />
+        <app-icon class="kind-icon" [name]="row.icon" [size]="16" />
       }
       <span class="label">{{ row.label }}</span>
       @if (row.detail) {
@@ -45,7 +45,7 @@
                 [label]="'Refresh ' + row.label"
                 (click)="$event.stopPropagation(); refresh(row)"
               >
-                <app-icon name="refresh" [size]="13" />
+                <app-icon name="refresh" [size]="16" />
               </button>
               <button
                 appIconButton
@@ -53,7 +53,7 @@
                 [label]="'Disconnect ' + row.label"
                 (click)="$event.stopPropagation(); disconnect(row.profile)"
               >
-                <app-icon name="power" [size]="13" />
+                <app-icon name="power" [size]="16" />
               </button>
             }
             <button
@@ -62,7 +62,7 @@
               [label]="'Edit ' + row.label"
               (click)="$event.stopPropagation(); edit(row.profile)"
             >
-              <app-icon name="pencil" [size]="13" />
+              <app-icon name="pencil" [size]="16" />
             </button>
             <button
               appIconButton
@@ -70,7 +70,7 @@
               [label]="'Delete ' + row.label"
               (click)="$event.stopPropagation(); remove(row.profile)"
             >
-              <app-icon name="close" [size]="13" />
+              <app-icon name="close" [size]="16" />
             </button>
           }
           @case ('schema') {
@@ -80,7 +80,7 @@
               [label]="'Refresh ' + row.label"
               (click)="$event.stopPropagation(); refresh(row)"
             >
-              <app-icon name="refresh" [size]="13" />
+              <app-icon name="refresh" [size]="16" />
             </button>
           }
           @case ('table') {
@@ -90,7 +90,7 @@
               [label]="'Refresh ' + row.label"
               (click)="$event.stopPropagation(); refresh(row)"
             >
-              <app-icon name="refresh" [size]="13" />
+              <app-icon name="refresh" [size]="16" />
             </button>
           }
           @case ('status') {
@@ -101,7 +101,7 @@
                 label="Retry"
                 (click)="$event.stopPropagation(); retry(row)"
               >
-                <app-icon name="play" [size]="11" />
+                <app-icon name="play" [size]="16" />
               </button>
             }
           }

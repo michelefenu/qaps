@@ -55,7 +55,7 @@ const ORDER = [...VIEWS, ...ACTIONS].map((i) => i.id);
         (focus)="stop.set(item.id)"
         (click)="viewClick.emit($any(item.id))"
       >
-        <app-icon [name]="item.icon" [size]="18" />
+        <app-icon [name]="item.icon" [size]="20" />
       </button>
     }
     <span class="spacer"></span>
@@ -69,7 +69,7 @@ const ORDER = [...VIEWS, ...ACTIONS].map((i) => i.id);
         (focus)="stop.set(item.id)"
         (click)="item.id === 'settings' ? settings.emit() : shortcuts.emit()"
       >
-        <app-icon [name]="item.icon" [size]="18" />
+        <app-icon [name]="item.icon" [size]="20" />
       </button>
     }
   `,

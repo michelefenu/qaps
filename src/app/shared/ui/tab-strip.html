@@ -35,7 +35,7 @@
           [label]="'Close ' + tab.label"
           (click)="closeTab.emit(tab.id)"
         >
-          <app-icon name="close" [size]="12" />
+          <app-icon name="close" [size]="16" />
         </button>
       }
     </div>
@@ -43,6 +43,6 @@
 </div>
 @if (addLabel(); as add) {
   <button appIconButton class="tab-add" [label]="add" (click)="addTab.emit()">
-    <app-icon name="plus" [size]="14" />
+    <app-icon name="plus" [size]="16" />
   </button>
 }

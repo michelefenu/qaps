@@ -28,7 +28,7 @@ const PROBLEMS = new Set(['failed', 'timed_out', 'disconnected', 'outcome_unknow
   template: `
     <label class="search">
       <span class="visually-hidden">Search history</span>
-      <app-icon name="search" [size]="14" />
+      <app-icon name="search" [size]="16" />
       <input
         appInput
         type="search"
@@ -65,7 +65,7 @@ const PROBLEMS = new Set(['failed', 'timed_out', 'disconnected', 'outcome_unknow
             <li class="entry">
               <div class="meta">
                 <span class="outcome" [class.problem]="problem(e)"
-                  ><app-icon [name]="icons[e.outcome]" [size]="12" /> {{ labels[e.outcome] }}</span
+                  ><app-icon [name]="icons[e.outcome]" [size]="16" /> {{ labels[e.outcome] }}</span
                 >
                 <time [attr.datetime]="iso(e.startedAtMs)">{{ when(e.startedAtMs) }}</time>
                 <span>{{ duration(e.durationMs) }}</span>
