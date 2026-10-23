@@ -127,11 +127,13 @@ pub async fn query_start(
     sessions: State<'_, Sessions>,
     queries: State<'_, Queries>,
     registry: State<'_, StreamRegistry>,
+    exports: State<'_, crate::export::Exports>,
     session_id: String,
     profile_id: String,
     sql: String,
     confirmed: Option<bool>,
     limits: Option<StreamLimits>,
+    export_id: Option<String>,
     on_event: Channel<StreamMessage>,
 ) -> Result<StartedQuery, AppError> {
     if sql.len() > MAX_SQL_BYTES {
@@ -168,10 +170,27 @@ pub async fn query_start(
             stop: stop_tx,
         },
     )?;
+    // Run to file (B28): the export opened by `export_csv_begin` receives the rows.
+    let export = match export_id {
+        Some(id) => match exports.take(&id).await {
+            Some(export) => Some(export),
+            None => {
+                queries.remove(&query_id);
+                return Err(AppError::validation(
+                    "export",
+                    "This export is no longer open",
+                ));
+            }
+        },
+        None => None,
+    };
     let limits = limits.unwrap_or_default().sanitized();
     let (stream_id, gate) = registry.register(limits.credits);
     let sink = match ChannelSink::start(stream_id, Some(query_id.clone()), on_event, gate, limits) {
-        Ok(sink) => sink,
+        Ok(sink) => match export {
+            Some(export) => sink.with_file(export),
+            None => sink,
+        },
         Err(_) => {
             queries.remove(&query_id);
             registry.remove(stream_id);

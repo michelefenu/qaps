@@ -1,0 +1,43 @@
+{
+  "comment": "CSV rules shared by the WebView export (copy-export.ts) and Rust's run-to-file writer (export/csv.rs), B28 / D024. Each case: cells (CellValue JSON) and the exact line.",
+  "rows": [
+    {
+      "cells": [{ "t": "null" }, { "t": "text", "v": "" }, { "t": "int", "v": 7 }],
+      "line": ",\"\",7\r\n"
+    },
+    {
+      "cells": [
+        { "t": "decimal", "v": "99999999999999999999999999999999999.999999999999999999999999999999" },
+        { "t": "bigIntStr", "v": "18446744073709551615" },
+        { "t": "float", "v": "1e-300" },
+        { "t": "dateTime", "v": { "raw": "2024-02-29 23:59:59.123456", "precision": 6 } },
+        { "t": "time", "v": { "raw": "-838:59:59.000000", "precision": 6 } },
+        { "t": "date", "v": "1000-01-01" },
+        { "t": "bit", "v": "1010000001" }
+      ],
+      "line": "99999999999999999999999999999999999.999999999999999999999999999999,18446744073709551615,1e-300,2024-02-29 23:59:59.123456,-838:59:59.000000,1000-01-01,1010000001\r\n"
+    },
+    {
+      "cells": [
+        { "t": "text", "v": "a,b" },
+        { "t": "text", "v": "say \"hi\"" },
+        { "t": "text", "v": "l1\nl2" },
+        { "t": "text", "v": "cr\r" },
+        { "t": "text", "v": " pad" },
+        { "t": "text", "v": "pad\t" },
+        { "t": "text", "v": " nbsp" },
+        { "t": "text", "v": "﻿bom" },
+        { "t": "text", "v": "Grüße 🪨 日本" }
+      ],
+      "line": "\"a,b\",\"say \"\"hi\"\"\",\"l1\nl2\",\"cr\r\",\" pad\",\"pad\t\",\" nbsp\",\"﻿bom\",Grüße 🪨 日本\r\n"
+    },
+    {
+      "cells": [
+        { "t": "json", "v": "{\"a\": [1, 2.5, \"x\"], \"n\": null}" },
+        { "t": "binary", "v": { "len": 3, "preview": "00FF10" } }
+      ],
+      "line": "\"{\"\"a\"\": [1, 2.5, \"\"x\"\"], \"\"n\"\": null}\",0x00FF10\r\n"
+    }
+  ],
+  "headers": [{ "names": ["id", "a,b", "", " x"], "line": "id,\"a,b\",,\" x\"\r\n" }]
+}

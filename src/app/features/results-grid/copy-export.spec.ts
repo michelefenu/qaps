@@ -1,6 +1,7 @@
 import { CellValue, ColumnInfo } from '../../core/ipc/cell-value';
 import { cellRaw, isPartial } from './cell-display';
 import { CHUNK_CHARS, csvHeader, csvRow, RowSource, toTsv, writeCsv } from './copy-export';
+import vectors from './csv-vectors.json';
 
 const col = (name: string): ColumnInfo => ({
   name,
@@ -96,3 +97,15 @@ describe('TSV', () => {
     ).toBe('1.10\tNULL\t\n"a\tb"\t"q"""\t7');
   });
 });
+
+describe('shared CSV vectors (B28: the Rust writer reads the same file)', () => {
+  it('writes every vector row and header exactly', () => {
+    for (const { cells, line } of vectors.rows) {
+      expect(csvRow(cells as CellValue[])).toBe(line);
+    }
+    for (const { names, line } of vectors.headers) {
+      expect(csvHeader(names.map((n) => col(n)))).toBe(line);
+    }
+  });
+});
+

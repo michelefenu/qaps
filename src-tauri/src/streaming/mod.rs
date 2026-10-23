@@ -204,6 +204,8 @@ pub enum StreamMessage {
         max_rows: u64,
         max_bytes: u64,
     },
+    /// Run to file (B28): rows written so far, every [`DISCARD_PROGRESS_ROWS`] rows.
+    ExportProgress { rows: u64, bytes: u64 },
     /// After each statement on a still-usable session: whether it holds an open
     /// transaction, from the server's status flags (B26).
     Transaction { open: bool },
@@ -235,7 +237,31 @@ pub enum StreamMessage {
         error: Option<AppError>,
         #[serde(skip_serializing_if = "Option::is_none")]
         cancel: Option<CancelSummary>,
+        /// Run to file (B28): what became of the file.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        export: Option<ExportOutcome>,
     },
+}
+
+/// Where a run-to-file result went (B28).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportOutcome {
+    pub file_name: String,
+    pub rows: u64,
+    pub bytes: u64,
+    /// The file was moved into place: only after the statement succeeded.
+    pub committed: bool,
+    /// Writing the file failed (disk full, permissions…).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<AppError>,
+}
+
+/// Run to file: the open export and what was written into it.
+struct FileTarget {
+    export: crate::export::Export,
+    sets: u32,
+    error: Option<AppError>,
 }
 
 /// What the terminal `ended` message said, for the caller (query history, B16).
@@ -447,6 +473,8 @@ pub struct ChannelSink<O: BatchOutput> {
     capped: bool,
     discarded: u64,
     warnings: u64,
+    file: Option<FileTarget>,
+    export_outcome: Option<ExportOutcome>,
     started_at: Instant,
     finished_ms: Option<u64>,
 }
@@ -483,9 +511,70 @@ impl<O: BatchOutput> ChannelSink<O> {
             capped: false,
             discarded: 0,
             warnings: 0,
+            file: None,
+            export_outcome: None,
             started_at: Instant::now(),
             finished_ms: None,
         })
+    }
+
+    /// Run to file (B28): rows go into `export` as CSV instead of over the channel, and
+    /// the result cap doesn't apply (the file is the point).
+    pub fn with_file(mut self, export: crate::export::Export) -> Self {
+        self.limits = self.limits.uncapped();
+        self.file = Some(FileTarget {
+            export,
+            sets: 0,
+            error: None,
+        });
+        self
+    }
+
+    pub fn writes_file(&self) -> bool {
+        self.file.is_some()
+    }
+
+    /// Ends a run to file: the file is moved into place only when `commit` (the
+    /// statement succeeded) and nothing failed while writing; otherwise it's removed.
+    pub async fn finish_file(&mut self, commit: bool) {
+        let Some(file) = self.file.take() else { return };
+        let (rows, file_name) = (self.rows, file.export.file_name());
+        let outcome = match (commit, file.error) {
+            (true, None) => match file.export.commit().await {
+                Ok(bytes) => ExportOutcome {
+                    file_name,
+                    rows,
+                    bytes,
+                    committed: true,
+                    error: None,
+                },
+                Err(error) => ExportOutcome {
+                    file_name,
+                    rows,
+                    bytes: 0,
+                    committed: false,
+                    error: Some(error),
+                },
+            },
+            (_, error) => {
+                let bytes = file.export.bytes();
+                file.export.discard().await;
+                ExportOutcome {
+                    file_name,
+                    rows,
+                    bytes,
+                    committed: false,
+                    error,
+                }
+            }
+        };
+        tracing::info!(
+            rows = outcome.rows,
+            bytes = outcome.bytes,
+            committed = outcome.committed,
+            "run to file finished"
+        );
+        self.export_outcome = Some(outcome);
     }
 
     pub fn drain_handle(&self) -> Drain {
@@ -548,6 +637,7 @@ impl<O: BatchOutput> ChannelSink<O> {
             elapsed_ms: summary.elapsed_ms,
             error,
             cancel,
+            export: self.export_outcome,
         });
         summary
     }
@@ -592,7 +682,30 @@ impl<O: BatchOutput> ChannelSink<O> {
 }
 
 impl<O: BatchOutput> RowSink for ChannelSink<O> {
+    fn full_values(&self) -> bool {
+        self.file.is_some()
+    }
+
     async fn columns(&mut self, columns: &[ColumnInfo]) -> Result<(), SinkClosed> {
+        if let Some(file) = self.file.as_mut()
+            && !columns.is_empty()
+            && file.error.is_none()
+        {
+            // Each result set with columns gets its header; sets are separated by an
+            // empty line.
+            let mut text = if file.sets > 0 {
+                "\r\n".to_owned()
+            } else {
+                String::new()
+            };
+            text.push_str(&crate::export::csv_header(
+                columns.iter().map(|c| c.name.as_str()),
+            ));
+            file.sets += 1;
+            if let Err(e) = file.export.write(&text).await {
+                file.error = Some(e);
+            }
+        }
         self.output.send(StreamMessage::Columns {
             result_index: self.result_index,
             columns: columns.to_vec(),
@@ -602,6 +715,23 @@ impl<O: BatchOutput> RowSink for ChannelSink<O> {
 
     async fn row(&mut self, row: Vec<CellValue>) -> Result<(), SinkClosed> {
         if self.drain.is_draining() {
+            return Ok(());
+        }
+        if let Some(file) = self.file.as_mut() {
+            if file.error.is_none() {
+                match file.export.write(&crate::export::csv_row(&row)).await {
+                    Ok(bytes) => self.bytes = bytes,
+                    // Stop writing, keep reading: the statement's own end still counts.
+                    Err(e) => file.error = Some(e),
+                }
+            }
+            self.rows += 1;
+            if self.rows.is_multiple_of(DISCARD_PROGRESS_ROWS) {
+                self.output.send(StreamMessage::ExportProgress {
+                    rows: self.rows,
+                    bytes: self.bytes,
+                })?;
+            }
             return Ok(());
         }
         if self.capped {

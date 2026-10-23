@@ -35,7 +35,8 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B23 | MariaDB compatibility tests | post-MVP | done | a60d151 |
 | B24 | Multiple result sets | post-MVP | done | 4371606 |
 | B25 | Visual tour of the real window | post-MVP | done | 4aae625 |
-| B27 | Quit safely | post-MVP | done | |
+| B27 | Quit safely | post-MVP | done | dbb6a74 |
+| B28 | Run to CSV file | post-MVP | todo | |
 | B26 | Open-transaction awareness | post-MVP | done | b03b22b |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.

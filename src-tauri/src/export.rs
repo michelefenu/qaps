@@ -16,11 +16,75 @@ use crate::errors::{AppError, ErrorCategory, Phase};
 /// Largest chunk accepted per write.
 pub const MAX_CHUNK_BYTES: usize = 4 * 1024 * 1024;
 
-struct Export {
+/// One open export: a hidden partial file, moved over the target on commit.
+pub struct Export {
     target: PathBuf,
     partial: PathBuf,
-    file: BufWriter<tokio::fs::File>,
+    /// `None` only while dropping: closed before the partial file is removed (Windows
+    /// can't delete an open file).
+    file: Option<BufWriter<tokio::fs::File>>,
     bytes: u64,
+}
+
+impl Export {
+    fn file(&mut self) -> &mut BufWriter<tokio::fs::File> {
+        self.file.as_mut().expect("open until dropped")
+    }
+
+    /// Appends `text`; returns the bytes written so far.
+    pub async fn write(&mut self, text: &str) -> Result<u64, AppError> {
+        self.file()
+            .write_all(text.as_bytes())
+            .await
+            .map_err(io_error)?;
+        self.bytes += text.len() as u64;
+        Ok(self.bytes)
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    /// The target's file name, for messages (not its directory).
+    pub fn file_name(&self) -> String {
+        self.target
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// Flushes, syncs and moves the file into place; returns its size. On failure the
+    /// partial file is removed.
+    pub async fn commit(mut self) -> Result<u64, AppError> {
+        let flushed = async {
+            self.file().flush().await?;
+            self.file().get_ref().sync_all().await?;
+            tokio::fs::rename(&self.partial, &self.target).await
+        }
+        .await;
+        match flushed {
+            Ok(()) => Ok(self.bytes),
+            Err(err) => {
+                discard(self).await;
+                Err(io_error(err))
+            }
+        }
+    }
+
+    /// Removes the partial file; the target is left as it was.
+    pub async fn discard(self) {
+        discard(self).await;
+    }
+}
+
+/// However an export ends (committed, discarded, or dropped unused because its query
+/// never ran), no partial file stays behind. After a commit the file was already renamed,
+/// so this removal fails harmlessly.
+impl Drop for Export {
+    fn drop(&mut self) {
+        drop(self.file.take());
+        let _ = std::fs::remove_file(&self.partial);
+    }
 }
 
 /// Open exports by backend-generated id (Tauri state).
@@ -40,7 +104,7 @@ impl Exports {
             Export {
                 target,
                 partial,
-                file: BufWriter::new(file),
+                file: Some(BufWriter::new(file)),
                 bytes: 0,
             },
         );
@@ -57,7 +121,7 @@ impl Exports {
         }
         let mut open = self.open.lock().await;
         let export = open.get_mut(id).ok_or_else(unknown)?;
-        if let Err(err) = export.file.write_all(chunk.as_bytes()).await {
+        if let Err(err) = export.file().write_all(chunk.as_bytes()).await {
             if let Some(export) = open.remove(id) {
                 discard(export).await;
             }
@@ -70,22 +134,18 @@ impl Exports {
     /// Ends the export: `commit` flushes and moves the file into place and returns its
     /// size; otherwise the partial file is deleted and the target is left untouched.
     pub async fn finish(&self, id: &str, commit: bool) -> Result<u64, AppError> {
-        let mut export = self.open.lock().await.remove(id).ok_or_else(unknown)?;
-        if !commit {
-            discard(export).await;
-            return Ok(0);
+        let export = self.take(id).await.ok_or_else(unknown)?;
+        if commit {
+            export.commit().await
+        } else {
+            export.discard().await;
+            Ok(0)
         }
-        let flushed = async {
-            export.file.flush().await?;
-            export.file.get_ref().sync_all().await?;
-            tokio::fs::rename(&export.partial, &export.target).await
-        }
-        .await;
-        if let Err(err) = flushed {
-            discard(export).await;
-            return Err(io_error(err));
-        }
-        Ok(export.bytes)
+    }
+
+    /// Hands the open export over, e.g. to a query that writes its rows into it (B28).
+    pub async fn take(&self, id: &str) -> Option<Export> {
+        self.open.lock().await.remove(id)
     }
 }
 
@@ -101,8 +161,8 @@ fn partial_path(target: &Path) -> Result<PathBuf, AppError> {
 }
 
 async fn discard(export: Export) {
-    drop(export.file);
-    let _ = tokio::fs::remove_file(&export.partial).await;
+    // Dropping closes the file and removes it (`Drop for Export`).
+    drop(export);
 }
 
 fn unknown() -> AppError {
@@ -114,6 +174,80 @@ fn io_error(err: io::Error) -> AppError {
     e.summary = "The export file could not be written".into();
     e.driver_message = Some(err.to_string());
     e
+}
+
+/// CSV text for a header line (B28): the same rules as the WebView's loaded-rows export
+/// (`copy-export.ts`, D024), checked against the shared `csv-vectors.json`.
+pub fn csv_header<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+    let mut line = names
+        .into_iter()
+        .map(csv_quote)
+        .collect::<Vec<_>>()
+        .join(",");
+    line.push_str("\r\n");
+    line
+}
+
+/// CSV text for one row: NULL is an empty field, the empty string `""`, values exact.
+pub fn csv_row(cells: &[crate::db::value_codec::CellValue]) -> String {
+    let mut line = String::new();
+    for (i, cell) in cells.iter().enumerate() {
+        if i > 0 {
+            line.push(',');
+        }
+        match raw(cell) {
+            None => {}
+            Some(v) if v.is_empty() => line.push_str("\"\""),
+            Some(v) => line.push_str(&csv_quote(&v)),
+        }
+    }
+    line.push_str("\r\n");
+    line
+}
+
+/// The value as the server sent it (`cellRaw` in the WebView); `None` = SQL NULL.
+fn raw(cell: &crate::db::value_codec::CellValue) -> Option<String> {
+    use crate::db::value_codec::CellValue as C;
+    Some(match cell {
+        C::Null => return None,
+        C::Int(n) => n.to_string(),
+        C::BigIntStr(s)
+        | C::Decimal(s)
+        | C::Float(s)
+        | C::Text(s)
+        | C::Date(s)
+        | C::Bit(s)
+        | C::Json(s) => s.clone(),
+        C::DateTime { raw, .. } | C::Time { raw, .. } => raw.clone(),
+        C::Binary { preview, .. } => format!("0x{preview}"),
+        C::Truncated { preview, .. } => preview.clone(),
+    })
+}
+
+/// Quotes a field holding a separator, quote, line break, or edge whitespace (as JS
+/// `trim()` sees it, so both writers agree byte for byte).
+fn csv_quote(value: &str) -> String {
+    let edge = value.starts_with(js_whitespace) || value.ends_with(js_whitespace);
+    if edge || value.contains([',', '"', '\r', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_owned()
+    }
+}
+
+/// ECMAScript WhiteSpace and LineTerminator (what `String.prototype.trim` removes).
+fn js_whitespace(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
 }
 
 /// A file name for the save dialog: no path separators or control characters.
@@ -199,6 +333,28 @@ mod tests {
         );
         exports.finish(&id, false).await.unwrap();
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn csv_matches_the_shared_vectors_byte_for_byte() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!(
+            "../../src/app/features/results-grid/csv-vectors.json"
+        ))
+        .unwrap();
+        for case in vectors["rows"].as_array().unwrap() {
+            let cells: Vec<crate::db::value_codec::CellValue> =
+                serde_json::from_value(case["cells"].clone()).unwrap();
+            assert_eq!(csv_row(&cells), case["line"].as_str().unwrap(), "{case}");
+        }
+        for case in vectors["headers"].as_array().unwrap() {
+            let names: Vec<&str> = case["names"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n.as_str().unwrap())
+                .collect();
+            assert_eq!(csv_header(names), case["line"].as_str().unwrap());
+        }
     }
 
     #[test]

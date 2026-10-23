@@ -23,7 +23,7 @@ const BINARY_CHARSET: u16 = 63;
 const MAX_FSP: u8 = 6;
 
 /// One decoded cell. Serialised as `{"t": "<tag>", "v": <payload>}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(tag = "t", content = "v", rename_all = "camelCase")]
 pub enum CellValue {
     Null,
@@ -249,6 +249,34 @@ pub fn decode_row(values: Vec<Value>, columns: &[ColumnInfo]) -> Vec<CellValue> 
         .zip(columns)
         .map(|(value, column)| decode(value, column))
         .collect()
+}
+
+/// Like [`decode_row`], but binary values (and any non-UTF-8 bytes) are kept in full
+/// rather than as a preview: for writing a result to a file (B28).
+pub fn decode_row_full(values: Vec<Value>, columns: &[ColumnInfo]) -> Vec<CellValue> {
+    values
+        .into_iter()
+        .zip(columns)
+        .map(|(value, column)| match value {
+            Value::Bytes(bytes)
+                if column.kind == ColumnKind::Binary || std::str::from_utf8(&bytes).is_err() =>
+            {
+                CellValue::Binary {
+                    len: bytes.len(),
+                    preview: hex(&bytes),
+                }
+            }
+            value => decode(value, column),
+        })
+        .collect()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02X}");
+    }
+    out
 }
 
 fn int_cell(n: i128) -> CellValue {

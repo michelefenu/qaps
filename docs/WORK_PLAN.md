@@ -353,3 +353,13 @@ Rules for every batch:
 
 **Verify:** closing with an unsaved tab asks first and Cancel keeps the app; a smoke failure still exits non-zero.
 
+## B28 — Run to CSV file (full results)
+**Depends on:** B15, B19
+- [ ] "Run to CSV file…" (toolbar + shortcut): pick the file first (save dialog in Rust), then the statement runs once and Rust streams every row into the file, without the result cap or the grid
+- [ ] Same CSV rules as the loaded-rows export (D024), byte for byte (shared test vectors)
+- [ ] Progress (rows written) and Stop; the file is moved into place only when the statement succeeded, otherwise the partial file is removed and the message says so
+- [ ] Protected-profile confirmation and history apply as for any run; nothing is re-run
+- [ ] Tests: Rust CSV writer vectors, MySQL test (large result to file, cancel removes it), frontend specs, e2e
+
+**Verify:** a 1M-row SELECT writes 1M rows with exact values while the UI stays responsive; Stop leaves no file.
+

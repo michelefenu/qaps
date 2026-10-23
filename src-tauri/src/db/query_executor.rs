@@ -16,7 +16,7 @@ use super::cancellation::{
 };
 use super::connection_manager::{ExclusiveOp, Health, Session};
 use super::statement::leading_keyword;
-use super::value_codec::{CellValue, ColumnInfo, decode_row};
+use super::value_codec::{CellValue, ColumnInfo, decode_row, decode_row_full};
 use crate::errors::{AppError, ErrorCategory, ErrorContext, Phase};
 use crate::streaming::{
     BatchOutput, CancelReason, CancelStatus, CancelSummary, ChannelSink, MAX_WARNINGS, Outcome,
@@ -53,6 +53,10 @@ pub trait RowSink {
     /// Start of a result set. Empty `columns` means a statement without rows (e.g. UPDATE).
     fn columns(&mut self, columns: &[ColumnInfo]) -> impl Future<Output = Result<(), SinkClosed>>;
     fn row(&mut self, row: Vec<CellValue>) -> impl Future<Output = Result<(), SinkClosed>>;
+    /// Whole values instead of previews (binary in full): a sink writing to a file (B28).
+    fn full_values(&self) -> bool {
+        false
+    }
     /// End of the current result set. `last_insert_id` is the server's value from the
     /// OK packet, when it reported one.
     fn result_end(
@@ -89,7 +93,13 @@ pub async fn stream_result<P: Protocol + Unpin>(
             .collect();
         sink.columns(&columns).await?;
         while let Some(row) = stream.try_next().await? {
-            sink.row(decode_row(row.unwrap(), &columns)).await?;
+            let values = row.unwrap();
+            let cells = if sink.full_values() {
+                decode_row_full(values, &columns)
+            } else {
+                decode_row(values, &columns)
+            };
+            sink.row(cells).await?;
         }
         drop(stream);
         // Read from the connection, which holds this set's terminating OK packet; the
@@ -288,6 +298,11 @@ where
                     });
                 }
             }
+            // Run to file (B28): the file is moved into place only after the statement
+            // succeeded; anything else removes it.
+            if sink.writes_file() {
+                sink.finish_file(outcome == Outcome::Succeeded).await;
+            }
             ((sink, outcome, error, summary), health)
         })
     });
@@ -318,6 +333,8 @@ where
                 elapsed_ms: summary.elapsed_ms,
                 error: Some(error),
                 cancel: None,
+                // A run to file never started: its partial file goes with the dropped sink.
+                export: None,
             });
             summary
         }
