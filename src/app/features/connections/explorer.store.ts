@@ -100,6 +100,18 @@ export class ExplorerStore {
     return load?.status === 'loaded' ? load.items.map((t) => t.name) : [];
   }
 
+  /** Loads table and view names for every known schema, for the explorer filter. */
+  async searchTables(profileId: string): Promise<void> {
+    const schemas = this.schemas()[profileId];
+    if (schemas?.status !== 'loaded') return;
+    await Promise.all(
+      schemas.items.map((schema) => {
+        const key = schemaKey(profileId, schema.name);
+        return this.tables()[key] ? Promise.resolve() : this.loadTables(profileId, schema.name);
+      }),
+    );
+  }
+
   /** Column names of `schema.table` for completion (B22); same rules as `tableNames`. */
   async columnNames(profileId: string, schema: string, table: string): Promise<string[]> {
     const key = tableKey(profileId, schema, table);

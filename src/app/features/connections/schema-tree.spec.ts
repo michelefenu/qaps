@@ -88,6 +88,9 @@ describe('SchemaTree', () => {
     ]);
     expect(items()[1].getAttribute('aria-level')).toBe('2');
     expect(items()[2].classList).toContain('muted');
+    const badge = items()[0].querySelector<HTMLElement>('.badge')!;
+    expect(badge.textContent).toContain('LOCAL');
+    expect(badge.querySelector('app-icon')).toBeNull();
 
     await key(items()[0], 'ArrowDown');
     expect(document.activeElement).toBe(items()[1]);
@@ -103,7 +106,7 @@ describe('SchemaTree', () => {
     expect(document.activeElement).toBe(items()[3]);
   });
 
-  it('opens a table or view on Enter or double-click; Space and click still expand (B29)', async () => {
+  it('opens a table or view on Enter or double-click; Space still expands (B29)', async () => {
     const { fixture, items, key } = await render(ipc);
     const opened: TableRef[] = [];
     fixture.componentInstance.openTable.subscribe((ref) => opened.push(ref));
@@ -119,6 +122,50 @@ describe('SchemaTree', () => {
     items()[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // a profile: nothing
     expect(opened[1]).toEqual({ profileId: 'p1', schema: 'app', table: 'v_orders' });
     expect(opened.length).toBe(2);
+  });
+
+  it('finds table and view names, keeping their connection and schema visible', async () => {
+    const { fixture, items, key, settle } = await render(ipc);
+    await key(items()[0], 'Enter');
+    fixture.componentRef.setInput('filter', 'orders');
+    await settle();
+    expect(items().map((item) => item.querySelector('.label')?.textContent?.trim())).toEqual([
+      'dev',
+      'app',
+      'Tables',
+      'orders',
+      'Views',
+      'v_orders',
+      'mysql',
+      'Tables',
+      'orders',
+      'Views',
+      'v_orders',
+    ]);
+
+    fixture.componentRef.setInput('filter', 'v_orders');
+    await settle();
+    expect(items().map((item) => item.querySelector('.label')?.textContent?.trim())).toEqual([
+      'dev',
+      'app',
+      'Views',
+      'v_orders',
+      'mysql',
+      'Views',
+      'v_orders',
+    ]);
+
+    fixture.componentRef.setInput('filter', 'app');
+    await settle();
+    expect(items().map((item) => item.querySelector('.label')?.textContent?.trim())).toEqual([
+      'dev',
+      'app',
+      'Tables',
+      'orders',
+      'Views',
+      'v_orders',
+      'mysql',
+    ]);
   });
 
   it('connects only from the plug button or Enter, and marks a live connection (D046)', async () => {
@@ -141,8 +188,11 @@ describe('SchemaTree', () => {
     expect(plug().getAttribute('aria-label')).toBe('Disconnect dev');
     expect(dot()).not.toBeNull();
     expect(items()[0].textContent).toContain(', connected');
-    // Clicking a connected row only collapses it.
+    // A row click selects without changing its expansion; its chevron changes expansion.
     items()[0].click();
+    await settle();
+    expect(items()[0].getAttribute('aria-expanded')).toBe('true');
+    items()[0].querySelector<HTMLButtonElement>('.twisty')!.click();
     await settle();
     expect(items()[0].getAttribute('aria-expanded')).toBe('false');
     expect(open).toHaveBeenCalledTimes(1);

@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   ElementRef,
+  effect,
   inject,
   input,
   output,
@@ -67,9 +68,10 @@ const target = (p: Profile) => ({ host: p.host, port: p.port, timeoutMs: p.conne
 
 /**
  * Connections and schema tree (WAI-ARIA tree, B11). One tab stop; arrows move,
- * Right/Left expand/collapse or go to child/parent, Home/End, Enter activates. On a
- * table or view, double-click or Enter opens its first rows instead (B29). A profile
- * connects only from its plug button or Enter, never on a click (D046).
+ * Right/Left expand/collapse or go to child/parent, Home/End, Enter activates. A row
+ * click selects; its chevron expands or collapses. On a table or view, double-click or
+ * Enter opens its first rows instead (B29). A profile connects only from its plug button
+ * or Enter, never on a click (D046).
  */
 @Component({
   selector: 'app-schema-tree',
@@ -84,7 +86,7 @@ export class SchemaTree {
   private readonly dialog = inject(AppDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  /** Filters profiles by name/host/user. */
+  /** Filters profiles by name/host/user and loaded table or view names. */
   readonly filter = input('');
   /** Double-click or Enter on a table or view (B29). */
   readonly openTable = output<TableRef>();
@@ -93,23 +95,32 @@ export class SchemaTree {
   private readonly closedGroups = signal<ReadonlySet<string>>(new Set());
   protected readonly notice = signal<string | null>(null);
 
+  private readonly loadTableSearch = effect(() => {
+    if (!this.filter().trim()) return;
+    const states = this.explorer.connectionState();
+    for (const p of this.connections.profiles()) {
+      if (states[p.id]?.status === 'connected') void this.explorer.searchTables(p.id);
+    }
+  });
+
   protected readonly rows = computed<Row[]>(() => {
     const q = this.filter().trim().toLowerCase();
-    const profiles = this.connections
-      .profiles()
-      .filter((p) => !q || `${p.name} ${p.host} ${p.username}`.toLowerCase().includes(q));
     const out: Row[] = [];
     const states = this.explorer.connectionState();
-    for (const p of profiles) {
+    for (const p of this.connections.profiles()) {
       const state = states[p.id];
-      const expanded = this.explorer.isExpanded(p.id);
+      const profileMatches =
+        !q || `${p.name} ${p.host} ${p.username}`.toLowerCase().includes(q);
+      const matchingSchemas = q ? this.matchingSchemas(p.id, q) : new Set<string>();
+      if (!profileMatches && matchingSchemas.size === 0) continue;
+      const expanded = this.explorer.isExpanded(p.id) || matchingSchemas.size > 0;
       out.push({
         key: p.id,
         parent: null,
         level: 1,
         kind: 'profile',
         label: p.name,
-        title: `${p.name} — ${p.username}@${p.host}:${p.port}`,
+        title: `${p.name} - ${p.username}@${p.host}:${p.port}`,
         icon: 'database',
         // D046: only a live connection has children; a click never connects.
         expandable: state?.status === 'connected',
@@ -130,7 +141,8 @@ export class SchemaTree {
             state.error,
           ),
         );
-      else if (state?.status === 'connected') this.schemaRows(out, p);
+      else if (state?.status === 'connected')
+        this.schemaRows(out, p, q, profileMatches, matchingSchemas);
     }
     return out;
   });
@@ -141,13 +153,34 @@ export class SchemaTree {
     return rows.some((r) => r.key === key) ? key : (rows[0]?.key ?? null);
   });
 
-  private schemaRows(out: Row[], p: Profile): void {
+  private matchingSchemas(profileId: string, q: string): ReadonlySet<string> {
+    const schemas = this.explorer.schemas()[profileId];
+    if (schemas?.status !== 'loaded') return new Set();
+    return new Set(
+      schemas.items.flatMap((schema) => {
+        const tables = this.explorer.tables()[schemaKey(profileId, schema.name)];
+        const matches = schema.name.toLowerCase().includes(q) ||
+          (tables?.status === 'loaded' &&
+            tables.items.some((table) => table.name.toLowerCase().includes(q)));
+        return matches ? [schema.name] : [];
+      }),
+    );
+  }
+
+  private schemaRows(
+    out: Row[],
+    p: Profile,
+    q: string,
+    profileMatches: boolean,
+    matchingSchemas: ReadonlySet<string>,
+  ): void {
     const load = this.explorer.schemas()[p.id];
     if (!this.statusRow(out, p, p.id, 2, load, 'No schemas visible to this account.')) return;
     if (load?.status !== 'loaded') return;
     for (const s of load.items) {
+      if (!profileMatches && !matchingSchemas.has(s.name)) continue;
       const key = schemaKey(p.id, s.name);
-      const expanded = this.explorer.isExpanded(key);
+      const expanded = this.explorer.isExpanded(key) || matchingSchemas.has(s.name);
       out.push({
         key,
         parent: p.id,
@@ -162,24 +195,27 @@ export class SchemaTree {
         profile: p,
         schema: s.name,
       });
-      if (expanded) this.tableRows(out, p, s.name, key);
+      if (expanded) this.tableRows(out, p, s.name, key, profileMatches ? '' : q);
     }
     if (load.truncated)
       out.push(this.status(p, p.id, 2, 'truncated', 'Only the first 5,000 schemas are listed.'));
   }
 
-  private tableRows(out: Row[], p: Profile, schema: string, parent: string): void {
+  private tableRows(out: Row[], p: Profile, schema: string, parent: string, q = ''): void {
     const load = this.explorer.tables()[parent];
     if (!this.statusRow(out, p, parent, 3, load, 'No tables or views.')) return;
     if (load?.status !== 'loaded') return;
+    const visible = q
+      ? load.items.filter((table) => table.name.toLowerCase().includes(q))
+      : load.items;
     const groups: [string, string, typeof load.items][] = [
-      ['tables', 'Tables', load.items.filter((t) => t.kind === 'table')],
-      ['views', 'Views', load.items.filter((t) => t.kind !== 'table')],
+      ['tables', 'Tables', visible.filter((t) => t.kind === 'table')],
+      ['views', 'Views', visible.filter((t) => t.kind !== 'table')],
     ];
     for (const [id, label, items] of groups) {
       if (items.length === 0) continue;
       const key = `${parent}\u0000#${id}`;
-      const expanded = !this.closedGroups().has(key);
+      const expanded = q !== '' || !this.closedGroups().has(key);
       out.push({
         key,
         parent,
@@ -302,8 +338,13 @@ export class SchemaTree {
 
   // ---- actions -----------------------------------------------------------------
 
-  protected async activate(row: Row): Promise<void> {
+  /** A row name click only moves the tree selection. */
+  protected select(row: Row): void {
     this.focusedKey.set(row.key);
+  }
+
+  /** The chevron action, also used by tree keyboard navigation. */
+  protected async toggle(row: Row): Promise<void> {
     switch (row.kind) {
       case 'profile':
         return this.toggleProfile(row.profile);
@@ -439,21 +480,21 @@ export class SchemaTree {
         move(rows.length - 1);
         break;
       case 'ArrowRight':
-        if (row.expandable && !row.expanded) void this.activate(row);
+        if (row.expandable && !row.expanded) void this.toggle(row);
         else if (row.expanded && rows[index + 1]?.parent === row.key) move(index + 1);
         break;
       case 'ArrowLeft':
-        if (row.expandable && row.expanded) void this.activate(row);
+        if (row.expandable && row.expanded) void this.toggle(row);
         else if (row.parent) this.focus(row.parent);
         break;
       case 'Enter':
         if (row.kind === 'table') this.open(row);
         else if (row.kind === 'profile' && !this.connected(row.profile))
           void this.toggleConnection(row.profile);
-        else void this.activate(row);
+        else void this.toggle(row);
         break;
       case ' ':
-        void this.activate(row);
+        void this.toggle(row);
         break;
       default:
         return;

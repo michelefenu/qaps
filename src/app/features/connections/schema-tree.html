@@ -8,23 +8,30 @@
       [class.error]="row.status === 'error'"
       [class.loading]="row.status === 'loading'"
       [attr.data-key]="row.key"
-      [attr.title]="row.title ?? (row.detail ? row.label + ' — ' + row.detail : row.label)"
+      [attr.title]="row.title ?? (row.detail ? row.label + ' - ' + row.detail : row.label)"
       [attr.aria-level]="row.level"
       [attr.aria-expanded]="row.expandable ? row.expanded : null"
       [attr.aria-disabled]="row.kind === 'status' && row.status !== 'error' ? true : null"
       [tabindex]="row.key === tabStop() ? 0 : -1"
       [style.--level]="row.level"
       [attr.aria-selected]="row.key === tabStop()"
-      (click)="activate(row)"
+      (click)="select(row)"
       (dblclick)="open(row)"
       (keydown)="onKeydown($event)"
       (focus)="focusedKey.set(row.key)"
     >
-      <span class="twisty" aria-hidden="true">
+      <button
+        class="twisty"
+        type="button"
+        tabindex="-1"
+        [attr.aria-label]="row.expanded ? 'Collapse ' + row.label : 'Expand ' + row.label"
+        [disabled]="!row.expandable"
+        (click)="$event.stopPropagation(); toggle(row)"
+      >
         @if (row.expandable) {
           <app-icon [name]="row.expanded ? 'chevronDown' : 'chevronRight'" [size]="16" />
         }
-      </span>
+      </button>
       @if (row.icon) {
         <span class="kind-icon">
           <app-icon [name]="row.icon" [size]="16" />
@@ -41,7 +48,7 @@
         <span class="detail">{{ row.detail }}</span>
       }
       @if (row.kind === 'profile') {
-        <app-env-badge class="badge" [env]="row.profile.environment" />
+        <app-env-badge class="badge" [env]="row.profile.environment" [compact]="true" />
       }
       <span class="actions">
         @switch (row.kind) {

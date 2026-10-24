@@ -3,11 +3,11 @@ import { Icon, IconName } from './icon';
 
 export type Environment = 'local' | 'development' | 'staging' | 'production';
 
-const ENVIRONMENTS: Record<Environment, { label: string; icon: IconName }> = {
-  local: { label: 'Local', icon: 'envLocal' },
-  development: { label: 'Development', icon: 'envDev' },
-  staging: { label: 'Staging', icon: 'envStaging' },
-  production: { label: 'Production', icon: 'envProd' },
+const ENVIRONMENTS: Record<Environment, { label: string; compactLabel: string; icon: IconName }> = {
+  local: { label: 'Local', compactLabel: 'LOCAL', icon: 'envLocal' },
+  development: { label: 'Development', compactLabel: 'DEV', icon: 'envDev' },
+  staging: { label: 'Staging', compactLabel: 'STAGE', icon: 'envStaging' },
+  production: { label: 'Production', compactLabel: 'PROD', icon: 'envProd' },
 };
 
 /** Environment identity: text + icon + colour, never colour alone (UX_SPEC §1). */
@@ -15,9 +15,18 @@ const ENVIRONMENTS: Record<Environment, { label: string; icon: IconName }> = {
   selector: 'app-env-badge',
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class]': "'env env-' + env()", '[class.env-strong]': 'strong()' },
-  template: `<app-icon [name]="meta().icon" [size]="16" />
-    <span class="env-label">{{ meta().label }}</span>
+  host: {
+    '[class]': "'env env-' + env()",
+    '[class.env-strong]': 'strong()',
+    '[class.env-compact]': 'compact()',
+  },
+  template: `@if (compact()) {
+      <span class="env-label">{{ meta().compactLabel }}</span>
+      <span class="visually-hidden">{{ meta().label }}</span>
+    } @else {
+      <app-icon [name]="meta().icon" [size]="16" />
+      <span class="env-label">{{ meta().label }}</span>
+    }
     @if (name(); as n) {
       <span class="env-sep" aria-hidden="true">•</span><span class="env-name">{{ n }}</span>
     }`,
@@ -38,6 +47,10 @@ const ENVIRONMENTS: Record<Environment, { label: string; icon: IconName }> = {
     :host(.env-strong) {
       background: var(--env-colour);
       color: var(--env-text);
+    }
+    :host(.env-compact) {
+      gap: 0;
+      padding: 0 4px;
     }
     .env-label {
       text-transform: uppercase;
@@ -63,6 +76,8 @@ const ENVIRONMENTS: Record<Environment, { label: string; icon: IconName }> = {
 export class EnvBadge {
   readonly env = input.required<Environment>();
   readonly name = input<string>();
+  /** Compact text marker for dense views, with the full name kept for assistive technology. */
+  readonly compact = input(false);
   /** Filled style; production always uses it so the warning stays loud. */
   readonly filled = input(false);
   protected readonly meta = computed(() => ENVIRONMENTS[this.env()]);

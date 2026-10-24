@@ -101,8 +101,8 @@ const ORDER = [...VIEWS, ...ACTIONS].map((i) => i.id);
       &[aria-pressed='true']::before {
         content: '';
         position: absolute;
-        top: 6px;
-        bottom: 6px;
+        top: 0;
+        bottom: 0;
         left: -4px;
         width: 2px;
         border-radius: 1px;

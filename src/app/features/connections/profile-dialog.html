@@ -114,7 +114,7 @@
           autocomplete="new-password"
           [disabled]="form().passwordStorage === 'none'"
           [placeholder]="
-            existing && form().passwordStorage !== 'none' ? 'Saved — leave empty to keep' : ''
+            existing && form().passwordStorage !== 'none' ? 'Saved - leave empty to keep' : ''
           "
           [ngModel]="password()"
           (ngModelChange)="password.set($event)"

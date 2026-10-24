@@ -322,7 +322,7 @@
                         <dt>State</dt>
                         <dd>{{ phaseLabels[run.phase] }}</dd>
                         <dt>Query id</dt>
-                        <dd class="mono">{{ run.queryId ?? '—' }}</dd>
+                        <dd class="mono">{{ run.queryId ?? '-' }}</dd>
                         <dt>Elapsed</dt>
                         <dd class="mono">{{ elapsed() }}</dd>
                         <dt>Rows received</dt>
@@ -400,7 +400,7 @@
     }
     <span class="spacer"></span>
     @if (browserPreview) {
-      <span>Browser preview — no backend</span>
+      <span>Browser preview: no backend</span>
     } @else if (version(); as v) {
       <span data-testid="backend-version">{{ v.name }} {{ v.version }}</span>
     } @else if (backendError(); as e) {
