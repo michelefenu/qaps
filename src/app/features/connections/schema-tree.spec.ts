@@ -120,7 +120,7 @@ describe('SchemaTree', () => {
     expect(items()[3].getAttribute('aria-expanded')).toBe('true');
     items()[6].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // v_orders
     items()[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // a profile: nothing
-    expect(opened[1]).toEqual({ profileId: 'p1', schema: 'app', table: 'v_orders' });
+    expect(opened[1]).toEqual({ profileId: 'p1', schema: 'app', table: 'v_orders', kind: 'view' });
     expect(opened.length).toBe(2);
   });
 

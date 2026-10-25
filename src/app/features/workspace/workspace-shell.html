@@ -37,7 +37,7 @@
         [attr.aria-label]="sidebarView() === 'connections' ? 'Connections' : 'History'"
       >
         @if (sidebarView() === 'connections') {
-          <app-connection-sidebar (openTable)="previewTable($event)" />
+          <app-connection-sidebar (openTable)="openTable($event)" />
         } @else {
           <app-query-history />
         }
@@ -112,172 +112,196 @@
         @if (currentTab(); as tab) {
           <section
             class="editor-pane"
+            [class.fill]="tab.table?.mode === 'structure'"
             data-region
             tabindex="-1"
             role="tabpanel"
             [id]="'query-panel-' + tab.id"
             [attr.aria-labelledby]="'query-tab-' + tab.id"
-            [style.flex-basis.%]="prefs().editorFraction * 100"
+            [style.flex-basis.%]="tab.table ? null : prefs().editorFraction * 100"
           >
-            <div class="toolbar" role="toolbar" aria-label="Query actions">
-              @if (running()) {
-                <!-- Run becomes Stop while a statement is in flight (PRODUCT_SPEC §5). -->
-                <button
-                  appButton
-                  variant="danger"
-                  class="run-toggle"
-                  [disabled]="
-                    currentRun()?.phase === 'connecting' ||
-                    currentRun()?.phase === 'cancellation_requested'
-                  "
-                  (click)="stop()"
-                >
-                  <app-icon name="stop" [size]="16" />
-                  {{ currentRun()?.phase === 'cancellation_requested' ? 'Stopping…' : 'Stop' }}
-                </button>
-              } @else {
-                <button
-                  appButton
-                  variant="primary"
-                  class="run-toggle"
-                  [disabled]="needsReconnect()"
-                  [title]="
-                    needsReconnect()
-                      ? 'Reconnect first: the previous connection was discarded'
-                      : 'Run the selection, or the whole editor'
-                  "
-                  (click)="runFromToolbar()"
-                >
-                  <app-icon name="play" [size]="16" /> Run
-                  <span class="kbd">{{ modKey }}+Enter</span>
-                </button>
-                <button
-                  appButton
-                  [disabled]="needsReconnect()"
-                  [title]="
-                    'Run and write every row to a CSV file, without the result limit (' +
-                    modKey +
-                    '+Shift+Enter)'
-                  "
-                  (click)="runFromToolbar(true)"
-                >
-                  Run to CSV file…
-                </button>
-                @if (needsReconnect() || reconnecting() === tab.id) {
+            @if (tab.table; as table) {
+              <!-- D047: a table tab has no editor and no query toolbar. -->
+              <app-table-tab
+                [profileId]="tab.profileId!"
+                [state]="table"
+                [running]="running()"
+                (modeChange)="queryTabs.setTableMode(tab.id, $event)"
+                (reloadData)="loadTableData()"
+                (stop)="stop()"
+                (openSql)="openSqlTab($event)"
+              />
+            } @else {
+              <div class="toolbar" role="toolbar" aria-label="Query actions">
+                @if (running()) {
+                  <!-- Run becomes Stop while a statement is in flight (PRODUCT_SPEC §5). -->
                   <button
                     appButton
-                    class="reconnect"
-                    [disabled]="reconnecting() !== null"
-                    (click)="reconnect()"
+                    variant="danger"
+                    class="run-toggle"
+                    [disabled]="
+                      currentRun()?.phase === 'connecting' ||
+                      currentRun()?.phase === 'cancellation_requested'
+                    "
+                    (click)="stop()"
                   >
-                    <app-icon name="refresh" [size]="16" />
-                    {{ reconnecting() === tab.id ? 'Reconnecting…' : 'Reconnect' }}
+                    <app-icon name="stop" [size]="16" />
+                    {{ currentRun()?.phase === 'cancellation_requested' ? 'Stopping…' : 'Stop' }}
+                  </button>
+                } @else {
+                  <button
+                    appButton
+                    variant="primary"
+                    class="run-toggle"
+                    [disabled]="needsReconnect()"
+                    [title]="
+                      needsReconnect()
+                        ? 'Reconnect first: the previous connection was discarded'
+                        : 'Run the selection, or the whole editor'
+                    "
+                    (click)="runFromToolbar()"
+                  >
+                    <app-icon name="play" [size]="16" /> Run
+                    <span class="kbd">{{ modKey }}+Enter</span>
+                  </button>
+                  <button
+                    appButton
+                    [disabled]="needsReconnect()"
+                    [title]="
+                      'Run and write every row to a CSV file, without the result limit (' +
+                      modKey +
+                      '+Shift+Enter)'
+                    "
+                    (click)="runFromToolbar(true)"
+                  >
+                    Run to CSV file…
+                  </button>
+                  @if (needsReconnect() || reconnecting() === tab.id) {
+                    <button
+                      appButton
+                      class="reconnect"
+                      [disabled]="reconnecting() !== null"
+                      (click)="reconnect()"
+                    >
+                      <app-icon name="refresh" [size]="16" />
+                      {{ reconnecting() === tab.id ? 'Reconnecting…' : 'Reconnect' }}
+                    </button>
+                  }
+                }
+                <!-- B31: connection, then schema, side by side; Run without a connection leads here. -->
+                <label class="schema context">
+                  <span class="label">Connection</span>
+                  <select
+                    #connectionSelect
+                    appSelect
+                    aria-label="Connection for this tab"
+                    [class.needs-connection]="!tabProfile()"
+                    [disabled]="running()"
+                    [value]="tab.profileId ?? ''"
+                    (change)="bindProfile($any($event.target).value, $any($event.target))"
+                  >
+                    <option value="">Choose a connection…</option>
+                    @for (p of connections.profiles(); track p.id) {
+                      <option [value]="p.id" [selected]="p.id === tab.profileId">
+                        {{ p.name }}
+                      </option>
+                    }
+                  </select>
+                </label>
+                @if (tabProfile(); as p) {
+                  <app-env-badge [env]="p.environment" />
+                }
+                <label class="schema">
+                  <span class="label">Schema</span>
+                  <!-- B21: switches the tab's session between statements; never runs the editor. -->
+                  <select
+                    appSelect
+                    aria-label="Schema for this tab"
+                    [disabled]="!tabProfile() || running() || needsReconnect()"
+                    (focus)="loadSchemas()"
+                    (mousedown)="loadSchemas()"
+                    (change)="chooseSchema($any($event.target).value)"
+                  >
+                    @if (!tab.schema) {
+                      <option value="" selected>{{ defaultSchemaLabel() }}</option>
+                    }
+                    @for (name of schemaOptions(); track name) {
+                      <option [value]="name" [selected]="name === tab.schema">{{ name }}</option>
+                    }
+                    @if (schemaLoad().status === 'loading') {
+                      <option disabled>Loading schemas…</option>
+                    }
+                  </select>
+                </label>
+                @if (schemaLoad().status === 'error') {
+                  <button
+                    appButton
+                    size="sm"
+                    variant="ghost"
+                    class="schema-retry"
+                    [attr.aria-label]="'Couldn\'t list schemas: ' + schemaErrorTitle() + '. Retry'"
+                    [title]="'Couldn\'t list schemas: ' + schemaErrorTitle() + '. Click to retry'"
+                    [disabled]="running()"
+                    (click)="retrySchemas()"
+                  >
+                    <app-icon name="alert" [size]="16" />
                   </button>
                 }
-              }
-              <!-- B31: connection, then schema, side by side; Run without a connection leads here. -->
-              <label class="schema context">
-                <span class="label">Connection</span>
-                <select
-                  #connectionSelect
-                  appSelect
-                  aria-label="Connection for this tab"
-                  [class.needs-connection]="!tabProfile()"
-                  [disabled]="running()"
-                  [value]="tab.profileId ?? ''"
-                  (change)="bindProfile($any($event.target).value, $any($event.target))"
-                >
-                  <option value="">Choose a connection…</option>
-                  @for (p of connections.profiles(); track p.id) {
-                    <option [value]="p.id" [selected]="p.id === tab.profileId">{{ p.name }}</option>
-                  }
-                </select>
-              </label>
-              @if (tabProfile(); as p) {
-                <app-env-badge [env]="p.environment" />
-              }
-              <label class="schema">
-                <span class="label">Schema</span>
-                <!-- B21: switches the tab's session between statements; never runs the editor. -->
-                <select
-                  appSelect
-                  aria-label="Schema for this tab"
-                  [disabled]="!tabProfile() || running() || needsReconnect()"
-                  (focus)="loadSchemas()"
-                  (mousedown)="loadSchemas()"
-                  (change)="chooseSchema($any($event.target).value)"
-                >
-                  @if (!tab.schema) {
-                    <option value="" selected>{{ defaultSchemaLabel() }}</option>
-                  }
-                  @for (name of schemaOptions(); track name) {
-                    <option [value]="name" [selected]="name === tab.schema">{{ name }}</option>
-                  }
-                  @if (schemaLoad().status === 'loading') {
-                    <option disabled>Loading schemas…</option>
-                  }
-                </select>
-              </label>
-              @if (schemaLoad().status === 'error') {
-                <button
-                  appButton
-                  size="sm"
-                  variant="ghost"
-                  class="schema-retry"
-                  [attr.aria-label]="'Couldn\'t list schemas: ' + schemaErrorTitle() + '. Retry'"
-                  [title]="'Couldn\'t list schemas: ' + schemaErrorTitle() + '. Click to retry'"
-                  [disabled]="running()"
-                  (click)="retrySchemas()"
-                >
-                  <app-icon name="alert" [size]="16" />
-                </button>
-              }
-              @if (tab.inTransaction) {
-                <!-- B26: text + icon; changes are announced by the shell, once. -->
-                <span class="tx-badge" title="COMMIT or ROLLBACK to end it">
-                  <app-icon name="alert" [size]="16" /> Transaction open
-                </span>
-              }
-              <span class="spacer"></span>
-              @if (connections.profiles().length === 0) {
-                <!-- The outlined select says the rest; with no profiles it has nothing to offer. -->
-                <span class="hint">Add a connection in the sidebar</span>
-              }
-              @if (currentRun(); as run) {
-                @if (run.phase !== 'idle') {
-                  <!-- Announced by the shell's live region, not here (once per state). -->
-                  <span class="phase" [attr.data-phase]="run.phase">
-                    <app-icon [name]="phaseIcons[run.phase]" [size]="16" />
-                    {{ phaseLabels[run.phase] }}
+                @if (tab.inTransaction) {
+                  <!-- B26: text + icon; changes are announced by the shell, once. -->
+                  <span class="tx-badge" title="COMMIT or ROLLBACK to end it">
+                    <app-icon name="alert" [size]="16" /> Transaction open
                   </span>
                 }
-              }
-              <span class="elapsed" aria-label="Elapsed time">{{ elapsed() }}</span>
-            </div>
-            <app-sql-editor
-              class="editor"
-              [initialDoc]="tab.text"
-              [names]="completionNames()"
-              (docChange)="onTextChange($event)"
-              (save)="saveDraft()"
-              (run)="run($event)"
-              (runToFile)="run($event, true)"
-            />
+                <span class="spacer"></span>
+                @if (connections.profiles().length === 0) {
+                  <!-- The outlined select says the rest; with no profiles it has nothing to offer. -->
+                  <span class="hint">Add a connection in the sidebar</span>
+                }
+                @if (currentRun(); as run) {
+                  @if (run.phase !== 'idle') {
+                    <!-- Announced by the shell's live region, not here (once per state). -->
+                    <span class="phase" [attr.data-phase]="run.phase">
+                      <app-icon [name]="phaseIcons[run.phase]" [size]="16" />
+                      {{ phaseLabels[run.phase] }}
+                    </span>
+                  }
+                }
+                <span class="elapsed" aria-label="Elapsed time">{{ elapsed() }}</span>
+              </div>
+              <app-sql-editor
+                class="editor"
+                [initialDoc]="tab.text"
+                [names]="completionNames()"
+                (docChange)="onTextChange($event)"
+                (save)="saveDraft()"
+                (run)="run($event)"
+                (runToFile)="run($event, true)"
+              />
+            }
           </section>
 
-          <app-splitter
-            orientation="vertical"
-            label="Resize editor and results"
-            [value]="prefs().editorFraction"
-            [min]="limits.EDITOR_FRACTION_MIN"
-            [max]="limits.EDITOR_FRACTION_MAX"
-            [step]="0.05"
-            [pxPerUnit]="splitHeight()"
-            (valueChange)="resizeEditor($event)"
-            (resetSize)="resizeEditor(0.45)"
-          />
+          @if (!tab.table) {
+            <app-splitter
+              orientation="vertical"
+              label="Resize editor and results"
+              [value]="prefs().editorFraction"
+              [min]="limits.EDITOR_FRACTION_MIN"
+              [max]="limits.EDITOR_FRACTION_MAX"
+              [step]="0.05"
+              [pxPerUnit]="splitHeight()"
+              (valueChange)="resizeEditor($event)"
+              (resetSize)="resizeEditor(0.45)"
+            />
+          }
 
-          <section class="results-pane" data-region tabindex="-1" aria-label="Results">
+          <section
+            class="results-pane"
+            [class.off]="tab.table?.mode === 'structure'"
+            data-region
+            tabindex="-1"
+            aria-label="Results"
+          >
             <app-tab-strip
               label="Result views"
               idPrefix="result"

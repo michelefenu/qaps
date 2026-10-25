@@ -376,6 +376,17 @@ Rules for every batch:
 **Verify:** a double-click on a table shows its first 1,000 rows in a new tab, and the tab you were editing keeps its text.
 - Passed 2026-10-23 through specs only (frontend 182/182). Not tried by hand in the window: the terminal can't double-click.
 
+## B32 — Table tab (Data | Structure)
+**Depends on:** B29, B31
+- [x] Review of the first table-workspace attempt (uncommitted): layout overlapped the results, query toolbar left on a table tab, extra click for data, `DEFAULT new` unquoted and column comments dropped on Edit, tabs duplicated and kept in reload recovery. Frontend redone; backend `table_details` kept (D047)
+- [x] Table tab: its own bar (`schema.table · engine`, Data | Structure, Open in SQL editor, Refresh/Stop), no query toolbar or editor; one tab per table; first 1,000 rows on open; table icon in the tab strip; not a draft and not in reload recovery; closed when its profile is deleted
+- [x] Structure: columns, indexes, foreign keys and a collapsible `CREATE TABLE` with Copy, on one scrolling page; reloaded when the tab is shown again. Views: columns only, no actions
+- [x] Add/Edit/Drop open the ALTER in a new SQL tab on the same connection and schema; Edit uses the column's line from `SHOW CREATE TABLE`
+- [x] Tests: `table-tab` spec (SQL helpers, Edit keeps the comment, views), store (dedupe, mode), shell (open runs the preview, no toolbar, reopen selects); Rust `table_details` integration test (composite PK/FK, unique, comment) on MySQL and MariaDB
+
+**Verify:** double-click a table shows its rows with no query toolbar; Structure fits and scrolls on its own; Edit opens a correct MODIFY in a SQL tab; double-click again re-selects the tab.
+- Passed 2026-10-25: frontend 201/201, lint, typecheck and format clean; Rust clippy/fmt clean, 89 unit, `mysql_explorer` 5/5 on MySQL 8.4 and MariaDB. Browser preview in Chrome with a mocked backend (light and dark): rows full height, Structure, Edit `note` → `MODIFY COLUMN … COMMENT 'internal'` on Local dev/app, re-open selects the same tab, view read-only. Not checked in the Tauri window with a real ALTER.
+
 ## B31 — Query toolbar guidance
 **Depends on:** B21, B30
 - [x] Schemas load when the tab gets a connection (not on select focus); no double load while one is in flight

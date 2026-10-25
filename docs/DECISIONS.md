@@ -561,3 +561,12 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - A disconnected profile is not expandable. Click, Space and ArrowRight do nothing on it. Enter, the tree's default action, connects it, so keyboard users don't need the button (tree buttons are `tabindex=-1`). A connected profile expands and collapses as before.
   - A live connection shows an 8 px dot on the database icon, using the new `--success` token (`#2e8540` light, `#5fcf75` dark, ≥3:1 on the sidebar). The plug state and a visually hidden ", connected" make sure colour is never the only signal.
 - Checked in the browser preview (UI gallery tree). Frontend 193/193.
+
+## 2026-10-25 · D047 · Table tab: Data | Structure, changes as ALTER in the editor (B32)
+- **Problem (owner):** a first attempt put a table "workspace" inside a query tab: five sub-tabs, inline forms that generated ALTER, a "Load data" step and the query toolbar still shown. The layout broke (the columns drew over the results), and the generated SQL was wrong (`DEFAULT new` unquoted; Edit rebuilt a column from type/null/default and dropped its `COMMENT`, charset and `ON UPDATE`). The owner wants one obvious way to do each thing and no confusion between table tabs and SQL tabs.
+- **Chosen with the owner:**
+  - A table tab is its own kind of tab (table icon): a bar with `schema.table`, Data | Structure and Refresh, and no Connection/Schema/Run toolbar or editor. One per table; double-click or Enter in the tree selects it if open, else opens it on Data with the first 1,000 rows (B29 behaviour kept).
+  - Structure is read-only: columns, indexes, outgoing foreign keys, `CREATE TABLE`. Add/Edit/Drop open the ALTER in a new **SQL tab**, run with Run like any statement (protected-profile confirmation, no retries, `outcome_unknown` unchanged). Edit is `MODIFY COLUMN` + the column's line from `SHOW CREATE TABLE`, so nothing is lost; renaming is the user's edit to `CHANGE`.
+  - **Why no forms:** a column definition has many parts (charset, generated, `ON UPDATE`, invisible, SRID…); a form that covers them all is a visual designer, which stays a non-goal. The editor already runs SQL safely, so it is the only place that does.
+- Views open the same tab, with Data and their columns only. Table tabs are not drafts and are not restored after a reload or restart. Reverse foreign keys are not listed.
+- Backend kept from the first attempt: `explorer_table_details` on the metadata session (bounded `information_schema` reads plus `SHOW CREATE TABLE`).

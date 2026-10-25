@@ -11,7 +11,9 @@ use tauri::State;
 
 use super::profiles::{account, blocking, resolve_password};
 use crate::db::connection_manager::{self, ControlTarget, ServerFacts, Session, Sessions};
-use crate::db::metadata::{self, ColumnMeta, Explorer, Listing, SchemaInfo, TableInfo};
+use crate::db::metadata::{
+    self, ColumnMeta, Explorer, Listing, SchemaInfo, TableDetails, TableInfo,
+};
 use std::time::Duration;
 
 use mysql_async::prelude::Queryable;
@@ -131,6 +133,20 @@ pub async fn explorer_columns(
     explorer
         .read(&profile_id, move |c| {
             Box::pin(async move { metadata::columns(c, &schema, &table).await })
+        })
+        .await
+}
+
+#[tauri::command]
+pub async fn explorer_table_details(
+    explorer: State<'_, Explorer>,
+    profile_id: String,
+    schema: String,
+    table: String,
+) -> Result<TableDetails, AppError> {
+    explorer
+        .read(&profile_id, move |c| {
+            Box::pin(async move { metadata::table_details(c, &schema, &table).await })
         })
         .await
 }

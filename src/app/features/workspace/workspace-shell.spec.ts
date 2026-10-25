@@ -611,15 +611,20 @@ describe('WorkspaceShell', () => {
     expect(w.panel()).toContain('1,000,000 rows written to big.csv');
   });
 
-  it('previews a table from the tree in a new tab, on its connection and schema (B29)', async () => {
+  it('opens a table from the tree in a table tab, with its first rows (B29, D047)', async () => {
     const w = await workspace();
+    sessionIpc.tableDetails = vi.fn(async () => {
+      throw { category: 'connection', phase: 'receive', summary: 'not in this test' };
+    });
     w.type('SELECT 1 -- my own work');
     const sidebar = w.fixture.debugElement.query(By.directive(ConnectionSidebar));
-    (sidebar.componentInstance as ConnectionSidebar).openTable.emit({
-      profileId: 'p1',
-      schema: 'app',
-      table: 'orders',
-    });
+    const open = () =>
+      (sidebar.componentInstance as ConnectionSidebar).openTable.emit({
+        profileId: 'p1',
+        schema: 'app',
+        table: 'orders',
+      });
+    open();
     await w.settle();
     const sql = 'SELECT * FROM `app`.`orders` LIMIT 1000';
     expect(w.sessionOpen).toHaveBeenCalledExactlyOnceWith('p1', null, 'app');
@@ -632,11 +637,27 @@ describe('WorkspaceShell', () => {
       expect.anything(),
       undefined,
     );
-    const tabs = TestBed.inject(QueryTabsStore).tabs();
-    expect(tabs.length).toBe(3);
-    expect(tabs[2].text).toBe(sql);
-    expect(tabs[1].text).toBe('SELECT 1 -- my own work');
-    expect(TestBed.inject(QueryTabsStore).selectedId()).toBe(tabs[2].id);
+    const store = TestBed.inject(QueryTabsStore);
+    expect(store.tabs().length).toBe(3);
+    expect(store.tabs()[2]).toMatchObject({
+      profileId: 'p1',
+      text: '',
+      table: { schema: 'app', table: 'orders', mode: 'data' },
+    });
+    expect(store.tabs()[1].text).toBe('SELECT 1 -- my own work');
+    expect(store.selectedId()).toBe(store.tabs()[2].id);
+    // No query toolbar or editor; the table's own bar instead.
+    expect(w.el.querySelector('app-sql-editor')).toBeNull();
+    expect(w.el.querySelector('[aria-label="Connection for this tab"]')).toBeNull();
+    expect(w.el.querySelector('app-table-tab')).not.toBeNull();
+
+    // Opening it again selects the same tab and doesn't run again.
+    store.select(store.tabs()[1].id);
+    open();
+    await w.settle();
+    expect(store.tabs().length).toBe(3);
+    expect(store.selectedId()).toBe(store.tabs()[2].id);
+    expect(w.start).toHaveBeenCalledTimes(1);
   });
 
   it('switches the sidebar between connections and history', async () => {

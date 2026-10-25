@@ -72,9 +72,11 @@ async fn explorer_lists_schemas_tables_views_and_columns() {
         })
         .await
         .unwrap();
+    // `zz_` tables belong to the table-details test, which may run alongside.
     let kinds: Vec<_> = tables
         .items
         .iter()
+        .filter(|t| !t.name.starts_with("zz_"))
         .map(|t| (t.name.as_str(), t.kind))
         .collect();
     assert_eq!(
@@ -140,6 +142,74 @@ async fn explorer_lists_schemas_tables_views_and_columns() {
         .await
         .unwrap_err();
     assert_eq!(err.reason, Some("not_connected"));
+}
+
+#[tokio::test]
+async fn table_details_group_indexes_and_foreign_keys_and_keep_the_server_ddl() {
+    let Some((opts, profile, pw)) = target() else {
+        return;
+    };
+    let mut setup = Conn::new(opts).await.expect("connect");
+    setup
+        .query_drop(
+            "DROP TABLE IF EXISTS zz_details_child, zz_details_parent; \
+             CREATE TABLE zz_details_parent (a INT NOT NULL, b INT NOT NULL, PRIMARY KEY (a, b)); \
+             CREATE TABLE zz_details_child ( \
+               id INT NOT NULL PRIMARY KEY, pa INT NOT NULL, pb INT NOT NULL, \
+               note VARCHAR(20) NULL COMMENT 'keep me', \
+               UNIQUE KEY uq_note (note), KEY idx_pair (pb, pa), \
+               CONSTRAINT fk_pair FOREIGN KEY (pa, pb) REFERENCES zz_details_parent (a, b) \
+                 ON DELETE CASCADE)",
+        )
+        .await
+        .expect("create tables");
+
+    let explorer = Explorer::default();
+    explorer
+        .open("p1", &profile, Some(&pw))
+        .await
+        .expect("open");
+    let d = explorer
+        .read("p1", |c| {
+            Box::pin(
+                async move { metadata::table_details(c, "qaps_test", "zz_details_child").await },
+            )
+        })
+        .await
+        .unwrap();
+    setup
+        .query_drop("DROP TABLE zz_details_child, zz_details_parent")
+        .await
+        .unwrap();
+
+    assert_eq!(d.engine.as_deref(), Some("InnoDB"));
+    assert_eq!(d.columns.items.len(), 4);
+    let indexes: Vec<_> = d
+        .indexes
+        .iter()
+        .map(|i| (i.name.as_str(), i.primary, i.unique, i.columns.join(",")))
+        .collect();
+    // The foreign key's own index may or may not exist (MySQL reuses `idx_pair` only when
+    // its columns lead), so only the declared ones are checked.
+    for expected in [
+        ("PRIMARY", true, true, "id".to_owned()),
+        ("idx_pair", false, false, "pb,pa".to_owned()),
+        ("uq_note", false, true, "note".to_owned()),
+    ] {
+        assert!(indexes.contains(&expected), "{expected:?} in {indexes:?}");
+    }
+    assert_eq!(d.foreign_keys.len(), 1);
+    let fk = &d.foreign_keys[0];
+    assert_eq!(fk.name, "fk_pair");
+    assert_eq!(fk.columns, ["pa", "pb"]);
+    assert_eq!(fk.referenced_table, "zz_details_parent");
+    assert_eq!(fk.referenced_columns, ["a", "b"]);
+    assert_eq!(fk.on_delete, "CASCADE");
+    assert!(
+        d.create_sql.contains("COMMENT 'keep me'"),
+        "{}",
+        d.create_sql
+    );
 }
 
 #[tokio::test]

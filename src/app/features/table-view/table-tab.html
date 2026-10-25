@@ -1,0 +1,242 @@
+<div class="bar" role="toolbar" aria-label="Table actions">
+  <app-icon name="table" [size]="16" />
+  <span class="name">
+    <span class="muted">{{ state().schema }}.</span>{{ state().table }}
+    @if (state().view) {
+      <span class="muted">view</span>
+    } @else if (details()?.engine; as engine) {
+      <span class="muted">· {{ engine }}</span>
+    }
+  </span>
+  <div class="modes" role="group" aria-label="Show">
+    <button
+      type="button"
+      [attr.aria-pressed]="state().mode === 'data'"
+      (click)="modeChange.emit('data')"
+    >
+      Data
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="state().mode === 'structure'"
+      (click)="modeChange.emit('structure')"
+    >
+      Structure
+    </button>
+  </div>
+  <span class="spacer"></span>
+  @if (state().mode === 'data') {
+    <button
+      appButton
+      size="sm"
+      variant="ghost"
+      title="Open this SELECT in a new SQL tab"
+      (click)="openSql.emit('SELECT * FROM ' + qualified() + ' LIMIT 1000;')"
+    >
+      Open in SQL editor
+    </button>
+  }
+  @if (running() && state().mode === 'data') {
+    <button appButton size="sm" variant="danger" (click)="stop.emit()">
+      <app-icon name="stop" [size]="16" /> Stop
+    </button>
+  } @else {
+    <button appButton size="sm" [disabled]="loading()" (click)="refresh()">
+      <app-icon name="refresh" [size]="16" /> Refresh
+    </button>
+  }
+</div>
+
+@if (state().mode === 'structure') {
+  <div class="structure" tabindex="0" aria-label="Table structure">
+    @if (error(); as e) {
+      <p class="error" role="alert">Couldn't load the structure: {{ e }}</p>
+    }
+    <section aria-labelledby="columns-heading">
+      <div class="head">
+        <h3 id="columns-heading">Columns</h3>
+        @if (!state().view) {
+          <button
+            appButton
+            size="sm"
+            variant="ghost"
+            (click)="openSql.emit(alter.addColumn(qualified(), columns().at(-1)?.name))"
+          >
+            <app-icon name="plus" [size]="16" /> Add column
+          </button>
+        }
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Null</th>
+            <th>Default</th>
+            <th>Key</th>
+            <th>Extra</th>
+            @if (!state().view) {
+              <th><span class="visually-hidden">Actions</span></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of columns(); track c.name) {
+            <tr>
+              <td class="mono">{{ c.name }}</td>
+              <td class="mono">{{ c.columnType }}</td>
+              <td>{{ c.nullable ? 'Yes' : 'No' }}</td>
+              <td class="mono">
+                @if (c.default === null) {
+                  <span class="muted">none</span>
+                } @else {
+                  {{ c.default }}
+                }
+              </td>
+              <td>{{ c.key }}</td>
+              <td class="muted">{{ c.extra }}</td>
+              @if (!state().view) {
+                <td class="actions">
+                  @if (editLine(c.name); as line) {
+                    <button
+                      appButton
+                      size="sm"
+                      variant="ghost"
+                      [attr.aria-label]="'Edit column ' + c.name"
+                      (click)="openSql.emit(alter.modifyColumn(qualified(), line))"
+                    >
+                      Edit
+                    </button>
+                  }
+                  <button
+                    appButton
+                    size="sm"
+                    variant="ghost"
+                    [attr.aria-label]="'Drop column ' + c.name"
+                    (click)="openSql.emit(alter.dropColumn(qualified(), c.name))"
+                  >
+                    Drop
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    @if (details(); as d) {
+      <section aria-labelledby="indexes-heading">
+        <div class="head">
+          <h3 id="indexes-heading">Indexes</h3>
+          <button
+            appButton
+            size="sm"
+            variant="ghost"
+            (click)="openSql.emit(alter.addIndex(qualified()))"
+          >
+            <app-icon name="plus" [size]="16" /> Add index
+          </button>
+        </div>
+        @if (d.indexes.length === 0) {
+          <p class="muted">No indexes.</p>
+        } @else {
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Columns</th>
+                <th>Unique</th>
+                <th>Type</th>
+                <th><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (i of d.indexes; track i.name) {
+                <tr>
+                  <td class="mono">{{ i.name }}</td>
+                  <td class="mono">{{ i.columns.join(', ') }}</td>
+                  <td>{{ i.unique ? 'Yes' : 'No' }}</td>
+                  <td class="muted">{{ i.indexType }}</td>
+                  <td class="actions">
+                    <button
+                      appButton
+                      size="sm"
+                      variant="ghost"
+                      [attr.aria-label]="'Drop index ' + i.name"
+                      (click)="openSql.emit(alter.dropIndex(qualified(), i.name))"
+                    >
+                      Drop
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+
+      <section aria-labelledby="fk-heading">
+        <div class="head">
+          <h3 id="fk-heading">Foreign keys</h3>
+          <button
+            appButton
+            size="sm"
+            variant="ghost"
+            (click)="openSql.emit(alter.addForeignKey(qualified(), state().schema))"
+          >
+            <app-icon name="plus" [size]="16" /> Add foreign key
+          </button>
+        </div>
+        @if (d.foreignKeys.length === 0) {
+          <p class="muted">No foreign keys.</p>
+        } @else {
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Columns</th>
+                <th>References</th>
+                <th>On delete / update</th>
+                <th><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (k of d.foreignKeys; track k.name) {
+                <tr>
+                  <td class="mono">{{ k.name }}</td>
+                  <td class="mono">{{ k.columns.join(', ') }}</td>
+                  <td class="mono">
+                    {{ k.referencedSchema }}.{{ k.referencedTable }} ({{
+                      k.referencedColumns.join(', ')
+                    }})
+                  </td>
+                  <td>{{ k.onDelete }} / {{ k.onUpdate }}</td>
+                  <td class="actions">
+                    <button
+                      appButton
+                      size="sm"
+                      variant="ghost"
+                      [attr.aria-label]="'Drop foreign key ' + k.name"
+                      (click)="openSql.emit(alter.dropForeignKey(qualified(), k.name))"
+                    >
+                      Drop
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+
+      <details>
+        <summary>CREATE TABLE</summary>
+        <button appButton size="sm" variant="ghost" class="copy" (click)="copy(d.createSql)">
+          Copy
+        </button>
+        <pre class="mono">{{ d.createSql }}</pre>
+      </details>
+    }
+  </div>
+}

@@ -46,7 +46,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 - **One statement per run.** Scripts, `DELIMITER` and multi-statement batches are rejected before anything runs (D021). A statement with several result sets (e.g. `CALL`) shows each in its own grid, with a Result 1 · 2 · … switcher.
 - **Results are capped** (default 100,000 rows / 32 MiB, configurable). Past the cap the rest is read and discarded. Copy and CSV export cover the loaded rows only, and text over 8 KiB and binary values are previews.
 - **Autocomplete** covers keywords and the tab schema's tables and columns, including aliases. It doesn't parse SQL: suggestions come from a light scan of FROM/JOIN. The toolbar's Schema select switches the tab's session, and a typed `USE` moves it too.
-- **No editing of result data**, no visual table designer, no import.
+- **No editing of result data**, no visual table designer (structure changes open as `ALTER TABLE` in a SQL tab), no table create/drop, no import.
 - **Cancellation uses `KILL QUERY`** on a separate connection: an account that can't kill its own threads, or a network that drops, shows "cancellation could not be confirmed / delivered" instead of pretending it worked (D022, D029).
 - **MariaDB differences** (D033): `JSON` columns arrive as text, exactly as stored rather than normalised. Column types show display widths (`int(11)`). A nullable column's implicit default shows as `NULL`. Recursive CTEs stop after 1000 iterations unless `max_recursive_iterations` is raised; that's a server setting.
 - **Unsigned builds:** Gatekeeper and SmartScreen warn on first launch.

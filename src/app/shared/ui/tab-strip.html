@@ -18,6 +18,9 @@
         (click)="selectedChange.emit(tab.id)"
         (keydown)="onKeydown($event, i)"
       >
+        @if (tab.icon; as icon) {
+          <app-icon [name]="icon" [size]="16" />
+        }
         {{ tab.label }}
         @if (tab.dirty) {
           <span class="tab-dirty" aria-hidden="true">●</span>

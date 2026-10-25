@@ -45,6 +45,25 @@ function setup(drafts: Partial<DraftsIpc> = {}, sessions: Partial<ExplorerIpc> =
 }
 
 describe('QueryTabsStore', () => {
+  it('opens one clean table tab per table, on Data', () => {
+    const { store } = setup();
+    const { tab, created } = store.openTable('p2', 'app', 'orders');
+    expect(created).toBe(true);
+    expect(tab).toMatchObject({
+      profileId: 'p2',
+      schema: 'app',
+      table: { schema: 'app', table: 'orders', view: false, mode: 'data' },
+    });
+    expect(store.selectedId()).toBe(tab.id);
+    expect(store.isDirty(tab)).toBe(false);
+    store.add(null);
+    const again = store.openTable('p2', 'app', 'orders');
+    expect(again).toEqual({ tab, created: false });
+    expect(store.selectedId()).toBe(tab.id);
+    store.setTableMode(tab.id, 'structure');
+    expect(store.current()?.table?.mode).toBe('structure');
+  });
+
   it('restores saved drafts as clean tabs, or opens one empty tab', async () => {
     const { store } = setup({ list: async () => [draft('a', 'SELECT 1')] });
     await store.restore();

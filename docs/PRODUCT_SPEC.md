@@ -46,6 +46,8 @@ A developer on Linux, macOS or Windows who connects to one or more MySQL instanc
 - Store credentials in the OS credential manager; never store plaintext passwords in QAPS's SQLite state DB or logs.
 - Connect to MySQL and report connection/authentication/TLS failures as distinct phases where possible.
 - Explore schemas, tables, views and column metadata; refresh the tree on demand.
+- Open a table in a table tab: its first rows, or its columns, indexes, outgoing foreign keys
+  and `CREATE TABLE`. Structure changes open as an `ALTER TABLE` in a SQL tab (D047).
 - Open multiple SQL tabs, each associated with an explicit connection/session.
 - Edit SQL with syntax highlighting, basic completion, selection-based execution and keyboard shortcuts.
 - Execute a single statement and stream results in bounded batches.
@@ -70,7 +72,7 @@ A developer on Linux, macOS or Windows who connects to one or more MySQL instanc
 ### Explicit non-goals for the first MVP
 
 - PostgreSQL, SQLite or other database engines.
-- Inline editing of rows or schema changes through a visual designer.
+- Inline editing of rows, or schema changes through a visual designer (D047); table/view create, rename or drop.
 - Migration management, backups, dump/restore or database modelling/ER diagrams.
 - Multi-statement script execution, stored routines using custom `DELIMITER`, or a full SQL IDE.
 - AI-generated SQL, cloud sync, user accounts, collaboration, telemetry or plugin marketplace.

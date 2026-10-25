@@ -71,6 +71,45 @@ pub struct ColumnMeta {
     pub extra: String,
 }
 
+/// One index as MySQL presents it. Columns stay ordered for composite indexes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexMeta {
+    pub name: String,
+    pub primary: bool,
+    pub unique: bool,
+    pub index_type: String,
+    pub columns: Vec<String>,
+}
+
+/// An outgoing foreign key. Reverse references deliberately stay out of this bounded
+/// inspector; they need a separate relationship explorer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForeignKeyMeta {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub referenced_schema: String,
+    pub referenced_table: String,
+    pub referenced_columns: Vec<String>,
+    pub on_update: String,
+    pub on_delete: String,
+}
+
+/// Metadata for the table workspace. `create_sql` is the server's authoritative
+/// definition, shown verbatim rather than reconstructed by the client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableDetails {
+    pub engine: Option<String>,
+    pub collation: Option<String>,
+    pub comment: String,
+    pub columns: Listing<ColumnMeta>,
+    pub indexes: Vec<IndexMeta>,
+    pub foreign_keys: Vec<ForeignKeyMeta>,
+    pub create_sql: String,
+}
+
 fn bounded<T>(mut items: Vec<T>) -> Listing<T> {
     let truncated = items.len() > MAX_ITEMS;
     items.truncate(MAX_ITEMS);
@@ -153,6 +192,93 @@ pub async fn columns(
             )
             .collect(),
     ))
+}
+
+pub async fn table_details(
+    conn: &mut Conn,
+    schema: &str,
+    table: &str,
+) -> Result<TableDetails, mysql_async::Error> {
+    let (engine, collation, comment): (Option<String>, Option<String>, Option<String>) = conn
+        .exec_first(
+            "SELECT ENGINE, TABLE_COLLATION, TABLE_COMMENT FROM information_schema.TABLES \
+             WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?",
+            (schema, table),
+        )
+        .await?
+        .unwrap_or_default();
+    let columns = columns(conn, schema, table).await?;
+    let index_rows: Vec<(String, u8, String, Option<String>)> = conn
+        .exec(
+            "SELECT INDEX_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME \
+             FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? \
+             ORDER BY INDEX_NAME, SEQ_IN_INDEX LIMIT ?",
+            (schema, table, LIMIT as u64),
+        )
+        .await?;
+    let mut indexes: Vec<IndexMeta> = Vec::new();
+    for (name, non_unique, index_type, column) in index_rows {
+        if let Some(index) = indexes.iter_mut().find(|index| index.name == name) {
+            if let Some(column) = column {
+                index.columns.push(column);
+            }
+        } else {
+            indexes.push(IndexMeta {
+                primary: name == "PRIMARY",
+                unique: non_unique == 0,
+                name,
+                index_type,
+                columns: column.into_iter().collect(),
+            });
+        }
+    }
+    let fk_rows: Vec<(String, String, String, String, String, String, String)> = conn
+        .exec(
+            "SELECT k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, \
+             k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.UPDATE_RULE, r.DELETE_RULE \
+             FROM information_schema.KEY_COLUMN_USAGE k \
+             JOIN information_schema.REFERENTIAL_CONSTRAINTS r \
+             ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME \
+             WHERE k.TABLE_SCHEMA = ? AND k.TABLE_NAME = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL \
+             ORDER BY k.CONSTRAINT_NAME, k.ORDINAL_POSITION LIMIT ?",
+            (schema, table, LIMIT as u64),
+        )
+        .await?;
+    let mut foreign_keys: Vec<ForeignKeyMeta> = Vec::new();
+    for (name, column, ref_schema, ref_table, ref_column, on_update, on_delete) in fk_rows {
+        if let Some(key) = foreign_keys.iter_mut().find(|key| key.name == name) {
+            key.columns.push(column);
+            key.referenced_columns.push(ref_column);
+        } else {
+            foreign_keys.push(ForeignKeyMeta {
+                name,
+                columns: vec![column],
+                referenced_schema: ref_schema,
+                referenced_table: ref_table,
+                referenced_columns: vec![ref_column],
+                on_update,
+                on_delete,
+            });
+        }
+    }
+    let quoted = format!(
+        "`{}`.`{}`",
+        schema.replace('`', "``"),
+        table.replace('`', "``")
+    );
+    let (_, create_sql): (String, String) = conn
+        .query_first(format!("SHOW CREATE TABLE {quoted}"))
+        .await?
+        .unwrap_or_default();
+    Ok(TableDetails {
+        engine,
+        collation,
+        comment: comment.unwrap_or_default(),
+        columns,
+        indexes,
+        foreign_keys,
+        create_sql,
+    })
 }
 
 /// Per-profile metadata sessions (Tauri state). Opened on demand; a broken one is

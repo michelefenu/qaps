@@ -64,6 +64,15 @@ export interface QueryTab {
   inTransaction: boolean;
   /** Every notice since the tab opened or was cleared, oldest first (B17). */
   messages: LoggedMessage[];
+  /** Set on a table tab (D047): no editor; it shows the table's rows or its structure. */
+  table?: TableTabState;
+}
+
+export interface TableTabState {
+  schema: string;
+  table: string;
+  view: boolean;
+  mode: 'data' | 'structure';
 }
 
 const TITLE = /^query-(\d+)\.sql$/;
@@ -120,7 +129,7 @@ export class QueryTabsStore {
       if (!this.restored) return;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(
-        () => writeRecovery({ tabs: tabs.map(recoverable), selectedId }),
+        () => writeRecovery({ tabs: tabs.filter((t) => !t.table).map(recoverable), selectedId }),
         RECOVERY_DEBOUNCE_MS,
       );
     });
@@ -130,11 +139,16 @@ export class QueryTabsStore {
       if (!this.connections.loaded()) return;
       const ids = new Set(this.connections.profiles().map((p) => p.id));
       const stale = this.tabs().filter((t) => t.profileId !== null && !ids.has(t.profileId));
-      for (const tab of stale) this.bind(tab.id, null);
+      // A table tab means nothing without its profile: close it.
+      for (const tab of stale) {
+        if (tab.table) void this.close(tab.id);
+        else this.bind(tab.id, null);
+      }
     });
   }
 
   isDirty(tab: QueryTab): boolean {
+    if (tab.table) return false;
     if (!tab.saved) return tab.text !== '';
     return tab.text !== tab.saved.text || tab.profileId !== tab.saved.profileId;
   }
@@ -207,6 +221,36 @@ export class QueryTabsStore {
     return { ...tab, text };
   }
 
+  /**
+   * Selects the table's tab, opening it on Data when there is none (D047). `created`
+   * tells the caller to load its rows. Table tabs are never drafts.
+   */
+  openTable(
+    profileId: string,
+    schema: string,
+    table: string,
+    view = false,
+  ): { tab: QueryTab; created: boolean } {
+    const open = this.tabs().find(
+      (t) => t.profileId === profileId && t.table?.schema === schema && t.table.table === table,
+    );
+    if (open) {
+      this.selectedId.set(open.id);
+      return { tab: open, created: false };
+    }
+    const tab = emptyTab(crypto.randomUUID(), table, profileId);
+    tab.schema = schema;
+    tab.table = { schema, table, view, mode: 'data' };
+    this.tabs.update((tabs) => [...tabs, tab]);
+    this.selectedId.set(tab.id);
+    return { tab, created: true };
+  }
+
+  setTableMode(id: string, mode: TableTabState['mode']): void {
+    const table = this.find(id)?.table;
+    if (table) this.patch(id, { table: { ...table, mode } });
+  }
+
   select(id: string): void {
     if (this.find(id)) this.selectedId.set(id);
   }
@@ -265,6 +309,7 @@ export class QueryTabsStore {
   async save(id: string): Promise<AppError | null> {
     const tab = this.find(id);
     if (!tab) return null;
+    if (tab.table) return null;
     const snapshot = { text: tab.text, profileId: tab.profileId };
     if (!this.persistent) {
       this.patch(id, { saved: snapshot });

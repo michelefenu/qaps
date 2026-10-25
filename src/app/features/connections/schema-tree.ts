@@ -47,11 +47,13 @@ interface Row {
   error?: AppError;
 }
 
-/** A table or view in the tree, to open its first rows (B29). */
+/** A table or view selected from the tree. */
 export interface TableRef {
   profileId: string;
   schema: string;
   table: string;
+  /** A view's tab has no indexes, keys or edit actions. */
+  kind?: 'view';
 }
 
 /** Rows shown by a table preview (B29). */
@@ -69,8 +71,8 @@ const target = (p: Profile) => ({ host: p.host, port: p.port, timeoutMs: p.conne
 /**
  * Connections and schema tree (WAI-ARIA tree, B11). One tab stop; arrows move,
  * Right/Left expand/collapse or go to child/parent, Home/End, Enter activates. A row
- * click selects; its chevron expands or collapses. On a table or view, double-click or
- * Enter opens its first rows instead (B29). A profile connects only from its plug button
+ * click selects; its chevron expands or collapses. On a table or view, double-click or Enter
+ * opens its table tab (D047). A profile connects only from its plug button
  * or Enter, never on a click (D046).
  */
 @Component({
@@ -88,7 +90,7 @@ export class SchemaTree {
 
   /** Filters profiles by name/host/user and loaded table or view names. */
   readonly filter = input('');
-  /** Double-click or Enter on a table or view (B29). */
+  /** Double-click or Enter on a table or view. */
   readonly openTable = output<TableRef>();
   protected readonly focusedKey = signal<string | null>(null);
   /** Tables/Views groups are open by default; this records the closed ones. */
@@ -362,7 +364,12 @@ export class SchemaTree {
 
   protected open(row: Row): void {
     if (row.kind !== 'table') return;
-    this.openTable.emit({ profileId: row.profile.id, schema: row.schema!, table: row.table! });
+    this.openTable.emit({
+      profileId: row.profile.id,
+      schema: row.schema!,
+      table: row.table!,
+      ...(row.detail === 'view' ? { kind: 'view' as const } : {}),
+    });
   }
 
   /** Expands or collapses a connected profile; a disconnected one stays as it is (D046). */

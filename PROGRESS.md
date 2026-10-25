@@ -41,10 +41,12 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B29 | Table preview from the schema tree | post-MVP | done | 05f4954 |
 | B30 | Activity bar | post-MVP | done | d878f03 |
 | B31 | Query toolbar guidance | post-MVP | done | b6b55c8 |
+| B32 | Table tab (Data \| Structure) | post-MVP | done | |
 
 Statuses are `todo`, `in-progress`, `blocked` and `done`.
 
 ## Blockers / open questions
+- B32: running a generated ALTER from a table tab and seeing Structure refresh was not checked in the Tauri window with a real profile (only the browser preview with a mocked backend, and the Rust test for the metadata).
 - B18 (deferred by the owner, do it later): the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
 - B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
 - GitHub repo is now `michelefenu/qaps-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *qaps*, unlike the product name *QAPS*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
@@ -57,6 +59,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-10-25 — B32 (D047)
+- Owner asked for a review of the uncommitted table-editing work. In Chrome (browser preview with a mocked backend) the columns drew over the results, the query toolbar stayed on the table tab, data needed an extra click, Edit produced `DEFAULT new` unquoted and dropped column comments, and table tabs were duplicated and leaked into reload recovery as empty SQL tabs.
+- With the owner: a separate table tab (Data | Structure, no query toolbar), structure read-only, and every change opens as ALTER in a SQL tab (Edit from the `SHOW CREATE TABLE` line). Frontend redone; backend kept, plus a clippy fix (an unused `ORDINAL_POSITION` column) and an integration test.
+- Verified: frontend 201/201, lint/typecheck/format clean; Rust clippy/fmt clean, 89 unit, `mysql_explorer` 5/5 on MySQL and MariaDB; Chrome light and dark. Not checked in the Tauri window with a real ALTER.
+
 ### 2026-10-23 — Sidebar connect button (D046)
 - Owner: no connecting by clicking a profile; an explicit connect/disconnect icon and a green dot for live connections. Done; Enter still connects for keyboard users. Frontend 193/193; checked in the browser preview.
 

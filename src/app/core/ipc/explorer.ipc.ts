@@ -44,6 +44,34 @@ export interface ColumnMeta {
   extra: string;
 }
 
+export interface IndexMeta {
+  name: string;
+  primary: boolean;
+  unique: boolean;
+  indexType: string;
+  columns: string[];
+}
+
+export interface ForeignKeyMeta {
+  name: string;
+  columns: string[];
+  referencedSchema: string;
+  referencedTable: string;
+  referencedColumns: string[];
+  onUpdate: string;
+  onDelete: string;
+}
+
+export interface TableDetails {
+  engine: string | null;
+  collation: string | null;
+  comment: string;
+  columns: Listing<ColumnMeta>;
+  indexes: IndexMeta[];
+  foreignKeys: ForeignKeyMeta[];
+  createSql: string;
+}
+
 export interface SessionInfo extends ServerFacts {
   sessionId: string;
   profileId: string;
@@ -82,6 +110,10 @@ export class ExplorerIpc {
 
   columns(profileId: string, schema: string, table: string): Promise<Listing<ColumnMeta>> {
     return call('explorer_columns', { profileId, schema, table }, 'receive');
+  }
+
+  tableDetails(profileId: string, schema: string, table: string): Promise<TableDetails> {
+    return call('explorer_table_details', { profileId, schema, table }, 'receive');
   }
 
   /** Opens a tab's session, in `schema` when given (else the profile default, B21). */

@@ -7,12 +7,14 @@ import {
   viewChildren,
 } from '@angular/core';
 import { IconButton } from './button';
-import { Icon } from './icon';
+import { Icon, IconName } from './icon';
 
 export interface TabItem {
   id: string;
   label: string;
   closable?: boolean;
+  /** Shown before the label, e.g. `table` for a table tab. */
+  icon?: IconName;
   /** Short state hint shown after the label, e.g. "running". */
   badge?: string;
   /** Unsaved changes: a dot after the label, announced as "unsaved". */

@@ -83,6 +83,15 @@
   min-height: 0;
 }
 
+// D047: a table tab is its header bar on Data, the whole pane on Structure.
+.editor-pane.fill {
+  flex: 1;
+}
+
+.results-pane.off {
+  display: none;
+}
+
 .toolbar {
   display: flex;
   align-items: center;

@@ -36,6 +36,7 @@ import { ConnectionsStore } from '../connections/connections.store';
 import { ExplorerStore } from '../connections/explorer.store';
 import { askPassword } from '../connections/password-dialog';
 import { previewSql, TableRef } from '../connections/schema-tree';
+import { TableTab } from '../table-view/table-tab';
 import { AppError } from '../../core/errors/app-error';
 import { describeError } from '../../core/errors/error-messages';
 import { Profile, ProfilesIpc, toProfileInput } from '../../core/ipc/profiles.ipc';
@@ -102,6 +103,7 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userA
     SqlEditor,
     QueryResults,
     TabMessages,
+    TableTab,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workspace-shell.html',
@@ -174,6 +176,7 @@ export class WorkspaceShell implements OnInit {
     this.queryTabs.tabs().map((t) => ({
       id: t.id,
       label: t.title,
+      icon: t.table ? ('table' as const) : undefined,
       closable: true,
       dirty: this.queryTabs.isDirty(t),
       badge: isActive(this.runs.get(t.id).phase) ? 'running' : undefined,
@@ -609,15 +612,30 @@ export class WorkspaceShell implements OnInit {
   }
 
   /**
-   * B29: a table's first rows, from the schema tree. Opens a new tab on the table's
-   * connection and schema and runs the preview there, as any run (protected profiles
-   * still confirm). The user's other tabs are left alone.
+   * Double-click or Enter in the tree: the table's tab, on Data with its first rows loaded
+   * (B29, D047). The preview runs as any run (protected profiles still confirm).
    */
-  protected async previewTable(ref: TableRef): Promise<void> {
-    const sql = previewSql(ref);
-    const tab = this.queryTabs.openWith(sql, ref.profileId);
-    await this.queryTabs.setSchema(tab.id, ref.schema);
-    if (this.queryTabs.selectedId() === tab.id) await this.run({ sql, firstLine: 1 });
+  protected async openTable(ref: TableRef): Promise<void> {
+    const { created } = this.queryTabs.openTable(
+      ref.profileId,
+      ref.schema,
+      ref.table,
+      ref.kind === 'view',
+    );
+    if (created) await this.loadTableData();
+  }
+
+  protected async loadTableData(): Promise<void> {
+    const tab = this.currentTab();
+    if (tab?.table) await this.run({ sql: previewSql(tab.table), firstLine: 1 });
+  }
+
+  /** A table tab's ALTER or SELECT opens in a new SQL tab, on the same connection and schema. */
+  protected async openSqlTab(sql: string): Promise<void> {
+    const table = this.currentTab();
+    if (!table?.table) return;
+    const tab = this.queryTabs.openWith(sql, table.profileId);
+    await this.queryTabs.setSchema(tab.id, table.table.schema);
   }
 
   protected runFromToolbar(toFile = false): void {
