@@ -368,7 +368,7 @@ fn default_summary(category: ErrorCategory) -> &'static str {
         Permission => "This account is not allowed to do that",
         Protocol => "The connection returned unexpected data and was closed",
         Storage => "Local app data could not be read or saved",
-        Internal => "Something went wrong inside Threshold SQL",
+        Internal => "Something went wrong inside QAPS",
         OutcomeUnknown => "Connection lost before the operation could be confirmed",
         Validation => "Some values are not valid",
     }
@@ -381,7 +381,7 @@ fn default_suggestion(category: ErrorCategory) -> Option<&'static str> {
             Some("Check the username, password and permissions, then test the connection again.")
         }
         ErrorCategory::OutcomeUnknown => Some(
-            "The database may have completed some or all of the operation. Threshold SQL has not \
+            "The database may have completed some or all of the operation. QAPS has not \
              retried it. Reconnect and inspect the affected data before running it again.",
         ),
         _ => None,

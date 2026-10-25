@@ -3,7 +3,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { AppError } from '../errors/app-error';
 import { SettingsIpc } from '../ipc/settings.ipc';
 
-const CACHE_KEY = 'threshold.prefs';
+const CACHE_KEY = 'qaps.prefs';
 /** Upper bound for waiting on stored settings before the first render. */
 export const LOAD_TIMEOUT_MS = 500;
 

@@ -30,7 +30,7 @@ The numbers here are targets, not promises (PRODUCT_SPEC §6). Every measurement
 | gh-windows | 500k × 10 | 100 / 64 KiB / 16 | 17.4k (16.7–17.6k) | 35 / 404 MiB (Q2 366–375, Q4 357–392), 6 WebView2 processes | 2026-10-22 · run 39742776682 |
 | gh-macos | 500k × 10 | 100 / 64 KiB / 16 | 173k (154–175k) | 97 / 272 MiB (Q2 178–223, Q4 229–271) | 2026-10-22 · run 39735249318 |
 
-Method: release build with `--features ipc-bench`, run as `THRESHOLD_IPC_BENCH="<query>" src-tauri/target/release/threshold-sql`. The synthetic generator needs no DB. The page touches every cell, keeps no rows, and acks after each batch. Rows/s is wall time on the page, from `ipc_bench_start` to `finished`; the figure is the median of 3 runs (range in brackets). Memory is RSS sampled every 100 ms in the backend. The macOS WebView figure is the `WebContent` process started after the app, so it includes WebKit's baseline (~90 MiB). Q2 and Q4 are the average RSS over the second and the last quarter of the run; similar values mean no growth with rows streamed.
+Method: release build with `--features ipc-bench`, run as `QAPS_IPC_BENCH="<query>" src-tauri/target/release/qaps`. The synthetic generator needs no DB. The page touches every cell, keeps no rows, and acks after each batch. Rows/s is wall time on the page, from `ipc_bench_start` to `finished`; the figure is the median of 3 runs (range in brackets). Memory is RSS sampled every 100 ms in the backend. The macOS WebView figure is the `WebContent` process started after the app, so it includes WebKit's baseline (~90 MiB). Q2 and Q4 are the average RSS over the second and the last quarter of the run; similar values mean no growth with rows streamed.
 
 ## Grid render and scroll, 50k rows (B06, B15)
 | Machine | Rows × cols | Time to first rows | Scroll smoothness | Memory | Date · commit |
@@ -55,7 +55,7 @@ B15 note, resolved 2026-10-22: time to first rows read 85–114 ms in B15 agains
 
 CI runner numbers come from shared VMs without a GPU. They prove the code paths run on every webview and that memory stays bounded; they are not desktop performance. Linux under xvfb renders in software at about 20 fps, so judge it relative to its own median frame.
 
-Method: `THRESHOLD_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/threshold-sql` (release, `--features ipc-bench`), window 1280×768 at DPR 2. The rows come from the synthetic stream. "First rows" runs from `ipc_bench_start` to the first painted frame. Timings are `requestAnimationFrame` intervals; WKWebView runs at 60 Hz here, so the median is 16.7 ms. A jank frame is one longer than 1.5× the median. The three scroll scenarios: *smooth* is 60 px/frame for 300 frames (wheel/trackpad); *fling* is 2,000 px/frame for 200 frames; *jumps* is `ensureIndexVisible` to scattered rows, 100 frames. Each row shows 3 runs.
+Method: `QAPS_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/qaps` (release, `--features ipc-bench`), window 1280×768 at DPR 2. The rows come from the synthetic stream. "First rows" runs from `ipc_bench_start` to the first painted frame. Timings are `requestAnimationFrame` intervals; WKWebView runs at 60 Hz here, so the median is 16.7 ms. A jank frame is one longer than 1.5× the median. The three scroll scenarios: *smooth* is 60 px/frame for 300 frames (wheel/trackpad); *fling* is 2,000 px/frame for 200 frames; *jumps* is `ensureIndexVisible` to scattered rows, 100 frames. Each row shows 3 runs.
 
 ## Editor (B06)
 | Machine | Scenario | Result | Date · commit |
@@ -103,7 +103,7 @@ Method: `THRESHOLD_GRID_BENCH="rows=50000&credits=16" src-tauri/target/release/t
 | latitude-5450 (Ubuntu 24.04, 14 cores) | 1M rows × 5 columns (DECIMAL, BIGINT UNSIGNED, NULL/'', DATETIME(6)) to a file, release app (`/dev/e2e`), typing into CodeMirror meanwhile | 1,115 / 1,266 ms (2 runs), 70.9 MB; worst event-loop lag 4 ms | 2026-10-23 · B28 |
 
 ## Grid scroll on Linux / WebKitGTK (2026-10-23, D041)
-Machine `latitude-5450`: Ubuntu 24.04, Intel Meteor Lake graphics, Wayland, DPR 1, window 1280×800. Same method as "Grid render and scroll" (`THRESHOLD_GRID_BENCH="rows=50000&credits=16[&selectable=1]"`, release with `ipc-bench`); medians of the per-run frame medians, 3–4 runs each. `selectable=1` is the query results configuration (row checkboxes).
+Machine `latitude-5450`: Ubuntu 24.04, Intel Meteor Lake graphics, Wayland, DPR 1, window 1280×800. Same method as "Grid render and scroll" (`QAPS_GRID_BENCH="rows=50000&credits=16[&selectable=1]"`, release with `ipc-bench`); medians of the per-run frame medians, 3–4 runs each. `selectable=1` is the query results configuration (row checkboxes).
 
 | Config | Smooth median / p99 | Fling median / p99 | Jumps median / p99 | First rows |
 |---|---|---|---|---|

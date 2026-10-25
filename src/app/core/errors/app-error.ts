@@ -72,7 +72,7 @@ export function toAppError(error: unknown, phase: ErrorPhase = 'execute'): AppEr
   const text = error instanceof Error ? error.message : String(error);
   return {
     category: 'internal',
-    summary: 'Something went wrong inside Threshold SQL',
+    summary: 'Something went wrong inside QAPS',
     phase,
     driverMessage: text,
     retrySafety: 'unknown',

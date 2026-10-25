@@ -607,8 +607,8 @@ mod tests {
 
     #[test]
     fn no_sql_survives_in_the_file_after_retention_off_delete_or_clear() {
-        let dir = std::env::temp_dir().join(format!("threshold-history-{}", uuid::Uuid::new_v4()));
-        let path = dir.join("threshold.sqlite3");
+        let dir = std::env::temp_dir().join(format!("qaps-history-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("qaps.sqlite3");
         let db = Db::open(&path).unwrap();
         let mut conn = db.lock();
         let p = profile(&conn, "a");

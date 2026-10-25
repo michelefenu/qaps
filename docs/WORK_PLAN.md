@@ -37,7 +37,7 @@ Rules for every batch:
 - [x] Commit lockfiles
 
 **Verify:** `tauri dev` opens the window on macOS and shows the version from Rust; `ng build`, `ng lint`, `cargo clippy -- -D warnings`, `cargo test` pass.
-**Result (2026-10-21):** passed on macOS 26.6.2. The window showed "Backend: cairn 0.1.0" (confirmed by the user). Lint, typecheck, format check, Vitest (2 tests), clippy `-D warnings` and cargo test (2 tests) all pass. The release `tauri build --bundles app` produced `Threshold SQL.app` at 9.76 MiB.
+**Result (2026-10-21):** passed on macOS 26.6.2. The window showed "Backend: cairn 0.1.0" (confirmed by the user). Lint, typecheck, format check, Vitest (2 tests), clippy `-D warnings` and cargo test (2 tests) all pass. The release `tauri build --bundles app` produced `QAPS.app` at 9.76 MiB.
 
 ## B02 — CI skeleton (3-OS matrix)
 **Depends on:** B01
@@ -49,7 +49,7 @@ Rules for every batch:
 - [x] Cache cargo and node modules
 
 **Verify:** a push runs green on all three OSes and produces three artefacts.
-**Result (2026-10-21):** passed. CI run 39625141217 on commit `b8ed877`: all 9 jobs green (frontend, Rust and bundle on ubuntu-22.04, macos-latest and windows-latest). Three artefacts were uploaded: `threshold-sql-linux` 86.7 MB (deb, AppImage, rpm), `threshold-sql-macos` 3.3 MB (aarch64 dmg) and `threshold-sql-windows` 4.7 MB (msi, NSIS). The first run (39623372225) failed `format:check` on Windows because of CRLF checkouts; `.gitattributes` fixed it.
+**Result (2026-10-21):** passed. CI run 39625141217 on commit `b8ed877`: all 9 jobs green (frontend, Rust and bundle on ubuntu-22.04, macos-latest and windows-latest). Three artefacts were uploaded: `qaps-linux` 86.7 MB (deb, AppImage, rpm), `qaps-macos` 3.3 MB (aarch64 dmg) and `qaps-windows` 4.7 MB (msi, NSIS). The first run (39623372225) failed `format:check` on Windows because of CRLF checkouts; `.gitattributes` fixed it.
 
 ## B03 — Driver + value codec spike
 **Depends on:** B01
@@ -118,12 +118,12 @@ Rules for every batch:
 - [x] Visible focus styles; accessible names
 
 **Verify:** layout matches UX_SPEC §2 in both themes; keyboard Tab cycles visibly through regions.
-**Result (2026-10-22):** passed in Chrome through `npm start`: screenshots in light and dark, a live theme switch from the Settings dialog, a recorded Tab order with a visible focus ring on every stop, and F6 visiting all five regions. 23 Vitest tests (13 new: theme, layout prefs, tab strip, splitter, env badge, shell landmarks/sidebar/tabs/F6). The contrast check passes in both themes. Lint, typecheck and clippy are clean, and the Tauri build loads and routes (`THRESHOLD_IPC_BENCH` smoke test). Native-webview visual checks are part of the pending real-key session (D013).
+**Result (2026-10-22):** passed in Chrome through `npm start`: screenshots in light and dark, a live theme switch from the Settings dialog, a recorded Tab order with a visible focus ring on every stop, and F6 visiting all five regions. 23 Vitest tests (13 new: theme, layout prefs, tab strip, splitter, env badge, shell landmarks/sidebar/tabs/F6). The contrast check passes in both themes. Lint, typecheck and clippy are clean, and the Tauri build loads and routes (`QAPS_IPC_BENCH` smoke test). Native-webview visual checks are part of the pending real-key session (D013).
 
-## B08b — Rename to Threshold SQL + brand palette and typography
+## B08b — Rename to QAPS + brand palette and typography
 **Depends on:** B08
-- [x] Rename Cairn → Threshold SQL everywhere: product name, window title, docs, crate/package/Angular project names, bundle id, keyring service, env vars, test DB/users, storage keys, CI artefacts (D015)
-- [x] New tagline without platform: "A fast, reliable SQL client."; brand doc saved as `docs/BRAND.md`
+- [x] Rename Cairn → QAPS everywhere: product name, window title, docs, crate/package/Angular project names, bundle id, keyring service, env vars, test DB/users, storage keys, CI artefacts (D015)
+- [x] New tagline without platform: "A simple SQL client."; brand doc saved as `docs/BRAND.md`
 - [x] Tokens re-themed to the brand palette (dark exact, light derived); contrast re-checked
 - [x] Bundle Inter and JetBrains Mono (OFL) locally; no ligatures in code
 - [x] Adopt the owner's Nur theme as the colour scheme (Dark/Light), Laguna accent, AA-adjusted (D016)
@@ -131,7 +131,7 @@ Rules for every batch:
 - [ ] Name availability check (GitHub, domains, trademarks) and GitHub repository rename: owner's action
 
 **Verify:** no `cairn` left except historical references; all checks and tests pass under the new names; both themes reviewed.
-**Result (2026-10-22):** `git grep -i cairn` matches only the historical `cairn-mvp/` folder references, the B01 quote and the D015 note. Lint, typecheck, Prettier, 23 Vitest, clippy (both feature sets), and 29 unit + 7 MySQL + 2 OS keyring Rust tests pass under the new names, against the recreated `threshold_test` DB and the `it.associazioneproxy.thresholdsql` Keychain service. Contrast passes in both themes. Dark and light were reviewed in Chrome. The palette was then switched to Nur (D016): contrast passes, and Nur Dark/Light were reviewed in Chrome. Logo done (D017): the macOS `.app` bundles with the new `icon.icns`, and the header mark and favicon were checked in Chrome. The name check is still open.
+**Result (2026-10-22):** `git grep -i cairn` matches only the historical `cairn-mvp/` folder references, the B01 quote and the D015 note. Lint, typecheck, Prettier, 23 Vitest, clippy (both feature sets), and 29 unit + 7 MySQL + 2 OS keyring Rust tests pass under the new names, against the recreated `qaps_test` DB and the `it.associazioneproxy.qaps` Keychain service. Contrast passes in both themes. Dark and light were reviewed in Chrome. The palette was then switched to Nur (D016): contrast passes, and Nur Dark/Light were reviewed in Chrome. Logo done (D017): the macOS `.app` bundles with the new `icon.icns`, and the header mark and favicon were checked in Chrome. The name check is still open.
 
 ## B09 — Persistence + error contract
 **Depends on:** B07
@@ -143,7 +143,7 @@ Rules for every batch:
 - [x] Settings store + `settings_*` commands; theme/layout preferences moved from `localStorage` to SQLite (D014 follow-up)
 
 **Verify:** tests pass; inspecting the SQLite file shows no secret fields.
-**Result (2026-10-22):** passed. 45 Rust unit tests (16 new: classification table, TS contract shape, cancel/secret/storage mapping, migrations including refusing a newer schema, profile CRUD and validation, rejection of a smuggled `password` field, settings, no secret-like columns) and 29 Vitest tests (6 new). Clippy is clean with and without the bench feature. The release app created `threshold.sqlite3` at schema v1 and wrote `ui.theme` through `settings_set`. `sqlite3 .schema` shows no secret column; the only match is the `password_storage` enum.
+**Result (2026-10-22):** passed. 45 Rust unit tests (16 new: classification table, TS contract shape, cancel/secret/storage mapping, migrations including refusing a newer schema, profile CRUD and validation, rejection of a smuggled `password` field, settings, no secret-like columns) and 29 Vitest tests (6 new). Clippy is clean with and without the bench feature. The release app created `qaps.sqlite3` at schema v1 and wrote `ui.theme` through `settings_set`. `sqlite3 .schema` shows no secret column; the only match is the `password_storage` enum.
 
 ## B10 — Connection profiles
 **Depends on:** B08, B09
@@ -254,7 +254,7 @@ Rules for every batch:
 
 *Manual keyboard run (needs a person: the terminal can't send keystrokes, D028).* With the mouse untouched, in `npx tauri dev` against the compose DB:
 1. `F6` to the sidebar → New connection (Tab to it, Enter) → fill the form, Test, Save. Every field is reachable with Tab, the focus ring is visible, and Escape closes the dialog.
-2. In the schema tree, use the arrows to expand the connection → `threshold_test` → Tables → `codec_values` → columns.
+2. In the schema tree, use the arrows to expand the connection → `qaps_test` → Tables → `codec_values` → columns.
 3. `Mod+T` → choose the connection in the toolbar's Connection select → type `SELECT * FROM codec_values` → `Mod+Enter`. Results appear; `F6` to the results; arrows move cells; `Mod+C` copies a cell.
 4. Type `SELECT SLEEP(30)` → `Mod+Enter` → `Mod+.`. The state goes Stopping… → "Query cancelled by MySQL". Escape does nothing to the query.
 5. `F6` to the results → arrow to Messages → Details opens with Enter/Space → Copy diagnostics… → Tab through its options → Escape.
@@ -307,7 +307,7 @@ Rules for every batch:
 - [x] Refreshes on schema change or explorer refresh; never blocks typing
 - [x] Tests and an e2e check
 
-**Verify:** completion lists `codec_values` and its columns after choosing `threshold_test`.
+**Verify:** completion lists `codec_values` and its columns after choosing `qaps_test`.
 
 ## B23 — MariaDB compatibility tests
 **Depends on:** B19
@@ -328,7 +328,7 @@ Rules for every batch:
 
 ## B25 — Visual tour of the real window
 **Depends on:** B24
-- [x] Dev-only `/dev/tour` page (`THRESHOLD_UI_TOUR`, `ipc-bench` builds) that hosts the real shell and walks 13 states: workspace, results, schema tree, error details, diagnostics, truncation, result sets, running, cancelled, history, protected confirmation, settings, light theme
+- [x] Dev-only `/dev/tour` page (`QAPS_UI_TOUR`, `ipc-bench` builds) that hosts the real shell and walks 13 states: workspace, results, schema tree, error details, diagnostics, truncation, result sets, running, cancelled, history, protected confirmation, settings, light theme
 - [x] `dev/tour/run-tour.sh` screenshots the app window at each state (handshake through `tour_shot`), with hard time limits, and refuses a locked screen
 - [x] The tour cleans up its profile and history and restores the theme and limits
 - [x] One run on an unlocked screen, then review the screenshots and fix what they show
@@ -348,7 +348,7 @@ Rules for every batch:
 **Depends on:** B26
 - [x] Window close and the app's Quit are held in Rust and the page is asked (`quit-requested` / `quit_ack` / `app_quit`); the app quits anyway after 2 s if the page doesn't answer
 - [x] Dialog listing unsaved tabs, running statements and open transactions: Cancel · Quit (without saving) · Save drafts and quit
-- [x] macOS: our own "Quit Threshold SQL" (⌘Q) replaces the predefined one, which bypassed any hold
+- [x] macOS: our own "Quit QAPS" (⌘Q) replaces the predefined one, which bypassed any hold
 - [x] Explicit exits (`app.exit(n)`: autoruns, smoke) are never held and keep their exit code
 - [x] Tests: dialog specs; tour checks in the real app (menu, held close, Cancel); smoke exit codes 0 and 2
 

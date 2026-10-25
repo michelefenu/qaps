@@ -1,10 +1,10 @@
 //! IPC benchmark commands (feature `ipc-bench`, B05). Not part of release bundles.
 //!
-//! `THRESHOLD_IPC_BENCH="rows=500000&columns=10&credits=4"` opens the IPC bench page on start
-//! (`THRESHOLD_GRID_BENCH="rows=50000"` the editor/grid lab, B06); the page runs once, prints
-//! its report to stdout via `ipc_bench_report` and the app exits. `THRESHOLD_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
+//! `QAPS_IPC_BENCH="rows=500000&columns=10&credits=4"` opens the IPC bench page on start
+//! (`QAPS_GRID_BENCH="rows=50000"` the editor/grid lab, B06); the page runs once, prints
+//! its report to stdout via `ipc_bench_report` and the app exits. `QAPS_IPC_BENCH_OUT=<file>` also writes the report there (Windows release
 //! builds have no console). While a stream runs, RSS of the backend and its WebView
-//! processes is sampled. Autorun has a watchdog (`THRESHOLD_BENCH_TIMEOUT_SECS`, default 180):
+//! processes is sampled. Autorun has a watchdog (`QAPS_BENCH_TIMEOUT_SECS`, default 180):
 //! if no report arrives in time it writes `{"error":"timeout","stages":[…]}` and exits
 //! with status 2, so a hang in CI fails fast and shows how far it got.
 
@@ -25,16 +25,16 @@ use crate::streaming::{ChannelSink, Outcome, StreamLimits, StreamMessage, Stream
 
 /// Autorun variables and the dev page each one opens.
 const AUTORUN_PAGES: [(&str, &str); 4] = [
-    ("THRESHOLD_IPC_BENCH", "/dev/ipc-bench"),
-    ("THRESHOLD_GRID_BENCH", "/dev/editor-grid"),
-    ("THRESHOLD_E2E", "/dev/e2e"),
-    ("THRESHOLD_UI_TOUR", "/dev/tour"),
+    ("QAPS_IPC_BENCH", "/dev/ipc-bench"),
+    ("QAPS_GRID_BENCH", "/dev/editor-grid"),
+    ("QAPS_E2E", "/dev/e2e"),
+    ("QAPS_UI_TOUR", "/dev/tour"),
 ];
 /// Folder where `dev/tour/run-tour.sh` acknowledges each screenshot (`<name>.done`).
-const TOUR_DIR_ENV: &str = "THRESHOLD_TOUR_DIR";
-const REPORT_FILE_ENV: &str = "THRESHOLD_IPC_BENCH_OUT";
+const TOUR_DIR_ENV: &str = "QAPS_TOUR_DIR";
+const REPORT_FILE_ENV: &str = "QAPS_IPC_BENCH_OUT";
 const SAMPLE_EVERY: Duration = Duration::from_millis(100);
-const TIMEOUT_ENV: &str = "THRESHOLD_BENCH_TIMEOUT_SECS";
+const TIMEOUT_ENV: &str = "QAPS_BENCH_TIMEOUT_SECS";
 
 /// Milestones of an autorun, for the watchdog's report.
 static STAGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -47,15 +47,15 @@ static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
 pub fn stage(name: impl Into<String>) {
     let ms = STARTED.get_or_init(Instant::now).elapsed().as_millis();
     let line = format!("+{ms}ms {}", name.into());
-    eprintln!("threshold bench: {line}");
+    eprintln!("qaps bench: {line}");
     STAGES.lock().unwrap_or_else(|e| e.into_inner()).push(line);
 }
 
-/// Test inputs for the `/dev/e2e` page. Only `THRESHOLD_E2E_*` variables are exposed,
+/// Test inputs for the `/dev/e2e` page. Only `QAPS_E2E_*` variables are exposed,
 /// so credentials for the dev database never travel in a URL.
 #[tauri::command]
 pub fn ipc_bench_env(name: String) -> Option<String> {
-    if !name.starts_with("THRESHOLD_E2E_") {
+    if !name.starts_with("QAPS_E2E_") {
         return None;
     }
     std::env::var(name).ok()
@@ -63,7 +63,7 @@ pub fn ipc_bench_env(name: String) -> Option<String> {
 
 /// Visual tour (B25): announces screenshot `name` on stderr (`shot:<name>`) and waits up
 /// to 20 s until the driving script has taken it and created `<name>.done` in
-/// `THRESHOLD_TOUR_DIR`. `false` when nobody acknowledged it.
+/// `QAPS_TOUR_DIR`. `false` when nobody acknowledged it.
 #[tauri::command]
 pub async fn tour_shot(name: String) -> bool {
     let Some(dir) = std::env::var_os(TOUR_DIR_ENV).map(std::path::PathBuf::from) else {
@@ -245,7 +245,7 @@ pub fn ipc_bench_report(app: AppHandle, report: serde_json::Value) {
 }
 
 fn write_report(report: &serde_json::Value) {
-    println!("THRESHOLD_IPC_BENCH {report}");
+    println!("QAPS_IPC_BENCH {report}");
     if let Some(path) = std::env::var_os(REPORT_FILE_ENV)
         && let Err(err) = std::fs::write(&path, format!("{report}\n"))
     {

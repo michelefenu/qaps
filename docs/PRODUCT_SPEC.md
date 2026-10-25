@@ -2,7 +2,7 @@
 
 ## 1. Product vision
 
-**Threshold SQL is a focused MySQL client for developers who want to inspect data and run SQL without fighting their tools.** It prioritises speed of interaction, predictable behaviour and high-quality failure feedback over breadth of database support.
+**QAPS is a focused MySQL client for developers who want to inspect data and run SQL without fighting their tools.** It prioritises speed of interaction, predictable behaviour and high-quality failure feedback over breadth of database support.
 
 ### Product promise
 
@@ -43,7 +43,7 @@ A developer on Linux, macOS or Windows who connects to one or more MySQL instanc
 
 - Create, edit, test, connect and remove saved connection profiles.
 - Profile metadata: label, host, port, username, default schema, TLS policy, environment label and protected-connection flag.
-- Store credentials in the OS credential manager; never store plaintext passwords in Threshold SQL's SQLite state DB or logs.
+- Store credentials in the OS credential manager; never store plaintext passwords in QAPS's SQLite state DB or logs.
 - Connect to MySQL and report connection/authentication/TLS failures as distinct phases where possible.
 - Explore schemas, tables, views and column metadata; refresh the tree on demand.
 - Open multiple SQL tabs, each associated with an explicit connection/session.
@@ -89,7 +89,7 @@ A developer on Linux, macOS or Windows who connects to one or more MySQL instanc
 ### Run a query
 
 1. User selects SQL or leaves no selection to run the entire editor content as one statement.
-2. Threshold SQL validates that the request is a single supported statement for MVP.
+2. QAPS validates that the request is a single supported statement for MVP.
 3. The query tab enters `running`; Run becomes Stop; elapsed time starts.
 4. Column metadata and row batches arrive incrementally; the editor remains responsive.
 5. The result ends as success, failure, cancelled, timed out, or outcome unknown. Each state is distinct.
@@ -98,7 +98,7 @@ A developer on Linux, macOS or Windows who connects to one or more MySQL instanc
 
 1. User presses Stop.
 2. State changes to `cancellation requested`; the UI does not claim the query has stopped.
-3. Threshold SQL sends `KILL QUERY` over a separate control connection.
+3. QAPS sends `KILL QUERY` over a separate control connection.
 4. On server confirmation, state becomes `cancelled`. If confirmation is unavailable, show `cancellation unconfirmed` and the connection state honestly.
 5. If the connection becomes desynchronised, discard it and require reconnection rather than silently reusing it.
 

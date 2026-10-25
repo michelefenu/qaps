@@ -10,7 +10,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "threshold-sql": {
+    "qaps": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -63,10 +63,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "threshold-sql:build:production"
+              "buildTarget": "qaps:build:production"
             },
             "development": {
-              "buildTarget": "threshold-sql:build:development"
+              "buildTarget": "qaps:build:development"
             }
           },
           "defaultConfiguration": "development"

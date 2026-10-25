@@ -48,7 +48,7 @@ const input: DiagnosticInput = {
   at: Date.UTC(2026, 9, 22, 12, 0, 0),
   error,
   context: contextFrom(profile, session, run),
-  app: { name: 'threshold-sql', version: '0.1.0' },
+  app: { name: 'qaps', version: '0.1.0' },
   platform: 'MacIntel',
 };
 
@@ -56,7 +56,7 @@ describe('diagnostics', () => {
   it('holds the troubleshooting facts and nothing sensitive by default', () => {
     const text = buildDiagnostics(input, { includeTarget: false, includeServerMessage: false });
     for (const fact of [
-      'App: threshold-sql 0.1.0',
+      'App: qaps 0.1.0',
       'Time: 2026-10-22T12:00:00.000Z',
       'Category: sql',
       'MySQL code: 1064',

@@ -73,7 +73,7 @@ const TITLE = /^query-(\d+)\.sql$/;
  * lives as long as the window, not across app restarts, so it is not a second draft
  * store: drafts are still saved only on Ctrl/Cmd+S.
  */
-const RECOVERY_KEY = 'threshold.recovery';
+const RECOVERY_KEY = 'qaps.recovery';
 const RECOVERY_DEBOUNCE_MS = 300;
 
 interface Recovery {

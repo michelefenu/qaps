@@ -1,22 +1,22 @@
 //! B11: schema explorer and query sessions against the compose MySQL.
-//! Needs `THRESHOLD_TEST_MYSQL_URL`; skipped when unset.
+//! Needs `QAPS_TEST_MYSQL_URL`; skipped when unset.
 
 use std::time::{Duration, Instant};
 
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Opts};
-use threshold_lib::db::connection_manager::{self, Session, Sessions};
-use threshold_lib::db::metadata::{self, Explorer, TableKind};
-use threshold_lib::errors::{ErrorCategory, ErrorContext};
-use threshold_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
-use threshold_lib::secrets::Secret;
+use qaps_lib::db::connection_manager::{self, Session, Sessions};
+use qaps_lib::db::metadata::{self, Explorer, TableKind};
+use qaps_lib::errors::{ErrorCategory, ErrorContext};
+use qaps_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
+use qaps_lib::secrets::Secret;
 
 fn target() -> Option<(Opts, ProfileInput, Secret)> {
-    let Ok(url) = std::env::var("THRESHOLD_TEST_MYSQL_URL") else {
-        eprintln!("THRESHOLD_TEST_MYSQL_URL not set; skipping MySQL integration test");
+    let Ok(url) = std::env::var("QAPS_TEST_MYSQL_URL") else {
+        eprintln!("QAPS_TEST_MYSQL_URL not set; skipping MySQL integration test");
         return None;
     };
-    let o = Opts::from_url(&url).expect("valid THRESHOLD_TEST_MYSQL_URL");
+    let o = Opts::from_url(&url).expect("valid QAPS_TEST_MYSQL_URL");
     let profile = ProfileInput {
         name: "explorer".into(),
         environment: Environment::Local,
@@ -63,12 +63,12 @@ async fn explorer_lists_schemas_tables_views_and_columns() {
         .iter()
         .map(|s| (s.name.as_str(), s.system))
         .collect();
-    assert!(names.contains(&("threshold_test", false)), "{names:?}");
+    assert!(names.contains(&("qaps_test", false)), "{names:?}");
     assert!(names.contains(&("information_schema", true)), "{names:?}");
 
     let tables = explorer
         .read("p1", |c| {
-            Box::pin(async move { metadata::tables(c, "threshold_test").await })
+            Box::pin(async move { metadata::tables(c, "qaps_test").await })
         })
         .await
         .unwrap();
@@ -88,7 +88,7 @@ async fn explorer_lists_schemas_tables_views_and_columns() {
 
     let columns = explorer
         .read("p1", |c| {
-            Box::pin(async move { metadata::columns(c, "threshold_test", "codec_values").await })
+            Box::pin(async move { metadata::columns(c, "qaps_test", "codec_values").await })
         })
         .await
         .unwrap();
@@ -129,7 +129,7 @@ async fn explorer_lists_schemas_tables_views_and_columns() {
 
     let missing = explorer
         .read("p1", |c| {
-            Box::pin(async move { metadata::columns(c, "threshold_test", "nope").await })
+            Box::pin(async move { metadata::columns(c, "qaps_test", "nope").await })
         })
         .await
         .unwrap();

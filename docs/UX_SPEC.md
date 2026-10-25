@@ -2,7 +2,7 @@
 
 ## 1. Experience direction
 
-**Quiet, precise, dense where useful, never noisy.** Threshold SQL should resemble a focused developer tool rather than a generic admin dashboard. Use restrained surfaces, clear hierarchy, visible keyboard affordances and stable layout. Avoid ornamental gradients, large empty cards and modal dialogs for routine actions.
+**Quiet, precise, dense where useful, never noisy.** QAPS should resemble a focused developer tool rather than a generic admin dashboard. Use restrained surfaces, clear hierarchy, visible keyboard affordances and stable layout. Avoid ornamental gradients, large empty cards and modal dialogs for routine actions.
 
 ### Visual language
 
@@ -19,7 +19,7 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│ ◆ Threshold SQL   [PRODUCTION • db-prod]                                           │
+│ ◆ QAPS   [PRODUCTION • db-prod]                                           │
 ├──┬──────────────────┬────────────────────────────────────────────────────────────┤
 │▣ │ ▾ db-local       │ [ query-1.sql ] [ users.sql ] [+]                            │
 │◷ │   ▾ app_db       ├────────────────────────────────────────────────────────────┤
@@ -73,7 +73,7 @@ Show a concise summary as the primary message, then place implementation detail 
 ### Example: query timeout
 
 **Query exceeded the 60-second execution limit**  
-Threshold SQL requested cancellation. Waiting for confirmation from MySQL…
+QAPS requested cancellation. Waiting for confirmation from MySQL…
 
 Details (collapsed):
 - Phase: Query execution
@@ -87,7 +87,7 @@ If confirmed, replace the pending status with **Query cancelled by MySQL**. If n
 ### Example: lost connection during a write
 
 **Connection lost before the operation could be confirmed**  
-The database may have completed some or all of the operation. Threshold SQL has not retried it. Reconnect and inspect the affected data before running it again.
+The database may have completed some or all of the operation. QAPS has not retried it. Reconnect and inspect the affected data before running it again.
 
 Actions: `Reconnect` · `Copy diagnostics`  
 Do not show a one-click Retry action in this state.

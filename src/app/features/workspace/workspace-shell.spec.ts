@@ -69,7 +69,7 @@ describe('WorkspaceShell', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  const ok = { appVersion: async () => ({ name: 'threshold-sql', version: '0.1.0' }) };
+  const ok = { appVersion: async () => ({ name: 'qaps', version: '0.1.0' }) };
 
   it('renders the UX_SPEC regions as labelled landmarks', async () => {
     const { el } = await render(ok);
@@ -80,9 +80,7 @@ describe('WorkspaceShell', () => {
     expect(el.querySelector('[role="tablist"][aria-label="Query tabs"]')).not.toBeNull();
     expect(el.querySelector('[role="toolbar"][aria-label="Query actions"]')).not.toBeNull();
     expect(el.querySelector('section[aria-label="Results"]')).not.toBeNull();
-    expect(el.querySelector('footer[aria-label="Status"]')?.textContent).toContain(
-      'threshold-sql 0.1.0',
-    );
+    expect(el.querySelector('footer[aria-label="Status"]')?.textContent).toContain('qaps 0.1.0');
   });
 
   it('reports an unavailable backend instead of hanging', async () => {

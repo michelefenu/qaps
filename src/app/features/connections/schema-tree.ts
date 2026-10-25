@@ -109,8 +109,7 @@ export class SchemaTree {
     const states = this.explorer.connectionState();
     for (const p of this.connections.profiles()) {
       const state = states[p.id];
-      const profileMatches =
-        !q || `${p.name} ${p.host} ${p.username}`.toLowerCase().includes(q);
+      const profileMatches = !q || `${p.name} ${p.host} ${p.username}`.toLowerCase().includes(q);
       const matchingSchemas = q ? this.matchingSchemas(p.id, q) : new Set<string>();
       if (!profileMatches && matchingSchemas.size === 0) continue;
       const expanded = this.explorer.isExpanded(p.id) || matchingSchemas.size > 0;
@@ -159,7 +158,8 @@ export class SchemaTree {
     return new Set(
       schemas.items.flatMap((schema) => {
         const tables = this.explorer.tables()[schemaKey(profileId, schema.name)];
-        const matches = schema.name.toLowerCase().includes(q) ||
+        const matches =
+          schema.name.toLowerCase().includes(q) ||
           (tables?.status === 'loaded' &&
             tables.items.some((table) => table.name.toLowerCase().includes(q)));
         return matches ? [schema.name] : [];

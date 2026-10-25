@@ -2,7 +2,7 @@
 #   pwsh dev/release/smoke-windows.ps1 -Kind msi  -File path\to\*.msi
 #   pwsh dev/release/smoke-windows.ps1 -Kind nsis -File path\to\*-setup.exe
 # MSI installs per machine (needs an elevated shell, as on CI runners); NSIS per user
-# (D030). Checks the installed app's own report (THRESHOLD_SMOKE_OUT) and that
+# (D030). Checks the installed app's own report (QAPS_SMOKE_OUT) and that
 # uninstalling removes the executable.
 param(
   [Parameter(Mandatory)][ValidateSet('msi', 'nsis')][string]$Kind,
@@ -10,13 +10,13 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $File = (Resolve-Path $File).Path
-$work = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "threshold-smoke-$([guid]::NewGuid())")
+$work = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "qaps-smoke-$([guid]::NewGuid())")
 $report = Join-Path $work 'smoke.json'
 
 function Find-Exe {
-  $roots = @("$env:ProgramFiles\Threshold SQL", "$env:LOCALAPPDATA\Threshold SQL", "$env:LOCALAPPDATA\Programs\Threshold SQL")
+  $roots = @("$env:ProgramFiles\QAPS", "$env:LOCALAPPDATA\QAPS", "$env:LOCALAPPDATA\Programs\QAPS")
   foreach ($r in $roots) {
-    $exe = Join-Path $r 'threshold-sql.exe'
+    $exe = Join-Path $r 'qaps.exe'
     if (Test-Path $exe) { return $exe }
   }
   return $null
@@ -30,14 +30,14 @@ if ($Kind -eq 'msi') {
 }
 if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
 $exe = Find-Exe
-if (-not $exe) { throw 'threshold-sql.exe not found after install' }
+if (-not $exe) { throw 'qaps.exe not found after install' }
 Write-Host "installed: $exe"
 
 Write-Host '== smoke'
-$env:THRESHOLD_SMOKE_OUT = $report
+$env:QAPS_SMOKE_OUT = $report
 $app = Start-Process $exe -PassThru
 if (-not $app.WaitForExit(180000)) { $app.Kill(); throw 'smoke timed out' }
-Remove-Item Env:\THRESHOLD_SMOKE_OUT
+Remove-Item Env:\QAPS_SMOKE_OUT
 if (-not (Test-Path $report)) { throw "smoke failed: no report (exit $($app.ExitCode))" }
 Get-Content $report
 $result = Get-Content $report -Raw | ConvertFrom-Json

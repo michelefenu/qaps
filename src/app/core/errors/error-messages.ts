@@ -31,7 +31,7 @@ export function describeError(error: AppError, target: ErrorTarget = {}): ErrorM
         title: 'Could not authenticate with this account',
         detail:
           error.reason === 'auth_plugin'
-            ? 'The server asked for an authentication method Threshold SQL does not allow.'
+            ? 'The server asked for an authentication method QAPS does not allow.'
             : undefined,
         hint: error.suggestion,
       };
@@ -85,7 +85,7 @@ export function describeError(error: AppError, target: ErrorTarget = {}): ErrorM
           return {
             title: "The server's certificate could not be verified",
             detail:
-              'The connection was not made. Threshold SQL never falls back to a weaker TLS mode on its own.',
+              'The connection was not made. QAPS never falls back to a weaker TLS mode on its own.',
             hint: local
               ? 'Local MySQL servers usually use a self-signed certificate. If you trust this server, choose “Required (no verification)”.'
               : undefined,

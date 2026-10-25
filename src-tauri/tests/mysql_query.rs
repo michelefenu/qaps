@@ -2,28 +2,28 @@
 //! warnings, SQL errors, the execution deadline, Stop and unconfirmed cancellation; B14:
 //! a connection lost mid-write is `outcome_unknown` and nothing is ever re-run; B28:
 //! runs to a CSV file.
-//! Needs `THRESHOLD_TEST_MYSQL_URL`; skipped when unset.
+//! Needs `QAPS_TEST_MYSQL_URL`; skipped when unset.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mysql_async::Opts;
+use qaps_lib::db::cancellation::{CancelError, CancelRequest, DEFAULT_CONFIRM_GRACE};
+use qaps_lib::db::connection_manager::{self, ControlTarget, Session};
+use qaps_lib::db::query_executor::{self, QueryRequest, SinkClosed};
+use qaps_lib::export::{Export, Exports};
+use qaps_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
+use qaps_lib::secrets::Secret;
+use qaps_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
 use serde_json::Value;
-use threshold_lib::db::cancellation::{CancelError, CancelRequest, DEFAULT_CONFIRM_GRACE};
-use threshold_lib::db::connection_manager::{self, ControlTarget, Session};
-use threshold_lib::db::query_executor::{self, QueryRequest, SinkClosed};
-use threshold_lib::export::{Export, Exports};
-use threshold_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
-use threshold_lib::secrets::Secret;
-use threshold_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
 use tokio::sync::mpsc;
 
 fn target() -> Option<(ProfileInput, Secret)> {
-    let Ok(url) = std::env::var("THRESHOLD_TEST_MYSQL_URL") else {
-        eprintln!("THRESHOLD_TEST_MYSQL_URL not set; skipping MySQL integration test");
+    let Ok(url) = std::env::var("QAPS_TEST_MYSQL_URL") else {
+        eprintln!("QAPS_TEST_MYSQL_URL not set; skipping MySQL integration test");
         return None;
     };
-    let o = Opts::from_url(&url).expect("valid THRESHOLD_TEST_MYSQL_URL");
+    let o = Opts::from_url(&url).expect("valid QAPS_TEST_MYSQL_URL");
     let profile = ProfileInput {
         name: "query".into(),
         environment: Environment::Local,
@@ -415,7 +415,7 @@ async fn an_unconfirmed_cancel_abandons_and_discards_the_session() {
 
 /// A plain connection to the test server, outside any session.
 async fn admin() -> mysql_async::Conn {
-    let url = std::env::var("THRESHOLD_TEST_MYSQL_URL").unwrap();
+    let url = std::env::var("QAPS_TEST_MYSQL_URL").unwrap();
     mysql_async::Conn::new(Opts::from_url(&url).unwrap())
         .await
         .expect("admin connection")
@@ -528,12 +528,12 @@ async fn open_as(user: &str, password: &str) -> Option<Arc<Session>> {
 
 #[tokio::test]
 async fn permission_denied_fails_as_permission_and_keeps_the_session() {
-    let Some(session) = open_as("threshold_low", "threshold_low").await else {
+    let Some(session) = open_as("qaps_low", "qaps_low").await else {
         return;
     };
     let m = execute(
         &session,
-        Run::new("SELECT * FROM threshold_test.codec_values"),
+        Run::new("SELECT * FROM qaps_test.codec_values"),
         None,
         real_kill(&session),
     )
@@ -672,7 +672,7 @@ async fn a_large_result_streams_with_bounded_batches_in_flight() {
 #[tokio::test]
 async fn a_typed_use_reports_the_new_schema() {
     let Some(session) = open().await else { return };
-    assert_eq!(session.facts.schema.as_deref(), Some("threshold_test"));
+    assert_eq!(session.facts.schema.as_deref(), Some("qaps_test"));
     let m = execute(
         &session,
         Run::new("/* switch */ use information_schema"),
@@ -761,7 +761,7 @@ const FILE_ROWS: &str = concat!(
 
 /// A fresh directory and an export to `name` in it, taken over as a query would.
 async fn file_export(name: &str) -> (std::path::PathBuf, Export) {
-    let dir = std::env::temp_dir().join(format!("threshold-b28-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("qaps-b28-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let exports = Exports::default();
     let id = exports.begin(dir.join(name)).await.unwrap();

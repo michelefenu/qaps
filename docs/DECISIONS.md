@@ -26,7 +26,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 
 ## 2026-10-21 · D005 · App shell security baseline (B01)
 - **Decision:**
-  - The bundle identifier is `it.associazioneproxy.thresholdsql`. It can be changed until the first public release.
+  - The bundle identifier is `it.associazioneproxy.qaps`. It can be changed until the first public release.
   - The production CSP is `default-src 'self'`, with `connect-src` limited to `ipc:`/`http://ipc.localhost`, `object-src 'none'`, and no remote origins. `devCsp` adds only `ws://localhost:4200` for the dev server.
   - `style-src` allows `'unsafe-inline'` because Angular component styles and CodeMirror inject `<style>` elements. Revisit this in B06 or B08.
   - `freezePrototype` is turned on.
@@ -39,7 +39,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Decision:** One GitHub Actions workflow, `.github/workflows/ci.yml`, runs on pushes to `main`, on pull requests and by hand. It has three jobs, each on `ubuntu-22.04`, `macos-latest` and `windows-latest`:
   - `frontend`: `npm ci`, lint, typecheck, Prettier check, Vitest (jsdom, headless).
   - `rust`: `cargo fmt --check`, `clippy --all-targets --locked -D warnings`, `cargo test --locked`. It builds the frontend first because `tauri::generate_context!` needs `frontendDist` to exist.
-  - `build`: runs after the other two and does an unsigned `tauri build --ci`. It uploads `threshold-sql-linux` (deb, AppImage, rpm), `threshold-sql-macos` (dmg) and `threshold-sql-windows` (msi, NSIS) with 14-day retention.
+  - `build`: runs after the other two and does an unsigned `tauri build --ci`. It uploads `qaps-linux` (deb, AppImage, rpm), `qaps-macos` (dmg) and `qaps-windows` (msi, NSIS) with 14-day retention.
 - Node comes from `actions/setup-node` with the npm cache. Rust comes from `rustup toolchain install`, which reads `src-tauri/rust-toolchain.toml`. `Swatinem/rust-cache` caches `src-tauri/target`, with separate keys for check and bundle builds.
 - The Linux job installs the Tauri 2 prerequisites: WebKitGTK 4.1, libsoup 3, GTK 3, ayatana-appindicator, librsvg, libxdo, OpenSSL.
 - Workflow permissions are `contents: read`. A newer push to the same ref cancels the run in progress.
@@ -79,7 +79,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - **Defaults:** batches hold at most **100 rows** and close once they reach **64 KiB**. A row is never added to a non-empty batch if it would push the batch past 64 KiB, so only a single oversized row can exceed it. Each stream gets **4 credits**, i.e. at most 4 unacked batches in flight. Text and JSON cells over **8 KiB** become `truncated{bytes, preview}` in the IPC layer; the codec itself stays lossless.
   - Acks for unknown or repeated `seq` values are ignored, so the WebView can't inflate its credits. `stream_cancel` closes the gate, which ends a producer waiting for credits. WebView values are clamped (`StreamLimits::sanitized`).
   - `RowSink` is now async (native async fn in traits). `stream_result` returns `StreamError::{Mysql, SinkClosed}`, and on `SinkClosed` the caller must cancel the statement (B13/B14).
-  - The bench tooling sits behind the `ipc-bench` cargo feature: the synthetic generator, `ipc_bench_*` commands, a `sysinfo` RSS sampler, `THRESHOLD_IPC_BENCH` autorun and `THRESHOLD_IPC_BENCH_OUT`. Release bundles don't enable it. The Angular page lives at the lazy route `/dev/ipc-bench`. CI clippy and tests now use `--all-features`. `.github/workflows/ipc-bench.yml` is manual (`workflow_dispatch`) and covers all three OSes.
+  - The bench tooling sits behind the `ipc-bench` cargo feature: the synthetic generator, `ipc_bench_*` commands, a `sysinfo` RSS sampler, `QAPS_IPC_BENCH` autorun and `QAPS_IPC_BENCH_OUT`. Release bundles don't enable it. The Angular page lives at the lazy route `/dev/ipc-bench`. CI clippy and tests now use `--all-features`. `.github/workflows/ipc-bench.yml` is manual (`workflow_dispatch`) and covers all three OSes.
 - **Reason (macOS, BENCHMARKS):**
   - The defaults reach ~316k rows/s (141 MiB/s), so 50k rows arrive in ~0.18 s. IPC won't be the bottleneck next to grid rendering (B06).
   - More credits than 2 add nothing on loopback, and 1 credit costs 35%. 4 leaves headroom for a renderer with uneven frame times, and WebView memory grows slightly with each extra credit.
@@ -105,7 +105,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - `Mod-s` saves, with `preventDefault`.
   - `Escape` is observed only: CodeMirror still closes completion and simplifies the selection, and Esc never stops a query.
   - `Mod-l` focuses the editor from anywhere. It doesn't conflict, because CodeMirror binds select-line to `Alt-l` (`Ctrl-l` on macOS), not `Mod-l`.
-  - Synthetic key events confirm the keymap wiring on macOS. **Whether the OS or webview intercepts these keys has to be checked by hand on each OS** with `/dev/editor-grid` (`THRESHOLD_GRID_BENCH="auto=0"`): any key that never appears in the page's log is intercepted. Tauri's default macOS menu uses Cmd+Q/W/H/M/C/V/X/A/Z, so none of these collide.
+  - Synthetic key events confirm the keymap wiring on macOS. **Whether the OS or webview intercepts these keys has to be checked by hand on each OS** with `/dev/editor-grid` (`QAPS_GRID_BENCH="auto=0"`): any key that never appears in the page's log is intercepted. Tauri's default macOS menu uses Cmd+Q/W/H/M/C/V/X/A/Z, so none of these collide.
 - **Findings:**
   - With a fast async consumer the WebView's RSS settles higher, around 786 MiB at 450k rows/s with 1 ms async work per batch. It is stable from 2M to 6M rows, so it is garbage-collector headroom under a very high allocation rate, not a leak. Without async work it stays around 300 MiB. B15's memory budget should be set with this in mind.
   - `npm audit` flags `vite` 8.3.0–8.3.2 (dev server, through `@angular/build`). It doesn't ship; tracked in PROGRESS.
@@ -113,7 +113,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 ## 2026-10-22 · D011 · Credential storage (B07)
 - **Decision:**
   - `secrets/` uses `keyring-core` 1.0.1 directly, without the all-in-one `keyring` crate, which its maintainers advise apps not to link. It is paired with one native store per OS: `apple-native-keyring-store` 1.0.2 (`keychain`), `windows-native-keyring-store` 1.1.0, and `zbus-secret-service-keyring-store` 1.0.1 (`crypto-rust`, a pure-Rust D-Bus client, so there is no `libdbus` build dependency).
-  - The adapter owns its store (`store.build(service, account)`) and doesn't set keyring-core's process-global default. Entries go under service `it.associazioneproxy.thresholdsql`; account keys (e.g. `profile/<id>`) are validated.
+  - The adapter owns its store (`store.build(service, account)`) and doesn't set keyring-core's process-global default. Entries go under service `it.associazioneproxy.qaps`; account keys (e.g. `profile/<id>`) are validated.
   - `SecretStore` API: `save(account, Secret, Persistence::{Keyring | Session})`, `load`, `delete` and `keyring_status`.
   - **No silent fallback.** If the store is missing, locked or refuses access, the caller gets `SecretError::KeyringUnavailable{reason}` and nothing is stored anywhere. Session-only storage happens only when the caller explicitly asks for `Persistence::Session`. It lives in process memory and is zeroed on drop (`zeroize`). A later successful keyring save replaces the session copy.
   - `load` checks the session copy first, then the OS store; `Ok(None)` means nothing is saved. `delete` treats an unreachable store as an error, because an entry might still exist there. This matches UX_SPEC: never claim a secret was removed when it wasn't.
@@ -125,7 +125,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
     - With gnome-keyring unlocked, the Secret Service round trip passes.
     - With gnome-keyring **locked**, the store starts an **interactive unlock prompt** (`gcr-prompter`). It was dismissed for lack of a display and reported as `KeyringUnavailable` ("prompt dismissed").
   - Consequence for B10: every secret call can block on a user prompt, so it must run in `spawn_blocking`, never on the UI or main thread. A dismissed prompt should lead to the session-only offer.
-  - Windows (Credential Manager) hasn't run yet. The CI step `OS keyring tests` covers it on macOS and Windows with `THRESHOLD_TEST_KEYRING=1`, and on Linux with the no-session plus gnome-keyring scenarios.
+  - Windows (Credential Manager) hasn't run yet. The CI step `OS keyring tests` covers it on macOS and Windows with `QAPS_TEST_KEYRING=1`, and on Linux with the no-session plus gnome-keyring scenarios.
   - Not automated, so check by hand: a locked macOS login keychain, and a locked Windows profile.
 - **Not yet wired into Tauri state or commands.** That happens in B10 together with profiles.
 
@@ -143,7 +143,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 
 - **Unresolved, none blocking the design:**
   1. Linux/Windows numbers for IPC throughput and grid/editor frame timings (manual `IPC bench` workflow, both pages). The workflow has never run: xvfb on Linux and a headless GUI binary on Windows are unproven.
-  2. A real-key check of Ctrl/Cmd+Enter, +S, +L and Esc on each OS (`THRESHOLD_GRID_BENCH="auto=0"`).
+  2. A real-key check of Ctrl/Cmd+Enter, +S, +L and Esc on each OS (`QAPS_GRID_BENCH="auto=0"`).
   3. Windows Credential Manager round trip, plus the B04 tests on Linux CI. Both are covered by CI once pushed.
   4. The `vite` advisory in dev tooling (`@angular/build` 22.2.x). It doesn't ship, but needs an upgrade decision.
 - **Carried into M1/M2 design:** blocking secret calls run off the UI thread (D011); credit-based streaming with 16 credits, a flush that doesn't depend on rAF, and the `net_write_timeout` risk (D009/D010); cancel state comes from the timeline, not the result shape, and sessions must be serialised (D008); the multi-statement default (D007).
@@ -155,10 +155,10 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Fixes this needed:**
   - On Windows the WebView2 URL is still `about:blank` during `setup`, so navigating from there built an invalid `about:` URL and the app hung. Autorun now redirects with a relative `location.replace` after the start page's `Finished` load event.
   - `sysinfo` lists Linux threads as processes, which inflated WebKitGTK RSS to ~11 GB. Threads are now filtered out.
-  - The bench now has a watchdog (`THRESHOLD_BENCH_TIMEOUT_SECS`, default 180) that writes a stage log and exits 2.
+  - The bench now has a watchdog (`QAPS_BENCH_TIMEOUT_SECS`, default 180) that writes a stage log and exits 2.
   - The workflow has an `os` input so a single OS can be rerun.
 - **Findings for later batches:**
-  - On the Windows runner IPC throughput is only ~17k rows/s, against ~41k on the Linux runner and ~170k on the macOS runner. Batches are ~47 KiB, above Tauri's 8 KiB direct-eval threshold, so they travel over the fetch-based channel. B13/B15 should profile WebView2 with real hardware and try larger batches or raw payloads. First rows on Windows still arrive in 69–99 ms.
+  - On the Windows runner IPC throughput is only ~17k rows/s, against ~41k on the Linux runner and ~170k on the macOS runner. Batches are ~47 KiB, above Tauri's 8 KiB direct-eval qaps, so they travel over the fetch-based channel. B13/B15 should profile WebView2 with real hardware and try larger batches or raw payloads. First rows on Windows still arrive in 69–99 ms.
   - Windows `requestAnimationFrame` on the runner has a 15.6 ms period, so occasional 31 ms frames are timer granularity as much as jank. Typing showed no jank at all.
 - **M0 status:** D012 items 1 and 3 are done. **Item 2, the real-key shortcut check on each OS, is the only verification still open**, plus the separately tracked `vite` advisory.
 
@@ -172,7 +172,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
     - `appButton` (primary, secondary, ghost, danger; sm/md) and `appIconButton`, whose required `label` becomes the aria-label and tooltip.
     - `appInput` and `appSelect` (native `<select>`, so it is accessible on every webview).
     - `TabStrip`: WAI-ARIA tabs with one tab stop, arrows/Home/End and Delete to close. Close buttons aren't separate tab stops.
-    - `EnvBadge`: text plus icon plus colour, with production always filled. `Icon`: an inline SVG set drawn for Threshold SQL.
+    - `EnvBadge`: text plus icon plus colour, with production always filled. `Icon`: an inline SVG set drawn for QAPS.
     - `Splitter`: a WAI-ARIA window splitter that works with the pointer and the keyboard.
     - `AppDialog`/`DialogFrame` on the CDK dialog, which handles the focus trap and focus restore. The accessible name is passed explicitly.
   - Added `@angular/cdk` 22.2.3 and `@lezer/highlight` 1.2.5, both exact. The latter was already a transitive dependency and is now imported directly.
@@ -180,17 +180,17 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - **Routes:** the workspace is lazy, so the initial bundle is 247 kB and CodeMirror is a 393 kB lazy chunk. `/dev/ui` is a component gallery for checking both themes.
 - **Verification (Chrome via `npm start`, Chromium engine):** the layout matches UX_SPEC §2 in light and dark. The Settings dialog switches themes live. Syntax colours are readable in dark. Tab order is header → sidebar → splitter → query tab → new tab → editor → splitter → result tabs, then wraps, and every stop shows the focus ring. F6 visits all five regions. Checking in the native webviews (WKWebView/WebKitGTK/WebView2) is left to the real-key session in D013.
 
-## 2026-10-22 · D015 · Rename to Threshold SQL and brand application (B08b)
-- **Decision:** the product is **Threshold SQL** (formerly *Cairn*; name still provisional until availability is checked). The brand direction is recorded in [BRAND](BRAND.md).
+## 2026-10-22 · D015 · Rename to QAPS and brand application (B08b)
+- **Decision:** the product is **QAPS** (formerly *Cairn*; name still provisional until availability is checked). The brand direction is recorded in [BRAND](BRAND.md).
 - **Scope of the rename:** everything, since nothing has shipped.
-  - Product name and window title: "Threshold SQL".
-  - Cargo package `threshold-sql`, lib `threshold_lib`, so the binary is `threshold-sql`.
-  - npm/Angular project `threshold-sql`, build output `dist/threshold-sql/browser`.
-  - Bundle identifier and keyring service `it.associazioneproxy.thresholdsql`.
-  - Env vars `THRESHOLD_TEST_MYSQL_URL`, `THRESHOLD_TEST_KEYRING`, `THRESHOLD_TEST_NO_KEYRING`, `THRESHOLD_IPC_BENCH`, `THRESHOLD_GRID_BENCH`, `THRESHOLD_IPC_BENCH_OUT`, `THRESHOLD_BENCH_TIMEOUT_SECS`.
-  - Dev DB `threshold_test` with users `threshold`/`threshold_low`, storage keys `threshold.theme`/`threshold.layout`, CI artefacts `threshold-sql-{linux,macos,windows}`.
+  - Product name and window title: "QAPS".
+  - Cargo package `qaps`, lib `qaps_lib`, so the binary is `qaps`.
+  - npm/Angular project `qaps`, build output `dist/qaps/browser`.
+  - Bundle identifier and keyring service `it.associazioneproxy.qaps`.
+  - Env vars `QAPS_TEST_MYSQL_URL`, `QAPS_TEST_KEYRING`, `QAPS_TEST_NO_KEYRING`, `QAPS_IPC_BENCH`, `QAPS_GRID_BENCH`, `QAPS_IPC_BENCH_OUT`, `QAPS_BENCH_TIMEOUT_SECS`.
+  - Dev DB `qaps_test` with users `qaps`/`qaps_low`, storage keys `qaps.theme`/`qaps.layout`, CI artefacts `qaps-{linux,macos,windows}`.
   - Earlier docs and log entries were updated to the new name. "cairn" survives only in the historical `cairn-mvp/` folder references and the B01 output quote.
-- **Positioning:** D001 stands, so Linux, macOS and Windows stay in the MVP. The public description therefore doesn't name a platform: **"A fast, reliable SQL client."** The first databases are MySQL and MariaDB. "SQL" in the name leaves room for more engines without another rename.
+- **Positioning:** D001 stands, so Linux, macOS and Windows stay in the MVP. The public description therefore doesn't name a platform: **"A simple SQL client."** The first databases are MySQL and MariaDB.
 - **Visual identity in the design system** (amends D014):
   - The dark theme uses the brand palette exactly: `#111416` background, `#191E21` surfaces, `#252C30` elevated, `#E8EAE7` text, `#A0A8AA` muted, `#D9A15B` amber accent.
   - The light theme is derived: cool concrete surfaces, with the amber darkened to `#8C5A1C` so it carries white text.
@@ -215,14 +215,14 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - Dark changes only Ulivo comments (`#6e7f5c` → `#80946b`) and Lavanda numbers (`#9d80b7` → `#9e82b8`).
   - Light deepens most syntax colours by a few shades (for example Turchese keywords `#4a7fb5` → `#4374a5`), deepens the accent so it carries white text, and moves muted text to an AA Arenaria tone.
   - Syntax colours are fitted against the editor background, not the selection highlight. `dev/design/contrast.py` checks all pairs, including the new syntax tokens.
-- **Consequence:** the published Nur editor themes and Threshold SQL differ slightly in Light. If the owner wants them identical, the AA adjustments could move upstream into Nur.
+- **Consequence:** the published Nur editor themes and QAPS differ slightly in Light. If the owner wants them identical, the AA adjustments could move upstream into Nur.
 
 ## 2026-10-22 · D017 · Logo: "broken jamb" symbol (B08b)
-- **Decision:** the symbol is concept **B, Broken jamb**, chosen by the owner after three rounds (`design/logo/concepts/preview.html`). It is a doorway frame (lintel and left jamb) whose right jamb breaks at mid-height and steps outward, with an open bottom. It's the threshold as a line that is interrupted and displaced. BRAND §5 is the brief.
+- **Decision:** the symbol is concept **B, Broken jamb**, chosen by the owner after three rounds (`design/logo/concepts/preview.html`). It is a doorway frame (lintel and left jamb) whose right jamb breaks at mid-height and steps outward, with an open bottom. It's the qaps as a line that is interrupted and displaced. BRAND §5 is the brief.
 - **Construction:** an 8×8 cell grid in a 48-unit viewBox (cell = 6 units), so every edge is on whole pixels at 16, 24, 32 and 48 px (and 192 px in the 1024 icon). The shape is drawn as one path per piece (frame plus displaced segment), because adjacent rectangles showed antialiasing seams. It is monochrome (`currentColor`): Laguna on Ossidiana, or Laguna Scura on Orbace Chiaro.
 - **What the rounds showed:** C (a solid block with a slot) read as a police light. The light-spill and plan-door ideas read as a lamp and a waveform. Closing B's bottom with a sill turned it into a letter or a box. **The open bottom is essential** to the shape.
 - **Assets** come from `dev/design/build_logo.py`, the single source:
-  - `design/logo/final/` holds `symbol.svg`, the `app-icon.svg` master (Ossidiana tile with a margin and 78 px cells) and `wordmark{,-dark,-light}.svg`. The wordmark is **outlined** Inter, shaped with HarfBuzz so it is kerned: "Threshold" semibold, "SQL" regular at 60 %.
+  - `design/logo/final/` holds the Q mark, app icon master and light/dark wordmarks.
   - Also `public/favicon.svg`, plus `favicon.ico` copied from the icon set.
   - `src-tauri/icons/*` comes from `npx tauri icon design/logo/final/app-icon.svg`. The mobile outputs are deleted, because this is a desktop-only app.
   - In the UI, `shared/ui/brand-mark.ts` puts the symbol in the workspace header, in the accent colour.
@@ -231,7 +231,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 ## 2026-10-22 · D018 · App-state DB and error contract (B09)
 - **Persistence (`persistence/`):**
   - `rusqlite` 0.40.2 with `bundled`, so every OS uses the same SQLite with JSON1.
-  - The file is `<app-data>/threshold.sqlite3` (on macOS, `~/Library/Application Support/it.associazioneproxy.thresholdsql/`), in WAL mode, with `foreign_keys` on and a 5 s busy timeout.
+  - The file is `<app-data>/qaps.sqlite3` (on macOS, `~/Library/Application Support/it.associazioneproxy.qaps/`), in WAL mode, with `foreign_keys` on and a 5 s busy timeout.
   - Migrations are ordered SQL files tracked in `PRAGMA user_version`, one transaction each. A database written by a newer schema is **refused** (`storage`/`newer_schema`), never downgraded or guessed at.
   - `AppDb` (Tauri state) holds the opened DB or the opening error, so the app still starts and storage commands report the error.
   - All access goes through `Db::run` on the blocking pool, never on the UI or main thread.
@@ -276,8 +276,8 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - Dialogs focus the first field (or Cancel), never the close button.
 - **Verification:**
   - `tests/mysql_connect.rs` covers success (encrypted with `required`, plain with `disabled`), wrong password (`authentication` 1045), self-signed under `verify_identity` (`tls`), refused (`connection`/`refused`), unknown host (`connection`/`dns_or_io`) and unroutable (`timeout` at 1.5 s).
-  - The `/dev/e2e` autorun (`THRESHOLD_E2E=1`, `ipc-bench` feature, seed user `threshold_e2e`) drives the real IPC through create → test with the saved password → wrong password → refused → TLS → validation → move to session → delete → password gone. All 15 steps pass, and it cleans up after itself.
-  - A byte scan of `threshold.sqlite3`, its WAL and its SHM found the test password **0** times; the control username was found, as expected. There are no logs yet (B17), so the "no password in logs" half of Verify is re-checked there.
+  - The `/dev/e2e` autorun (`QAPS_E2E=1`, `ipc-bench` feature, seed user `qaps_e2e`) drives the real IPC through create → test with the saved password → wrong password → refused → TLS → validation → move to session → delete → password gone. All 15 steps pass, and it cleans up after itself.
+  - A byte scan of `qaps.sqlite3`, its WAL and its SHM found the test password **0** times; the control username was found, as expected. There are no logs yet (B17), so the "no password in logs" half of Verify is re-checked there.
 
 ## 2026-10-22 · D020 · Sessions and schema explorer (B11)
 - **Sessions** (`db/connection_manager.rs`):
@@ -342,7 +342,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Banner:** a capped result shows "Results truncated: only the first N rows kept (row limit N) · M more read and discarded. Copy and CSV export cover the loaded rows only." It stays until the next run. The status bar adds "truncated", and Query info has a "Result limit" line.
 - **Raw values** (`cellRaw`) are separate from display text (`cellText`). Binary and >8 KiB text cells hold only a preview in the grid; copy and export still write the preview, and the UI then says how many cells were previews.
 - **Copy** (no AG Grid Enterprise clipboard): Copy cell, Copy row (focused row) and Copy selected (checkbox/click selection, `RowSelectionModule`), plus Ctrl/Cmd+C (selected rows, else the focused cell) and Ctrl/Cmd+Shift+C (row). The format is TSV with raw values: NULL is written as `NULL`, the empty string as nothing, and fields containing tabs, line breaks or quotes are quoted. A single cell is copied bare. It uses `navigator.clipboard`, falling back to `execCommand('copy')`.
-- **CSV export** of the loaded rows: RFC 4180, CRLF, UTF-8 without BOM, a header of column names. NULL is an empty unquoted field and the empty string is `""`. Values are exact, with no formula escaping, because that would change data. The WebView builds the text in chunks of at most 512 Ki characters and yields between chunks. Rust owns the file: `export_csv_begin` shows the save dialog itself (`tauri-plugin-dialog`, used only from Rust; the capability file grants the WebView no dialog or fs permission), so the only writable paths are ones the user picked. Data goes to `.<name>.threshold-partial` next to the target, which is renamed over the target on commit and deleted on abort or failure. The button reads "Export loaded rows (CSV)…", and the result message gives the rows and size and notes truncation.
+- **CSV export** of the loaded rows: RFC 4180, CRLF, UTF-8 without BOM, a header of column names. NULL is an empty unquoted field and the empty string is `""`. Values are exact, with no formula escaping, because that would change data. The WebView builds the text in chunks of at most 512 Ki characters and yields between chunks. Rust owns the file: `export_csv_begin` shows the save dialog itself (`tauri-plugin-dialog`, used only from Rust; the capability file grants the WebView no dialog or fs permission), so the only writable paths are ones the user picked. Data goes to `.<name>.qaps-partial` next to the target, which is renamed over the target on commit and deleted on abort or failure. The button reads "Export loaded rows (CSV)…", and the result message gives the rows and size and notes truncation.
 - **Multiple result sets:** a result set without columns (e.g. the OK packet ending a `CALL`) no longer clears the grid. When several sets have rows, the grid shows the last one and a notice says which. Each run now resets its tab's grid first (`ResultSink.reset`), so an UPDATE no longer leaves the previous SELECT's rows in the grid.
 - **Fix:** the grid now registers `CellStyleModule` and `TooltipModule`. Without them AG Grid ignored `cellClass` (NULL, empty and partial styling) and `headerTooltip` (column types) and only logged error #200; this was the case since B06.
 
@@ -355,7 +355,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **UI:** the sidebar has a Connections / History tab strip (the `nav` is now labelled "Sidebar"). The History panel has a debounced search, per-entry outcome, time, duration, rows, environment badge, a 3-line SQL preview (or "SQL text not kept"), Open in new tab, Copy and Delete actions, "Show older" paging and "Clear history…" (confirmed). Open in new tab creates an unsaved tab bound to the same profile, or unbound with a note if the profile is gone; it never runs anything.
 
 ## 2026-10-22 · D026 · Messages log, error details, diagnostics and local logs (B17)
-- **Logs** (`logging.rs`): `tracing` with `tracing-subscriber` (JSON lines) and `tracing-appender` (non-blocking, daily rotation, at most 7 files) in the Tauri app log directory (`~/Library/Logs/it.associazioneproxy.thresholdsql/` on macOS). The default filter is `threshold_lib=info`; other crates are off because driver logs can include SQL. `THRESHOLD_LOG` overrides it for development. Without a log directory the app still runs.
+- **Logs** (`logging.rs`): `tracing` with `tracing-subscriber` (JSON lines) and `tracing-appender` (non-blocking, daily rotation, at most 7 files) in the Tauri app log directory (`~/Library/Logs/it.associazioneproxy.qaps/` on macOS). The default filter is `qaps_lib=info`; other crates are off because driver logs can include SQL. `QAPS_LOG` overrides it for development. Without a log directory the app still runs.
 - **Logged:** app start (version, OS, arch); connected (connection id, elapsed, TLS mode, encrypted); session opened/closed/unusable; explorer opened; profile created/updated/deleted (id); connection test; query started (query/session/profile id, deadline, row cap) and ended (outcome, rows, discarded, elapsed, error category); stop requested; cancel requested/confirmed/unconfirmed; export started/finished (id, bytes, commit); history policy set and cleared. Errors go through `logging::error`, which logs only category, phase, reason, MySQL code, SQLSTATE, retry safety, query id and elapsed time.
 - **Never logged:** SQL text, passwords, host and user names, user-chosen paths, error summaries and driver/server messages (they quote SQL and accounts). Unit tests check that the error fields leave out messages and that driver targets stay off. `tests/mysql_logs.rs` (a separate binary, because `tracing` caches callsite interest process-wide and parallel tests without a subscriber race with it) captures a real connect, a syntax error that quotes a marker, a success and a Stop, then asserts the expected events and that no marker, host, account or `SLEEP` appears.
 - **Messages panel:** each tab keeps a log of notices (`messages`, newest shown first, at most 100, "Clear messages"). A run no longer wipes the previous messages. Each message can carry its `AppError` and a `DiagnosticContext` snapshot: the profile (environment, host, user, TLS, protected, limit), the session (server version, connection id, account, encrypted) and the run (state, query id, elapsed, rows, discarded, cancel). Errors show the summary, then a collapsed **Details** list: category and reason, phase, elapsed, MySQL code (SQLSTATE), retry safety in words, query id and the server message. It is the user's own screen, so the server message is shown there.
@@ -378,14 +378,14 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Not verified by a person yet:** the keyboard-only run of the PRODUCT_SPEC tasks (checklist in WORK_PLAN B18) and a VoiceOver check. macOS refuses keystrokes from this terminal (no Accessibility permission). The real window was checked by screenshot (`screencapture -l <window id>`) and renders correctly with the new header button and icons.
 
 ## 2026-10-22 · D029 · Integration suite, toxiproxy and the unreachable-KILL fix (B19)
-- **toxiproxy** (`ghcr.io/shopify/toxiproxy:2.12.0`) joins `dev/docker-compose.yml`: API on `127.0.0.1:8474`, proxy ports `33310–33319` forwarding to `mysql:3306`. `tests/mysql_network.rs` creates its own proxy per test (so the tests run in parallel) through a minimal HTTP client over `TcpStream`, with no new dependency. It needs `THRESHOLD_TEST_TOXIPROXY` and is skipped without it. CI's Linux Rust job sets the variable after `compose up`.
+- **toxiproxy** (`ghcr.io/shopify/toxiproxy:2.12.0`) joins `dev/docker-compose.yml`: API on `127.0.0.1:8474`, proxy ports `33310–33319` forwarding to `mysql:3306`. `tests/mysql_network.rs` creates its own proxy per test (so the tests run in parallel) through a minimal HTTP client over `TcpStream`, with no new dependency. It needs `QAPS_TEST_TOXIPROXY` and is skipped without it. CI's Linux Rust job sets the variable after `compose up`.
 - **Network cases:**
   - Connection reset during `SLEEP(5)` → `outcome_unknown`/`unsafe` within 3 s, and the session is discarded.
   - Reset while 3M rows stream → `outcome_unknown` with the partial row count.
   - A silent link (toxic `timeout 0`) with a 1 s deadline → `timed_out`, cancel `failed`, the session is discarded and the run ends in under 8 s.
   - A 5 s latency at connect with a 1 s limit → `timeout`/`connect_timeout` between 1 and 2 s.
 - **Bug found and fixed:** with a silent network, the deadline's KILL QUERY can't reach the server either. The executor treated every undelivered KILL as "the statement runs on" (D022), so the run never ended. Now a KILL failing with `CancelError::Connection`/`Timeout` (server unreachable) waits up to the grace period for the statement to end by itself, then abandons it (`RunEnd::Abandoned`): `timed_out` for the deadline, `outcome_unknown` for Stop, and the session becomes unusable. A server-side refusal (permission, unknown target) keeps D022's behaviour: the statement's own end stays authoritative. On the frontend, `breaksSession` also counts `timed_out` with a failed cancel, so Reconnect is offered and the message says the server could not be reached to cancel it. A failed cancel without an attached error no longer crashes the wording.
-- **New MySQL cases** (`mysql_query.rs`): permission denied (`threshold_low`, 1142) is `failed`/`permission` and keeps the session. Stop on `SELECT SLEEP(30)` is confirmed in under 5 s (PRODUCT_SPEC §6). 300k rows with a renderer that acks 2 ms late are all delivered, with in-flight batches never above the credits (peak 5 of 16, 2.7 s). `mysql_connect.rs` adds Verify CA failing on the self-signed CA.
+- **New MySQL cases** (`mysql_query.rs`): permission denied (`qaps_low`, 1142) is `failed`/`permission` and keeps the session. Stop on `SELECT SLEEP(30)` is confirmed in under 5 s (PRODUCT_SPEC §6). 300k rows with a renderer that acks 2 ms late are all delivered, with in-flight batches never above the credits (peak 5 of 16, 2.7 s). `mysql_connect.rs` adds Verify CA failing on the self-signed CA.
 - **Frontend:** `ipc-errors.spec.ts` covers every IPC method (26): backend `AppError`s pass through unchanged and anything else becomes `internal` with that method's phase, with the raw text kept as detail and never as the summary.
 - **ROADMAP testing baseline** (items 1–4 ticked):
   - frontend state transitions: `query-state.spec`, `query-runs.store.spec`, shell specs; IPC mapping: `ipc-errors.spec`;
@@ -397,14 +397,14 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Test isolation (from the first B19 CI run):** `@angular/build:unit-test` runs Vitest with `isolate: false` by default, so every spec file shares one module registry and one `window`. In CI, `ipc-errors.spec`'s `vi.mock('@tauri-apps/api/core')` lost to another file's narrower mock of the same module ("No `invoke` export"), and a global stub leaked into concurrently running files (a theme spec read the wrong backend). `angular.json` now sets `"isolate": true`. Each file gets its own environment; the suite stays under 4 s locally and was green 6 times in a row. `ipc-errors.spec` stubs Tauri's `window.__TAURI_INTERNALS__` bridge rather than mocking the module.
 
 ## 2026-10-22 · D030 · Packaging, install smoke tests and signing status (B20)
-- **Bundle metadata** (`tauri.conf.json`): publisher "Associazione Proxy" (from the bundle id's domain; to be confirmed by the owner), copyright "© 2026 Threshold SQL contributors", category DeveloperTool, short and long descriptions. No licence is declared yet, since none was chosen.
+- **Bundle metadata** (`tauri.conf.json`): publisher "Associazione Proxy" (from the bundle id's domain; to be confirmed by the owner), copyright "© 2026 QAPS contributors", category DeveloperTool, short and long descriptions. No licence is declared yet, since none was chosen.
 - **Per OS:**
   - Linux: `.deb` (section `database`), `.rpm` (release 1) and `.AppImage` without the GStreamer media framework (no media in the app). The `.deb` depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0` (generated by Tauri, checked in the smoke run). A Secret Service provider is optional: without one, passwords fall back to session-only (D011).
   - macOS: one **universal** `.dmg` (Apple silicon and Intel; CI adds both Rust targets and builds `--target universal-apple-darwin`), `minimumSystemVersion` 11.0.
   - Windows: MSI (per machine) and NSIS (`installMode: currentUser`, no elevation), both with an **embedded WebView2 bootstrapper**, so installing doesn't depend on reaching Microsoft's download first (about 1.8 MB more).
 - **Signing:** **not signed yet; preview builds only.** macOS notarisation needs an Apple Developer ID certificate and Windows code signing an OV/EV certificate or Azure Trusted Signing, which only the owner can obtain. Until then the README explains the Gatekeeper and SmartScreen first-launch steps. When certificates exist, CI gets `APPLE_CERTIFICATE`/`APPLE_ID` secrets for `tauri build` notarisation and a Windows `signCommand`. That's a new D-entry and a re-run of the smoke jobs. A public release waits for signing and for the name check (BRAND §10).
 - **CI result (2026-10-23):** run 39932889443, the first with the smoke jobs: msi and NSIS (Windows), dmg (macOS), deb, AppImage (Ubuntu 22.04) and rpm (Fedora 41) each installed, passed the 9 smoke self-checks and uninstalled cleanly.
-- **Smoke mode** (`commands/smoke.rs`, `core/smoke.ts`): present in every build and inert unless `THRESHOLD_SMOKE_OUT` is set. When set, the shell runs 9 checks once it's up:
+- **Smoke mode** (`commands/smoke.rs`, `core/smoke.ts`): present in every build and inert unless `QAPS_SMOKE_OUT` is set. When set, the shell runs 9 checks once it's up:
   - the backend answers;
   - the shell regions render;
   - component styles apply under the CSP (the D027 regression);
@@ -419,7 +419,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - `smoke-linux.sh deb|rpm|appimage`: apt or dnf install (with sudo unless root), run as the calling user under `xvfb-run` with software rendering, uninstall, and check the binary is gone; the AppImage runs with `APPIMAGE_EXTRACT_AND_RUN` (no FUSE).
   - `smoke-windows.ps1 -Kind msi|nsis`: silent install, run, silent uninstall, and check the exe is gone.
 
-  The scripts require the report itself, not just the exit code. Found while writing them: `perl -e 'exec @ARGV'` with one argument goes through the shell and splits "Threshold SQL.app", so the exec failed and perl exited 0; it is now `exec { $ARGV[0] } @ARGV`.
+  The scripts require the report itself, not just the exit code. Found while writing them: `perl -e 'exec @ARGV'` with one argument goes through the shell and splits "QAPS.app", so the exec failed and perl exited 0; it is now `exec { $ARGV[0] } @ARGV`.
 - **Results so far:**
   - Universal `.dmg` on macOS 26: pass.
   - Linux packages built in an arm64 Ubuntu 22.04 container, each tested in a fresh container: `.deb` (apt resolved WebKitGTK; non-root user with sudo), AppImage (Ubuntu with only the runtime libraries) and `.rpm` (Fedora 41 as root, `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`). All 9 checks pass, and removal leaves no binary.
@@ -454,7 +454,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - The B21/B18 e2e steps had recorded history after the history cleanup and left 3 entries per run in the owner's real database. Cleanup now runs last (in `finally`) and removes every entry of a `^e2e \d{13}( \(session\))?$` profile, earlier runs' leftovers included. The 4 owner entries were left alone, and the retention step correctly still skips because of them.
 
 ## 2026-10-22 · D033 · MariaDB 11.4 LTS compatibility (B23)
-- **Setup:** `mariadb:11.4` in `dev/docker-compose.yml` on `127.0.0.1:33308`, with the same seed and accounts (`MARIADB_*` variables) and TLS on by default (11.4 generates a certificate). CI's Linux Rust job runs the server suites a second time with `THRESHOLD_TEST_MYSQL_URL` on 33308 and `THRESHOLD_TEST_TOXIPROXY_UPSTREAM=mariadb:3306`; `mysql_network` takes its upstream from that variable.
+- **Setup:** `mariadb:11.4` in `dev/docker-compose.yml` on `127.0.0.1:33308`, with the same seed and accounts (`MARIADB_*` variables) and TLS on by default (11.4 generates a certificate). CI's Linux Rust job runs the server suites a second time with `QAPS_TEST_MYSQL_URL` on 33308 and `QAPS_TEST_TOXIPROXY_UPSTREAM=mariadb:3306`; `mysql_network` takes its upstream from that variable.
 - **Result:** with no product change, every server suite passes on MariaDB 11.4.13: `mysql_connect` 6, `mysql_codec` 3, `mysql_cancel` 4, `mysql_query` 14, `mysql_explorer` 4, `mysql_logs` 1 and `mysql_network` 4. The app e2e passes 57 of 58 on both servers; the one skip is the history guard protecting the owner's entries. **MariaDB 11.4 LTS is advertised; earlier versions aren't tested.**
 - **Differences found**, all server behaviour that the app passes through honestly:
   - `JSON` is `LONGTEXT` with a check, so it arrives as `text` and keeps the stored literal (`2.50`, where MySQL normalises to `2.5`).
@@ -476,13 +476,13 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 ## 2026-10-22 · D035 · Multiple result sets (B24)
 - `QueryResults` keeps `sets` (one entry per result set that has columns) and renders one `ResultsGrid` per set (`viewChildren`). The sink's `setColumns` adds a set, shows it (the newest while streaming), waits for its grid to render and routes that set's rows to it. A set without columns (the OK packet ending a `CALL`) adds nothing. A new run clears the sets. The row/byte cap still counts across the whole query in Rust (D024); this only changes where the rows go.
 - With two or more sets, an ARIA tablist "Result 1 · Result 2 …" sits in the result toolbar (Left/Right/Home/End, automatic activation). Hidden grids stay mounted, so switching is instant and selection is kept per set. "N rows loaded in result K", copy and "Export loaded rows (CSV)…" act on the shown set. Query info still lists every set with its summary. `ResultsGrid.loaded` is now a signal for the label. This replaces D024's "the grid shows the last set" notice.
-- **Seed:** `04_procedures.sql` adds `two_sets()` (two SELECTs) and grants `EXECUTE` to `threshold_e2e`. On an existing volume it's applied with `docker compose exec`.
+- **Seed:** `04_procedures.sql` adds `two_sets()` (two SELECTs) and grants `EXECUTE` to `qaps_e2e`. On an existing volume it's applied with `docker compose exec`.
 - **Tests:** a shell spec (two sets plus the OK packet → 2 grids, a switcher, arrow keys, export of the shown set) and an e2e on MySQL and MariaDB (`CALL two_sets()` → 3 column messages, 2 with columns, 3 rows).
 
 ## 2026-10-23 · D036 · Visual tour for the real window (B25)
 - **Why:** visual checks had only ever been done in the browser preview (D027 got through that way), and the terminal can't click or type in the app (no Accessibility permission). The tour drives the real shell from inside instead.
-- **Page:** `/dev/tour` (dev-only, `ipc-bench` builds; autorun `THRESHOLD_UI_TOUR=1`) renders `<app-workspace-shell>` and walks it: it creates a "tour <ts>" profile (staging, then production + protected), types through the CodeMirror `EditorView` and clicks the real buttons, tabs and dialogs. Steps wait on store state (`QueryRunsStore` phases), never on fixed sleeps alone. In `finally` it deletes the profile and its history entries and restores the theme and result limits. Its report lists each shot and whether it was acknowledged.
-- **Handshake:** the `tour_shot(name)` command (ipc-bench only) prints `shot:<name>` on stderr and waits up to 20 s for `<name>.done` in `THRESHOLD_TOUR_DIR`. `dev/tour/run-tour.sh` reads the app's stderr, captures the window's screen rectangle with `screencapture -R` and acknowledges the shot.
+- **Page:** `/dev/tour` (dev-only, `ipc-bench` builds; autorun `QAPS_UI_TOUR=1`) renders `<app-workspace-shell>` and walks it: it creates a "tour <ts>" profile (staging, then production + protected), types through the CodeMirror `EditorView` and clicks the real buttons, tabs and dialogs. Steps wait on store state (`QueryRunsStore` phases), never on fixed sleeps alone. In `finally` it deletes the profile and its history entries and restores the theme and result limits. Its report lists each shot and whether it was acknowledged.
+- **Handshake:** the `tour_shot(name)` command (ipc-bench only) prints `shot:<name>` on stderr and waits up to 20 s for `<name>.done` in `QAPS_TOUR_DIR`. `dev/tour/run-tour.sh` reads the app's stderr, captures the window's screen rectangle with `screencapture -R` and acknowledges the shot.
 - **Lessons while building it:**
   - `always_on_top` (D032) puts the window on a floating layer that `screencapture -l` can't capture; the window's rectangle works because the window is on top.
   - A stalled reader blocks the app on its full stderr pipe, and with it the watchdog, so every capture step has a hard `alarm` limit and the window helper is compiled once (`swiftc`).
@@ -497,7 +497,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - Closing the tab or switching its connection while a transaction is open asks first ("… roll back"), since closing the session makes MySQL roll back uncommitted work; cancelling keeps the select on the current connection.
   - Reconnect is offered only after the session is already gone, so nothing is left to lose there. Instead, a run that discards the session while a transaction was open says the uncommitted changes are rolled back unless that statement was the COMMIT and it completed. That stays honest for `outcome_unknown`.
 - **Tests:** `mysql_query::each_statement_reports_whether_a_transaction_is_open` (both servers), the two protocol-order assertions updated, a shell spec (badge, close confirmation, COMMIT clears) and an e2e step on both servers (`[true, true, true, false]` for BEGIN, a read, a failure, ROLLBACK).
-- **First review (2026-10-23):** 14 screenshots of the real window, taken once the screen was unlocked; `THRESHOLD_TOUR_ALLOW_LOCKED=1` runs the checks without pictures. It found and fixed:
+- **First review (2026-10-23):** 14 screenshots of the real window, taken once the screen was unlocked; `QAPS_TOUR_ALLOW_LOCKED=1` runs the checks without pictures. It found and fixed:
   - **The workspace grew wider than the window** when the editor held a long single-line statement: `.shell` is a grid with an implicit `auto` column, which takes its content's min-content width. That pushed the toolbar's state/clock, the Export button and the truncation banner off-screen. Fixed with `grid-template-columns: minmax(0, 1fr)`.
   - **The header and status bar followed the explorer's active connection, not the current tab's.** A tab bound to a connection showed "No connection" / "Not connected" while its session was open, and the header's Production warning could miss a production tab. Now both use the tab's own connection and session first (connecting / connected facts / disconnected), then the explorer's.
   - **Sidebar environment badges were clipped** ("PRODUCTI…") behind long names. The name now gives way (details first), and hidden row actions use `display: none` instead of `opacity: 0`, so they take no room until hover or focus.
@@ -506,11 +506,11 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 
 ## 2026-10-23 · D038 · Quit safely (B27)
 - **Hold in Rust, decide in the page.** `WindowEvent::CloseRequested` (close button, ⌘W) and `RunEvent::ExitRequested { code: None }` are held (`quit::hold`). The page gets `quit-requested{id}`, acknowledges at once (`quit_ack`), and ends with `app_quit(quit)`. If it doesn't acknowledge within 2 s (hung or crashed page), the app quits anyway, so a broken page never traps the user. A second request while one is pending is ignored. No new WebView permission was needed (the JS `onCloseRequested` path would have required `core:window:allow-destroy`).
-- **macOS Quit:** the default menu's predefined Quit calls `terminate:` directly; the real app showed it exiting without any `ExitRequested`. `install_quit_menu` replaces it with our own "Quit Threshold SQL" (⌘Q), handled by `on_menu_event` → `hold`. The OS's own quit event (logout, shutdown, `quit app` Apple Events) still ends the app, deliberately.
+- **macOS Quit:** the default menu's predefined Quit calls `terminate:` directly; the real app showed it exiting without any `ExitRequested`. `install_quit_menu` replaces it with our own "Quit QAPS" (⌘Q), handled by `on_menu_event` → `hold`. The OS's own quit event (logout, shutdown, `quit app` Apple Events) still ends the app, deliberately.
 - **Explicit exits pass:** `app.exit(n)` emits `ExitRequested { code: Some(n) }`, and the window closes that follow would have been held too: the page answered and `app_quit` then exited with 0, which would have turned a failing smoke run into a pass. `quit::exiting` now marks the guard confirmed on any explicit-code exit. Checked: an unwritable smoke report still exits 2, a normal one 0.
 - **Page:** `quitRisks()` lists unsaved tabs (dirty), running statements (Rust stops them when the connection closes, and a write's outcome is then unknown) and open transactions (B26: rolled back). With none, the page answers `app_quit(true)` at once. Otherwise `QuitDialog` offers Cancel (focused first), "Quit without saving" / "Quit" (danger), and "Save drafts and quit", which saves every dirty tab and stays open with the error if one fails.
 - **Logs:** the non-blocking writer is flushed on `RunEvent::Exit` (`LogGuard::flush`); the process exits without destructors, which had lost the last lines, including the quit itself.
-- **Verified in the real app** (tour checks): the app menu holds `custom:Quit Threshold SQL` and no predefined Quit; a close request with an unsaved tab shows the dialog naming the tab; Cancel keeps the app running past the 2 s valve. Plus 4 dialog specs.
+- **Verified in the real app** (tour checks): the app menu holds `custom:Quit QAPS` and no predefined Quit; a close request with an unsaved tab shows the dialog naming the tab; Cancel keeps the app running past the 2 s valve. Plus 4 dialog specs.
 
 
 ## 2026-10-23 · D039 · Run to CSV file (B28)

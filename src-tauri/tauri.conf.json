@@ -1,10 +1,10 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Threshold SQL",
+  "productName": "QAPS",
   "version": "0.1.0",
-  "identifier": "it.associazioneproxy.thresholdsql",
+  "identifier": "it.associazioneproxy.qaps",
   "build": {
-    "frontendDist": "../dist/threshold-sql/browser",
+    "frontendDist": "../dist/qaps/browser",
     "devUrl": "http://localhost:4200",
     "beforeDevCommand": "npm run start",
     "beforeBuildCommand": "npm run build"
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Threshold SQL",
+        "title": "QAPS",
         "width": 1280,
         "height": 800,
         "minWidth": 900,
@@ -55,10 +55,10 @@
     "active": true,
     "targets": "all",
     "publisher": "Associazione Proxy",
-    "copyright": "© 2026 Threshold SQL contributors",
+    "copyright": "© 2026 QAPS contributors",
     "category": "DeveloperTool",
-    "shortDescription": "A fast, reliable SQL client",
-    "longDescription": "Threshold SQL is a desktop MySQL client focused on responsive UX, dependable query execution and honest feedback: it never presents an uncertain database outcome as a confirmed success or failure.",
+    "shortDescription": "A simple SQL client.",
+    "longDescription": "QAPS is a lightweight desktop SQL client for everyday database work. Connect, write queries, explore your schema and inspect results without the complexity of a full database IDE.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

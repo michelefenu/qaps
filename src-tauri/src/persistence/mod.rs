@@ -18,7 +18,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::errors::{AppError, ErrorCategory, Phase};
 
 /// File name inside the Tauri app-data directory.
-pub const DB_FILE: &str = "threshold.sqlite3";
+pub const DB_FILE: &str = "qaps.sqlite3";
 
 /// Ordered migrations; index + 1 is the schema version stored in `PRAGMA user_version`.
 const MIGRATIONS: &[&str] = &[
@@ -92,7 +92,7 @@ pub fn migrate(conn: &mut Connection) -> Result<u32, AppError> {
     if current > SCHEMA_VERSION {
         let mut e =
             AppError::new(ErrorCategory::Storage, Phase::Persist).with_reason("newer_schema");
-        e.summary = "The local data was written by a newer version of Threshold SQL".into();
+        e.summary = "The local data was written by a newer version of QAPS".into();
         e.driver_message = Some(format!(
             "schema v{current}, this build knows v{SCHEMA_VERSION}"
         ));

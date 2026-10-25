@@ -11,13 +11,13 @@ describe('LayoutPrefsService', () => {
     prefs.update({ sidebarWidth: -5, editorFraction: 2 });
     expect(prefs.prefs().sidebarWidth).toBe(SIDEBAR_MIN);
     expect(prefs.prefs().editorFraction).toBeLessThan(1);
-    expect(
-      JSON.parse(localStorage.getItem('threshold.prefs') ?? '{}')['ui.layout'].sidebarWidth,
-    ).toBe(SIDEBAR_MIN);
+    expect(JSON.parse(localStorage.getItem('qaps.prefs') ?? '{}')['ui.layout'].sidebarWidth).toBe(
+      SIDEBAR_MIN,
+    );
   });
 
   it('recovers from corrupt storage', () => {
-    localStorage.setItem('threshold.prefs', '{not json');
+    localStorage.setItem('qaps.prefs', '{not json');
     expect(TestBed.inject(LayoutPrefsService).prefs().sidebarWidth).toBe(260);
   });
 });

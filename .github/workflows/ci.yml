@@ -87,15 +87,15 @@ jobs:
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
       # MySQL integration tests run on Linux only (hosted macOS/Windows runners have no Docker);
-      # elsewhere THRESHOLD_TEST_MYSQL_URL / THRESHOLD_TEST_TOXIPROXY are unset and those
+      # elsewhere QAPS_TEST_MYSQL_URL / QAPS_TEST_TOXIPROXY are unset and those
       # tests skip themselves.
       # Also starts MariaDB (B23) and toxiproxy for the network-failure tests (B19, D029).
       - name: Start MySQL, MariaDB + toxiproxy (dev/docker-compose.yml)
         if: runner.os == 'Linux'
         run: |
           docker compose -f dev/docker-compose.yml up -d --wait
-          echo "THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test" >> "$GITHUB_ENV"
-          echo "THRESHOLD_TEST_TOXIPROXY=127.0.0.1:8474" >> "$GITHUB_ENV"
+          echo "QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33306/qaps_test" >> "$GITHUB_ENV"
+          echo "QAPS_TEST_TOXIPROXY=127.0.0.1:8474" >> "$GITHUB_ENV"
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --all-features --locked
@@ -105,8 +105,8 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: src-tauri
         env:
-          THRESHOLD_TEST_MYSQL_URL: mysql://threshold:threshold@127.0.0.1:33308/threshold_test
-          THRESHOLD_TEST_TOXIPROXY_UPSTREAM: mariadb:3306
+          QAPS_TEST_MYSQL_URL: mysql://qaps:qaps@127.0.0.1:33308/qaps_test
+          QAPS_TEST_TOXIPROXY_UPSTREAM: mariadb:3306
         run: >-
           cargo test --all-features --locked --test mysql_connect --test mysql_codec
           --test mysql_cancel --test mysql_query --test mysql_explorer --test mysql_logs
@@ -120,12 +120,12 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo apt-get install -y --no-install-recommends gnome-keyring dbus-x11
-            env -u DBUS_SESSION_BUS_ADDRESS THRESHOLD_TEST_NO_KEYRING=1 \
+            env -u DBUS_SESSION_BUS_ADDRESS QAPS_TEST_NO_KEYRING=1 \
               cargo test --locked --test os_keyring -- --nocapture
             dbus-run-session -- bash -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null;
-              THRESHOLD_TEST_KEYRING=1 cargo test --locked --test os_keyring -- --nocapture'
+              QAPS_TEST_KEYRING=1 cargo test --locked --test os_keyring -- --nocapture'
           else
-            THRESHOLD_TEST_KEYRING=1 cargo test --locked --test os_keyring -- --nocapture
+            QAPS_TEST_KEYRING=1 cargo test --locked --test os_keyring -- --nocapture
           fi
 
   build:
@@ -136,19 +136,19 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-            artifact: threshold-sql-linux
+            artifact: qaps-linux
             paths: |
               src-tauri/target/release/bundle/deb/*.deb
               src-tauri/target/release/bundle/appimage/*.AppImage
               src-tauri/target/release/bundle/rpm/*.rpm
           # One universal .dmg for Apple silicon and Intel (D030).
           - os: macos-latest
-            artifact: threshold-sql-macos
+            artifact: qaps-macos
             target: universal-apple-darwin
             paths: |
               src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - os: windows-latest
-            artifact: threshold-sql-windows
+            artifact: qaps-windows
             paths: |
               src-tauri/target/release/bundle/msi/*.msi
               src-tauri/target/release/bundle/nsis/*.exe
@@ -199,7 +199,7 @@ jobs:
           retention-days: 14
 
   # Install → smoke → uninstall of each package actually built above (B20, D030). The
-  # installed app checks itself (THRESHOLD_SMOKE_OUT) and exits; see dev/release/.
+  # installed app checks itself (QAPS_SMOKE_OUT) and exits; see dev/release/.
   smoke:
     name: Install smoke (${{ matrix.kind }})
     needs: [build]
@@ -207,12 +207,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { kind: deb, os: ubuntu-22.04, artifact: threshold-sql-linux }
-          - { kind: appimage, os: ubuntu-22.04, artifact: threshold-sql-linux }
-          - { kind: rpm, os: ubuntu-22.04, artifact: threshold-sql-linux }
-          - { kind: dmg, os: macos-latest, artifact: threshold-sql-macos }
-          - { kind: msi, os: windows-latest, artifact: threshold-sql-windows }
-          - { kind: nsis, os: windows-latest, artifact: threshold-sql-windows }
+          - { kind: deb, os: ubuntu-22.04, artifact: qaps-linux }
+          - { kind: appimage, os: ubuntu-22.04, artifact: qaps-linux }
+          - { kind: rpm, os: ubuntu-22.04, artifact: qaps-linux }
+          - { kind: dmg, os: macos-latest, artifact: qaps-macos }
+          - { kind: msi, os: windows-latest, artifact: qaps-windows }
+          - { kind: nsis, os: windows-latest, artifact: qaps-windows }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

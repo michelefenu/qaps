@@ -13,13 +13,13 @@ describe('PreferencesStore', () => {
   }
 
   it('starts from the cache, then lets stored settings win', async () => {
-    localStorage.setItem('threshold.prefs', JSON.stringify({ 'ui.theme': 'light', other: 1 }));
+    localStorage.setItem('qaps.prefs', JSON.stringify({ 'ui.theme': 'light', other: 1 }));
     const store = create({ getAll: async () => ({ 'ui.theme': 'dark' }) });
     expect(store.get('ui.theme')).toBe('light');
     await store.load();
     expect(store.get('ui.theme')).toBe('dark');
     expect(store.get('other')).toBe(1);
-    expect(JSON.parse(localStorage.getItem('threshold.prefs')!)['ui.theme']).toBe('dark');
+    expect(JSON.parse(localStorage.getItem('qaps.prefs')!)['ui.theme']).toBe('dark');
   });
 
   it('writes through to the settings table', async () => {

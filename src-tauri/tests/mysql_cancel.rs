@@ -1,23 +1,23 @@
 //! B04 integration tests: KILL QUERY over a separate control connection.
 //!
-//! Needs the compose database (dev/docker-compose.yml) and `THRESHOLD_TEST_MYSQL_URL`;
+//! Needs the compose database (dev/docker-compose.yml) and `QAPS_TEST_MYSQL_URL`;
 //! skipped when the variable is unset.
 
 use std::time::Duration;
 
 use mysql_async::prelude::Queryable;
 use mysql_async::{Conn, Opts, OptsBuilder};
-use threshold_lib::db::cancellation::{
+use qaps_lib::db::cancellation::{
     CancelError, Confirmation, DEFAULT_CONFIRM_GRACE, DEFAULT_CONTROL_TIMEOUT, confirm,
     is_interrupted, request_cancel,
 };
 
 fn opts() -> Option<Opts> {
-    let Ok(url) = std::env::var("THRESHOLD_TEST_MYSQL_URL") else {
-        eprintln!("THRESHOLD_TEST_MYSQL_URL not set; skipping MySQL integration test");
+    let Ok(url) = std::env::var("QAPS_TEST_MYSQL_URL") else {
+        eprintln!("QAPS_TEST_MYSQL_URL not set; skipping MySQL integration test");
         return None;
     };
-    Some(Opts::from_url(&url).expect("valid THRESHOLD_TEST_MYSQL_URL"))
+    Some(Opts::from_url(&url).expect("valid QAPS_TEST_MYSQL_URL"))
 }
 
 /// Starts `sql` on a fresh target session in a task that hands the session back.
@@ -114,11 +114,11 @@ async fn control_user_without_privilege_gets_permission_error() {
     let (id, task) = start(&opts, "SELECT SLEEP(3)").await;
 
     let low = OptsBuilder::from_opts(opts.clone())
-        .user(Some("threshold_low"))
-        .pass(Some("threshold_low"));
+        .user(Some("qaps_low"))
+        .pass(Some("qaps_low"));
     let err = request_cancel(low.into(), id, DEFAULT_CONTROL_TIMEOUT)
         .await
-        .expect_err("threshold_low must not be able to kill threshold's query");
+        .expect_err("qaps_low must not be able to kill qaps's query");
     assert!(
         matches!(
             err,

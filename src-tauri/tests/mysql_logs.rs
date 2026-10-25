@@ -1,19 +1,19 @@
 //! B17: what the app logs during a real session (D026). In its own test binary because
 //! `tracing` caches callsite interest process-wide, which races with parallel tests
-//! that run without a subscriber. Needs `THRESHOLD_TEST_MYSQL_URL`; skipped when unset.
+//! that run without a subscriber. Needs `QAPS_TEST_MYSQL_URL`; skipped when unset.
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use mysql_async::Opts;
+use qaps_lib::db::cancellation::DEFAULT_CONFIRM_GRACE;
+use qaps_lib::db::connection_manager::{self, ControlTarget, Session};
+use qaps_lib::db::query_executor::{self, QueryRequest, SinkClosed};
+use qaps_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
+use qaps_lib::secrets::Secret;
+use qaps_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
 use serde_json::Value;
-use threshold_lib::db::cancellation::DEFAULT_CONFIRM_GRACE;
-use threshold_lib::db::connection_manager::{self, ControlTarget, Session};
-use threshold_lib::db::query_executor::{self, QueryRequest, SinkClosed};
-use threshold_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
-use threshold_lib::secrets::Secret;
-use threshold_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
 use tokio::sync::mpsc;
 
 #[derive(Clone, Default)]
@@ -81,8 +81,8 @@ async fn run(session: &Arc<Session>, sql: &str, stop_after: Option<Duration>) ->
 
 #[tokio::test]
 async fn logs_hold_ids_and_outcomes_but_no_sql_host_user_or_password() {
-    let Ok(url) = std::env::var("THRESHOLD_TEST_MYSQL_URL") else {
-        eprintln!("THRESHOLD_TEST_MYSQL_URL not set; skipping MySQL integration test");
+    let Ok(url) = std::env::var("QAPS_TEST_MYSQL_URL") else {
+        eprintln!("QAPS_TEST_MYSQL_URL not set; skipping MySQL integration test");
         return;
     };
     let o = Opts::from_url(&url).unwrap();
@@ -106,7 +106,7 @@ async fn logs_hold_ids_and_outcomes_but_no_sql_host_user_or_password() {
     let subscriber = tracing_subscriber::fmt()
         .json()
         // The app's default filter (logging::init): this crate only, never the driver.
-        .with_env_filter(tracing_subscriber::EnvFilter::new("threshold_lib=info"))
+        .with_env_filter(tracing_subscriber::EnvFilter::new("qaps_lib=info"))
         .with_writer(move || writer.clone())
         .finish();
     tracing::subscriber::set_global_default(subscriber).unwrap();
@@ -148,13 +148,13 @@ async fn logs_hold_ids_and_outcomes_but_no_sql_host_user_or_password() {
     ] {
         assert!(out.contains(expected), "missing {expected}: {out}");
     }
-    // The user name also occurs in log targets (`threshold_lib`), so look for the
-    // account forms the server uses. The compose password is `threshold` for the same
+    // The user name also occurs in log targets (`qaps_lib`), so look for the
+    // account forms the server uses. The compose password is `qaps` for the same
     // reason; the e2e run checks a distinctive password against the real log files.
     let account = format!("{}@", profile.username);
     let quoted = format!("'{}'", profile.username);
     let mut secrets = vec![marker, profile.host.as_str(), &account, &quoted, "SLEEP"];
-    if !"threshold_lib".contains(password.as_str()) {
+    if !"qaps_lib".contains(password.as_str()) {
         secrets.push(&password);
     }
     for secret in secrets {

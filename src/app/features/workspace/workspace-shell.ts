@@ -297,7 +297,7 @@ export class WorkspaceShell implements OnInit {
     } catch (err) {
       this.backendError.set(String(err));
     }
-    // Packaged-build smoke test (B20): a no-op unless THRESHOLD_SMOKE_OUT is set.
+    // Packaged-build smoke test (B20): a no-op unless QAPS_SMOKE_OUT is set.
     void runSmokeIfRequested({
       host: this.host.nativeElement,
       version: () => this.ipc.appVersion(),
@@ -354,7 +354,7 @@ export class WorkspaceShell implements OnInit {
         return;
       }
       const ref = this.dialog.open<QuitDialog, QuitDialogData, QuitChoice>(QuitDialog, {
-        label: 'Quit Threshold SQL?',
+        label: 'Quit QAPS?',
         data: {
           ...risks,
           saveAll: async () => {

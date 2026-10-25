@@ -3,7 +3,7 @@
 // its screen rectangle shows exactly the app.
 import CoreGraphics
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-for w in list where (w["kCGWindowOwnerName"] as? String) == "threshold-sql" {
+for w in list where (w["kCGWindowOwnerName"] as? String) == "qaps" {
   guard let b = w["kCGWindowBounds"] as? [String: Double], let h = b["Height"], h > 100 else { continue }
   print("\(Int(b["X"]!)),\(Int(b["Y"]!)),\(Int(b["Width"]!)),\(Int(h))")
   break

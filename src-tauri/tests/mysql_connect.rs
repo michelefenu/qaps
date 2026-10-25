@@ -1,20 +1,20 @@
 //! B10: connection test outcomes against the compose MySQL (dev/docker-compose.yml).
-//! Needs `THRESHOLD_TEST_MYSQL_URL`; skipped when unset. Each failure must classify
+//! Needs `QAPS_TEST_MYSQL_URL`; skipped when unset. Each failure must classify
 //! distinctly so the UI can show distinct messages.
 
 use mysql_async::Opts;
-use threshold_lib::db::connection_manager::test_connection;
-use threshold_lib::errors::{ErrorCategory, Phase};
-use threshold_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
-use threshold_lib::secrets::Secret;
+use qaps_lib::db::connection_manager::test_connection;
+use qaps_lib::errors::{ErrorCategory, Phase};
+use qaps_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
+use qaps_lib::secrets::Secret;
 
 /// Host, port, user, password and schema from the test URL.
 fn target() -> Option<(String, u16, String, String, Option<String>)> {
-    let Ok(url) = std::env::var("THRESHOLD_TEST_MYSQL_URL") else {
-        eprintln!("THRESHOLD_TEST_MYSQL_URL not set; skipping MySQL integration test");
+    let Ok(url) = std::env::var("QAPS_TEST_MYSQL_URL") else {
+        eprintln!("QAPS_TEST_MYSQL_URL not set; skipping MySQL integration test");
         return None;
     };
-    let o = Opts::from_url(&url).expect("valid THRESHOLD_TEST_MYSQL_URL");
+    let o = Opts::from_url(&url).expect("valid QAPS_TEST_MYSQL_URL");
     Some((
         o.ip_or_hostname().to_owned(),
         o.tcp_port(),

@@ -43,7 +43,7 @@ interface Step {
 
 /**
  * Dev-only end-to-end check of the profile/settings IPC (B10), run by
- * `THRESHOLD_E2E=1` with the `ipc-bench` feature. Uses the real keychain and SQLite.
+ * `QAPS_E2E=1` with the `ipc-bench` feature. Uses the real keychain and SQLite.
  */
 @Component({
   selector: 'app-e2e-page',
@@ -220,7 +220,7 @@ export class E2ePage implements OnInit {
     const failed = await this.query(
       profileId,
       sessionId,
-      'SELECT * FROM threshold_test.no_such_table_e2e',
+      'SELECT * FROM qaps_test.no_such_table_e2e',
     );
     this.record(
       'SQL error → failed, session still usable',
@@ -342,11 +342,11 @@ export class E2ePage implements OnInit {
     const codec = await this.collect(
       profileId,
       sessionId,
-      'SELECT id, dec_max, dec2, ubig, sbig, dt6, t6, vc, dbl FROM threshold_test.codec_values ORDER BY id',
+      'SELECT id, dec_max, dec2, ubig, sbig, dt6, t6, vc, dbl FROM qaps_test.codec_values ORDER BY id',
     );
-    const dir = await invoke<string | null>('ipc_bench_env', { name: 'THRESHOLD_E2E_EXPORT_DIR' });
+    const dir = await invoke<string | null>('ipc_bench_env', { name: 'QAPS_E2E_EXPORT_DIR' });
     if (!dir) {
-      this.record('CSV export (THRESHOLD_E2E_EXPORT_DIR not set)', false);
+      this.record('CSV export (QAPS_E2E_EXPORT_DIR not set)', false);
       return;
     }
     const started = await this.exports.beginAt(`${dir}/codec.csv`);
@@ -387,7 +387,7 @@ export class E2ePage implements OnInit {
     const run = await this.query(
       profileId,
       sessionId,
-      `${FILE_RUN_MARK} SELECT id, dec_max, dec2, ubig, sbig, dt6, t6, vc, dbl FROM threshold_test.codec_values ORDER BY id`,
+      `${FILE_RUN_MARK} SELECT id, dec_max, dec2, ubig, sbig, dt6, t6, vc, dbl FROM qaps_test.codec_values ORDER BY id`,
       undefined,
       false,
       codec!.exportId,
@@ -531,7 +531,7 @@ export class E2ePage implements OnInit {
   private async schemaChecks(profileId: string): Promise<void> {
     const s = await this.explorer.sessionOpen(profileId, null, 'information_schema');
     this.record('session opens in the chosen schema', s.schema === 'information_schema', s.schema);
-    const now = await this.explorer.sessionUseSchema(s.sessionId, profileId, 'threshold_test');
+    const now = await this.explorer.sessionUseSchema(s.sessionId, profileId, 'qaps_test');
     const unqualified = await this.collect(
       profileId,
       s.sessionId,
@@ -541,7 +541,7 @@ export class E2ePage implements OnInit {
     );
     this.record(
       'USE from the toolbar switches; unqualified names resolve there',
-      now === 'threshold_test' && unqualified.end.outcome === 'succeeded',
+      now === 'qaps_test' && unqualified.end.outcome === 'succeeded',
       { now, outcome: unqualified.end.outcome },
     );
     const typed = await this.collect(
@@ -565,7 +565,7 @@ export class E2ePage implements OnInit {
     await this.explorer.sessionClose(s.sessionId);
 
     // B24: one statement, two result sets and the procedure's closing OK packet.
-    const s2 = await this.explorer.sessionOpen(profileId, null, 'threshold_test');
+    const s2 = await this.explorer.sessionOpen(profileId, null, 'qaps_test');
     const multi = await this.collect(profileId, s2.sessionId, 'CALL two_sets()', undefined, true);
     const sets = multi.messages.filter((m) => m.kind === 'columns');
     this.record(
@@ -598,8 +598,8 @@ export class E2ePage implements OnInit {
     // B22: completion over the real metadata connection (closed by the profile update).
     await this.explorer.open(profileId);
     const names: NameSource = {
-      schema: 'threshold_test',
-      schemas: () => ['threshold_test', 'information_schema'],
+      schema: 'qaps_test',
+      schemas: () => ['qaps_test', 'information_schema'],
       tables: async (schema) =>
         (await this.explorer.tables(profileId, schema)).items.map((t) => t.name),
       columns: async (schema, table) =>
@@ -687,10 +687,10 @@ export class E2ePage implements OnInit {
     this.styleProbe();
     const env = (name: string) => invoke<string | null>('ipc_bench_env', { name });
     const [host, port, user, password] = await Promise.all([
-      env('THRESHOLD_E2E_HOST'),
-      env('THRESHOLD_E2E_PORT'),
-      env('THRESHOLD_E2E_USER'),
-      env('THRESHOLD_E2E_PASSWORD'),
+      env('QAPS_E2E_HOST'),
+      env('QAPS_E2E_PORT'),
+      env('QAPS_E2E_USER'),
+      env('QAPS_E2E_PASSWORD'),
     ]);
     const input: ProfileInput = {
       ...DEFAULT_PROFILE,
@@ -698,7 +698,7 @@ export class E2ePage implements OnInit {
       environment: 'development',
       host: host ?? '127.0.0.1',
       port: Number(port ?? 33306),
-      username: user ?? 'threshold_e2e',
+      username: user ?? 'qaps_e2e',
       tlsMode: 'required',
       passwordStorage: 'keyring',
       connectTimeoutMs: 5_000,
@@ -789,17 +789,17 @@ export class E2ePage implements OnInit {
     const schemas = await this.explorer.schemas(id);
     this.record(
       'explorer schemas',
-      schemas.items.some((s) => s.name === 'threshold_test' && !s.system),
+      schemas.items.some((s) => s.name === 'qaps_test' && !s.system),
       schemas,
     );
-    const tables = await this.explorer.tables(id, 'threshold_test');
+    const tables = await this.explorer.tables(id, 'qaps_test');
     this.record(
       'explorer tables + view',
       tables.items.some((t) => t.name === 'codec_values' && t.kind === 'table') &&
         tables.items.some((t) => t.name === 'codec_ids' && t.kind === 'view'),
       tables,
     );
-    const columns = await this.explorer.columns(id, 'threshold_test', 'codec_values');
+    const columns = await this.explorer.columns(id, 'qaps_test', 'codec_values');
     this.record(
       'explorer columns',
       columns.items[0]?.name === 'id' &&
@@ -835,7 +835,7 @@ export class E2ePage implements OnInit {
     );
     // B28: an unconfirmed run to file is refused too, before it takes the file over.
     const fileDir = await invoke<string | null>('ipc_bench_env', {
-      name: 'THRESHOLD_E2E_EXPORT_DIR',
+      name: 'QAPS_E2E_EXPORT_DIR',
     });
     if (fileDir) {
       const file = await this.exports.beginAt(`${fileDir}/protected.csv`);

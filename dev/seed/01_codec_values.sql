@@ -1,6 +1,6 @@
 -- Mixed-type fixture for the value codec (B03). Row 1: extremes, row 2: all NULL, row 3: edge cases.
 SET NAMES utf8mb4;
-USE threshold_test;
+USE qaps_test;
 
 CREATE TABLE codec_values (
   id        INT PRIMARY KEY,

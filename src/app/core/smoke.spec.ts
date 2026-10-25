@@ -14,7 +14,7 @@ describe('smoke checks', () => {
     const el = host();
     const checks = await smokeChecks({
       host: el,
-      version: async () => ({ name: 'threshold-sql', version: '9.9.9' }),
+      version: async () => ({ name: 'qaps', version: '9.9.9' }),
       settings: async () => ({}),
       profiles: async () => [],
       history: async () => Promise.reject({ summary: 'no such table: query_history' }),

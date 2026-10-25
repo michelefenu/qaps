@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Threshold SQL logo assets from one symbol definition (D017).
+"""Build the QAPS logo assets from one symbol definition (D017).
 
 Writes into design/logo/final/:
   symbol.svg                 monochrome symbol (currentColor), 8x8 pixel grid
@@ -26,13 +26,9 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "design/logo/final"
 INTER = ROOT / "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
 
-# Concept B "Broken jamb": the right jamb breaks at mid-height and steps outward.
-# Cells on an 8x8 grid (x, y, w, h); one cell = 6 units of a 48 viewBox, so every edge
-# lands on whole pixels at 16, 24, 32 and 48 px.
+# A minimal Q on an 8×8 grid. Every edge lands on whole pixels at common icon sizes.
 CELL = 6
-# Outlines in cell coordinates: the frame (lintel, left jamb, upper right jamb) as one
-# polygon, and the displaced lower segment. One path per shape avoids antialiasing
-# seams between adjacent rectangles.
+# Former Threshold mark: a broken doorway, retained as QAPS's symbol.
 SYMBOL = [
     [(1, 1), (6, 1), (6, 4), (5, 4), (5, 2), (2, 2), (2, 8), (1, 8)],
     [(6, 4), (7, 4), (7, 8), (6, 8)],
@@ -92,27 +88,27 @@ def cap_height(size: float) -> float:
 
 def svg(view_w: float, view_h: float, body: str, title: str, extra: str = "") -> str:
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view_w:g} {view_h:g}"{extra} '
-            f'role="img" aria-label="Threshold SQL">\n  <title>{title}</title>\n  {body}\n</svg>\n')
+            f'role="img" aria-label="QAPS">\n  <title>{title}</title>\n  {body}\n</svg>\n')
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
 
-    symbol = svg(48, 48, f'<g fill="currentColor">{symbol_rects()}</g>', "Threshold SQL")
+    symbol = svg(48, 48, f'<g fill="currentColor">{symbol_rects()}</g>', "QAPS")
     (OUT / "symbol.svg").write_text(symbol)
     (ROOT / "public/favicon.svg").write_text(
         svg(48, 48, f'<rect width="48" height="48" rx="8" fill="{NUR["ossidiana"]}"/>'
                     # Full scale, raised half a cell (= 1 px at 16 px) so it sits centred.
-                    f'<g fill="{NUR["laguna"]}">{symbol_rects(1, 0, -3)}</g>', "Threshold SQL"))
+                    f'<g fill="{NUR["laguna"]}">{symbol_rects(1, 0, -3)}</g>', "QAPS"))
 
     # App icon master, 1024 px: tile with a margin so macOS/Linux docks look balanced;
     # the 8x8 symbol is scaled by 13 (cell = 78 px), i.e. still on whole pixels.
     s = 13  # one cell = 6 * 13 = 78 px
     tile = (f'<rect x="64" y="64" width="896" height="896" rx="200" fill="{NUR["ossidiana"]}"/>'
             f'<g fill="{NUR["laguna"]}">{symbol_rects(s, 512 - 4 * 78, 512 - 4.5 * 78)}</g>')
-    (OUT / "app-icon.svg").write_text(svg(1024, 1024, tile, "Threshold SQL app icon"))
+    (OUT / "app-icon.svg").write_text(svg(1024, 1024, tile, "QAPS app icon"))
 
-    # Wordmark: symbol height = 1.5 x cap height; "Threshold" semibold, "SQL" regular.
+    # Wordmark: a compact all-caps name beside the Q mark.
     size = 64.0
     cap = cap_height(size)
     sym = cap * 1.5
@@ -121,22 +117,19 @@ def main() -> None:
     baseline = pad + sym - (sym - cap) / 2
     sym_y = pad
     text_x = pad + sym + size * 0.32
-    word, w1 = text_path("Threshold", 620, size, text_x, baseline, tracking=-0.008)
-    gap = size * 0.24
-    desc, w2 = text_path("SQL", 430, size, text_x + w1 + gap, baseline, tracking=0.03)
-    width = text_x + w1 + gap + w2 + pad
+    word, w1 = text_path("QAPS", 620, size, text_x, baseline, tracking=0.01)
+    width = text_x + w1 + pad
     height = sym + 2 * pad
     mark = f'<g transform="translate({pad:g} {sym_y:g}) scale({sym_scale:.6f})">{symbol_rects()}</g>'
 
-    mono = f'<g fill="currentColor">{mark}<path d="{word}"/><path d="{desc}" opacity="0.6"/></g>'
-    (OUT / "wordmark.svg").write_text(svg(width, height, mono, "Threshold SQL"))
+    mono = f'<g fill="currentColor">{mark}<path d="{word}"/></g>'
+    (OUT / "wordmark.svg").write_text(svg(width, height, mono, "QAPS"))
     for theme, (accent, text) in {
         "dark": (NUR["laguna"], NUR["orbace"]),
         "light": (NUR["laguna_scura"], NUR["basalto"]),
     }.items():
-        body = (f'<g fill="{accent}">{mark}</g><path fill="{text}" d="{word}"/>'
-                f'<path fill="{text}" opacity="0.6" d="{desc}"/>')
-        (OUT / f"wordmark-{theme}.svg").write_text(svg(width, height, body, "Threshold SQL"))
+        body = f'<g fill="{accent}">{mark}</g><path fill="{text}" d="{word}"/>'
+        (OUT / f"wordmark-{theme}.svg").write_text(svg(width, height, body, "QAPS"))
     print(f"wrote {OUT.relative_to(ROOT)}/ and public/favicon.svg (wordmark {width:.0f}x{height:.0f})")
 
 

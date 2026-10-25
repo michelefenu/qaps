@@ -4,7 +4,7 @@
 fn main() {
     #[cfg(target_os = "linux")]
     without_dmabuf_renderer();
-    threshold_lib::run();
+    qaps_lib::run();
 }
 
 /// WebKitGTK's DMABUF renderer cut grid scroll to ~35–40 fps on Linux (D041). Setting

@@ -1,34 +1,34 @@
 //! B19: network failures between the app and MySQL, injected with toxiproxy (D029):
 //! a connection reset mid-statement, a network that goes silent, and a slow link at
-//! connect time. Needs `THRESHOLD_TEST_MYSQL_URL` and `THRESHOLD_TEST_TOXIPROXY`
+//! connect time. Needs `QAPS_TEST_MYSQL_URL` and `QAPS_TEST_TOXIPROXY`
 //! (`dev/docker-compose.yml` runs both); skipped when either is unset.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mysql_async::Opts;
+use qaps_lib::db::connection_manager::{self, ControlTarget, Session};
+use qaps_lib::db::query_executor::{self, QueryRequest, SinkClosed};
+use qaps_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
+use qaps_lib::secrets::Secret;
+use qaps_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
 use serde_json::{Value, json};
-use threshold_lib::db::connection_manager::{self, ControlTarget, Session};
-use threshold_lib::db::query_executor::{self, QueryRequest, SinkClosed};
-use threshold_lib::persistence::profiles::{Environment, PasswordStorage, ProfileInput, TlsMode};
-use threshold_lib::secrets::Secret;
-use threshold_lib::streaming::{BatchOutput, ChannelSink, CreditGate, StreamLimits, StreamMessage};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 /// Each test gets its own proxy and port, so they can run in parallel. The proxy
-/// forwards to the compose MySQL unless `THRESHOLD_TEST_TOXIPROXY_UPSTREAM` names
+/// forwards to the compose MySQL unless `QAPS_TEST_TOXIPROXY_UPSTREAM` names
 /// another service (`mariadb:3306`, B23).
 fn upstream() -> String {
-    std::env::var("THRESHOLD_TEST_TOXIPROXY_UPSTREAM").unwrap_or_else(|_| "mysql:3306".into())
+    std::env::var("QAPS_TEST_TOXIPROXY_UPSTREAM").unwrap_or_else(|_| "mysql:3306".into())
 }
 
 fn env() -> Option<(Opts, String)> {
     let (Ok(url), Ok(api)) = (
-        std::env::var("THRESHOLD_TEST_MYSQL_URL"),
-        std::env::var("THRESHOLD_TEST_TOXIPROXY"),
+        std::env::var("QAPS_TEST_MYSQL_URL"),
+        std::env::var("QAPS_TEST_TOXIPROXY"),
     ) else {
-        eprintln!("THRESHOLD_TEST_MYSQL_URL / THRESHOLD_TEST_TOXIPROXY not set; skipping");
+        eprintln!("QAPS_TEST_MYSQL_URL / QAPS_TEST_TOXIPROXY not set; skipping");
         return None;
     };
     Some((Opts::from_url(&url).unwrap(), api))

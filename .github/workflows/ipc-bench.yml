@@ -8,8 +8,8 @@ on:
       page:
         description: Bench page
         type: choice
-        options: [THRESHOLD_IPC_BENCH, THRESHOLD_GRID_BENCH]
-        default: THRESHOLD_IPC_BENCH
+        options: [QAPS_IPC_BENCH, QAPS_GRID_BENCH]
+        default: QAPS_IPC_BENCH
       os:
         description: Runner OSes (JSON list)
         default: '["ubuntu-22.04", "macos-latest", "windows-latest"]'
@@ -73,7 +73,7 @@ jobs:
           PAGE: ${{ inputs.page }}
           QUERY: ${{ inputs.query }}
         run: |
-          bin=src-tauri/target/release/threshold-sql
+          bin=src-tauri/target/release/qaps
           [[ "$RUNNER_OS" == Windows ]] && bin="$bin.exe"
           run=()
           [[ "$RUNNER_OS" == Linux ]] && run=(xvfb-run -a)
@@ -81,7 +81,7 @@ jobs:
             out="$RUNNER_TEMP/bench-$i.json"
             # The app's watchdog writes a timeout report with its stages and exits 2.
             status=0
-            env "$PAGE=$QUERY" THRESHOLD_IPC_BENCH_OUT="$out" THRESHOLD_BENCH_TIMEOUT_SECS=180 \
+            env "$PAGE=$QUERY" QAPS_IPC_BENCH_OUT="$out" QAPS_BENCH_TIMEOUT_SECS=180 \
               "${run[@]}" "$bin" || status=$?
             cat "$out" || echo "no report written (exit $status)"
             [[ $status == 0 ]] || exit "$status"

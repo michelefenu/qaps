@@ -166,7 +166,7 @@ pub fn run() {
 
     builder
         .build(tauri::generate_context!())
-        .expect("error while building Threshold SQL")
+        .expect("error while building QAPS")
         .run(|app, event| match event {
             // B27: Cmd+Q / the app menu's Quit. Explicit exit codes (`app.exit(n)`) pass.
             tauri::RunEvent::ExitRequested {

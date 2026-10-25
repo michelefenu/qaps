@@ -17,7 +17,7 @@ Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.
 | B06 | Editor + grid in webviews spike | M0 | in-progress | 68ed053 |
 | B07 | Keyring spike + M0 exit review | M0 | done | 8314312 |
 | B08 | Design system + app layout | M1 | done | 570db99 |
-| B08b | Rename to Threshold SQL + brand palette/typography | M1 | in-progress | |
+| B08b | Rename to QAPS + brand palette/typography | M1 | in-progress | |
 | B09 | Persistence + error contract | M1 | done | 713c84a |
 | B10 | Connection profiles | M1 | done | 914c814 |
 | B11 | Sessions + schema explorer | M1 | done | 23dcb55 |
@@ -47,13 +47,13 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 ## Blockers / open questions
 - B18 (deferred by the owner, do it later): the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
 - B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
-- GitHub repo is now `michelefenu/treshold-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *treshold*, unlike the product name *Threshold SQL*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
+- GitHub repo is now `michelefenu/qaps-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *qaps*, unlike the product name *QAPS*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
 - B07: a locked macOS keychain and a locked Windows profile are manual checks (not automated).
 - Windows runner IPC throughput is low (~17k rows/s); profile WebView2 on real hardware in B13/B15 (D013).
 - M0 isn't formally exited until the real-key shortcut check is done on each OS (D013).
-- Is the name "Threshold SQL" free to use? GitHub, domains and trademarks must be checked before any public release (BRAND §10).
+- Is the name "QAPS" free to use? GitHub, domains and trademarks must be checked before any public release (BRAND §10).
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
@@ -130,7 +130,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - Verify passed: `/dev/e2e` 56 of 57 (the one miss is the history guard refusing to wipe the owner's 5 entries, as before), with the new schema steps all green. Rust 88 unit tests plus `mysql_query` 14/14; frontend 164/164. The real window shows the select.
 
 ### 2026-10-22 — B20 (part 1)
-- Added package metadata and per-OS settings (universal macOS `.dmg`, embedded WebView2 bootstrapper, per-user NSIS), a smoke mode built into every build (`THRESHOLD_SMOKE_OUT`, 9 self-checks; it caught a reverted D027), install/smoke/uninstall scripts for each OS and a CI `Install smoke` matrix. Also README install notes, support matrix and known limitations, and the acceptance walk: 29 of 30 ticked with evidence (D030).
+- Added package metadata and per-OS settings (universal macOS `.dmg`, embedded WebView2 bootstrapper, per-user NSIS), a smoke mode built into every build (`QAPS_SMOKE_OUT`, 9 self-checks; it caught a reverted D027), install/smoke/uninstall scripts for each OS and a CI `Install smoke` matrix. Also README install notes, support matrix and known limitations, and the acceptance walk: 29 of 30 ticked with evidence (D030).
 - Verified locally: universal `.dmg` on macOS 26; `.deb`, AppImage and `.rpm` built in an arm64 Ubuntu 22.04 container and each installed, smoke-tested and removed in fresh Ubuntu 22.04 / Fedora 41 containers.
 - Not done: the CI smoke jobs (unpushed), so Windows is untested, and signing (needs the owner's certificates). The publisher "Associazione Proxy" needs the owner's confirmation.
 
@@ -152,7 +152,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 ### 2026-10-22 — B17
 - Added structured JSON logs (daily rotation, 7 files, this crate only) with ids, transitions, durations, counters and error codes. Never SQL, secrets, hosts, users, paths or server messages (D026).
 - The Messages panel is now a per-tab log (capped at 100, clearable). Errors have collapsible details, and Copy diagnostics opens a previewed, redacted report with opt-ins for host/user and the server message. Added Test connection to connect failures, next to Reconnect.
-- Verify passed: `/dev/e2e` 51/51 in the release app, with a typed session password and a diagnostics check on a real 1146 error that quotes the SQL. Afterwards I grepped the real log (`~/Library/Logs/it.associazioneproxy.thresholdsql/threshold.2026-10-22.log`, 74 lines): no password, user name, host, `SELECT`/`SLEEP`/`KILL`, table names or e2e markers. Rust: 85 unit tests plus `mysql_logs` 1/1 and `mysql_query` 10/10. Frontend 104/104.
+- Verify passed: `/dev/e2e` 51/51 in the release app, with a typed session password and a diagnostics check on a real 1146 error that quotes the SQL. Afterwards I grepped the real log (`~/Library/Logs/it.associazioneproxy.qaps/qaps.2026-10-22.log`, 74 lines): no password, user name, host, `SELECT`/`SLEEP`/`KILL`, table names or e2e markers. Rust: 85 unit tests plus `mysql_logs` 1/1 and `mysql_query` 10/10. Frontend 104/104.
 - The new panel and dialog were checked through component specs only, not by eye in the app window.
 
 ### 2026-10-22 — B16
@@ -192,16 +192,16 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 ### 2026-10-22 — B10
 - Added the profile commands (keyring/session password handling with rollback, move and delete order), the connection test with an exact TLS policy and timeout, and the `describeError` wording. Added the profile dialog, the sidebar list and the confirm dialog (D019).
 - Real runs found two classification gaps: rustls errors wrapped in `io::Error`, and DNS failures as `Uncategorized`. Both are fixed. The end-to-end page also found full `Profile` objects being sent as input; fixed with `toProfileInput`.
-- Added seed user `threshold_e2e` (recreate the DB: `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`). The e2e run is `THRESHOLD_E2E=1 THRESHOLD_E2E_HOST=127.0.0.1 THRESHOLD_E2E_PORT=33306 THRESHOLD_E2E_USER=threshold_e2e THRESHOLD_E2E_PASSWORD=… src-tauri/target/release/threshold-sql` (build with `--features ipc-bench`).
+- Added seed user `qaps_e2e` (recreate the DB: `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`). The e2e run is `QAPS_E2E=1 QAPS_E2E_HOST=127.0.0.1 QAPS_E2E_PORT=33306 QAPS_E2E_USER=qaps_e2e QAPS_E2E_PASSWORD=… src-tauri/target/release/qaps` (build with `--features ipc-bench`).
 
 ### 2026-10-22 — B09
 - Added `persistence/`: SQLite (bundled) in the app-data dir, a migration runner on `user_version`, schema v1 (profiles without secrets, settings, history placeholder), the profile store with validation and the settings store. Added `errors/`: `AppError` with `validation`, `reason` and the `outcome_unknown` rules, mapped from mysql_async, cancel, keyring and SQLite errors (D018).
 - Frontend: the `AppError` mirror, `SettingsIpc` and `PreferencesStore`. Theme and layout now persist in SQLite, with no theme flash at startup.
-- Verify passed. The dev run created `~/Library/Application Support/it.associazioneproxy.thresholdsql/threshold.sqlite3`; delete it to start fresh.
+- Verify passed. The dev run created `~/Library/Application Support/it.associazioneproxy.qaps/qaps.sqlite3`; delete it to start fresh.
 
 ### 2026-10-22 — B08b (rename)
-- The project is renamed from Cairn to Threshold SQL (D015). The full identifier rename covers crate `threshold-sql`/`threshold_lib`, bundle id `it.associazioneproxy.thresholdsql`, `THRESHOLD_*` env vars, the `threshold_test` DB with users `threshold`/`threshold_low` (recreate with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`), `threshold.*` storage keys and `threshold-sql-*` CI artefacts.
-- Brand doc saved as `docs/BRAND.md`. The tagline is "A fast, reliable SQL client." All three platforms stay.
+- The project is renamed from Cairn to QAPS (D015). The full identifier rename covers crate `qaps`/`qaps_lib`, bundle id `it.associazioneproxy.qaps`, `QAPS_*` env vars, the `qaps_test` DB with users `qaps`/`qaps_low` (recreate with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`), `qaps.*` storage keys and `qaps-*` CI artefacts.
+- Brand doc saved as `docs/BRAND.md`. The tagline is "A simple SQL client." All three platforms stay.
 - Palette changed to the brand colours (dark exact, light derived), and Inter plus JetBrains Mono are bundled with ligatures off. Contrast passes, and both themes were checked in Chrome.
 - Switched to the owner's **Nur** theme as the colour scheme (D016): Laguna accent, Corallo for errors and Production, hues kept and lightness AA-adjusted.
 - Logo: concept B "Broken jamb" chosen after three rounds of concepts. Assets come from `dev/design/build_logo.py`, plus the Tauri icon set, favicon and header mark (D017).
@@ -224,7 +224,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - The B06 real-key check from the previous session is still to do.
 
 ### 2026-10-21 — B06
-- Added the CodeMirror 6 `SqlEditor`, the AG Grid `ResultsGrid` (frame-coupled flush plus a 250 ms fallback), `cellText`/`cellClasses`, and the `/dev/editor-grid` lab, which autoruns via `THRESHOLD_GRID_BENCH`. `auto=0` opens the lab for manual use.
+- Added the CodeMirror 6 `SqlEditor`, the AG Grid `ResultsGrid` (frame-coupled flush plus a 250 ms fallback), `cellText`/`cellClasses`, and the `/dev/editor-grid` lab, which autoruns via `QAPS_GRID_BENCH`. `auto=0` opens the lab for manual use.
 - Found and fixed a throughput cap of one batch per frame in `RowStreamConsumer`. Default credits went from 4 to 16 (D010).
 - Found that a locked screen stops rAF and so stalled the stream (risking `net_write_timeout`). Fixed with the fallback flush; the lab now detects missing frames.
 - Measured on macOS (BENCHMARKS: grid, editor, bundle). Manual real-key checks and Linux/Windows are pending.
@@ -234,11 +234,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - Per user feedback, commits stay local and are pushed only on request.
 - Added `streaming/` (batcher, credit gate, registry, channel sink), the `stream_ack`/`stream_cancel` commands, an async `RowSink`, a `truncated` cell for text/JSON over 8 KiB, the Angular `RowStreamConsumer`, and the bench page at `/dev/ipc-bench`. The synthetic generator, memory sampler and autorun sit behind the `ipc-bench` cargo feature (D009).
 - Measured on macOS (BENCHMARKS). The defaults stay at 100 rows / 64 KiB / 4 credits.
-- To run the bench: `npx tauri build --features ipc-bench --no-bundle && THRESHOLD_IPC_BENCH="rows=500000" src-tauri/target/release/threshold-sql`.
+- To run the bench: `npx tauri build --features ipc-bench --no-bundle && QAPS_IPC_BENCH="rows=500000" src-tauri/target/release/qaps`.
 - Left for the next session: get Linux/Windows numbers from the manual workflow, then start B06.
 
 ### 2026-10-21 — B04
-- Added `db/cancellation.rs`: `request_cancel` over a short-lived control connection, `confirm` with a 5 s grace period, and typed `CancelError` (D008). Added the low-privilege user `threshold_low` in `dev/seed/02_users.sql`. After a seed change, recreate the DB with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`.
+- Added `db/cancellation.rs`: `request_cancel` over a short-lived control connection, `confirm` with a 5 s grace period, and typed `CancelError` (D008). Added the low-privilege user `qaps_low` in `dev/seed/02_users.sql`. After a seed change, recreate the DB with `docker compose -f dev/docker-compose.yml down -v && … up -d --wait`.
 - Finding: a killed `SLEEP` or `BENCHMARK` ends *normally*, so the cancelled state must come from the cancel timeline (D008).
 - Verify passed locally, with Stop → confirmed at 2–4 ms (BENCHMARKS).
 - Left for the next session: start B05. It needs the Tauri app running in all three webviews; Linux and Windows measurements need access to those machines.
@@ -246,7 +246,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 ### 2026-10-21 — B03
 - Installed Colima, Docker CLI and Compose with Homebrew (`colima start --cpu 2 --memory 4`). The compose plugin is symlinked into `~/.docker/cli-plugins`.
 - Added `dev/docker-compose.yml` (MySQL 8.4 on `127.0.0.1:33306`, UTC) and the `dev/seed/01_codec_values.sql` fixture. Added `db/value_codec.rs` (`CellValue`, `ColumnInfo`) and the streaming core in `db/query_executor.rs` (`RowSink`, `stream_text_query`, `stream_result`). `db` is now `pub`, so the integration tests in `src-tauri/tests/` can reach it (D007).
-- Verify passed locally. The integration tests need `THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test`; without it they skip. CI starts the compose DB on the Linux Rust job.
+- Verify passed locally. The integration tests need `QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33306/qaps_test`; without it they skip. CI starts the compose DB on the Linux Rust job.
 - Left for the next session: start B04. The compose DB doubles as its target; B04 will need a second, low-privilege user for the permission test.
 
 ### 2026-10-21 — B02

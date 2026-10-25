@@ -1,6 +1,6 @@
-# Threshold SQL — working notes for Claude
+# QAPS — working notes for Claude
 
-Threshold SQL is a MySQL desktop client for Linux, macOS and Windows, built with Tauri 2, Angular, Rust and `mysql_async`. The specs live in `docs/`; start from `README.md`.
+QAPS is a MySQL desktop client for Linux, macOS and Windows, built with Tauri 2, Angular, Rust and `mysql_async`. The specs live in `docs/`; start from `README.md`.
 
 ## Resume protocol (do this first every session)
 1. Read `PROGRESS.md` to get the **Current batch** and **Next step**.

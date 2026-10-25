@@ -17,7 +17,7 @@ import { WorkspaceShell } from '../../workspace/workspace-shell';
 const DIGITS = `(${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `SELECT ${d} d`).join(' UNION ALL ')})`;
 
 /**
- * Visual tour (B25, D036), dev-only (`THRESHOLD_UI_TOUR=1`, `ipc-bench` builds). Hosts
+ * Visual tour (B25, D036), dev-only (`QAPS_UI_TOUR=1`, `ipc-bench` builds). Hosts
  * the real workspace shell and walks it through its main states against the compose
  * database, pausing at each for `dev/tour/run-tour.sh` to screenshot the app window.
  * Setup goes through the stores; actions click the real buttons. Everything it creates
@@ -69,10 +69,10 @@ export class TourPage implements OnInit {
       ...DEFAULT_PROFILE,
       name: `tour ${Date.now()}`,
       environment: 'staging',
-      host: (await env('THRESHOLD_E2E_HOST')) ?? '127.0.0.1',
-      port: Number((await env('THRESHOLD_E2E_PORT')) ?? 33306),
-      username: (await env('THRESHOLD_E2E_USER')) ?? 'threshold_e2e',
-      defaultSchema: 'threshold_test',
+      host: (await env('QAPS_E2E_HOST')) ?? '127.0.0.1',
+      port: Number((await env('QAPS_E2E_PORT')) ?? 33306),
+      username: (await env('QAPS_E2E_USER')) ?? 'qaps_e2e',
+      defaultSchema: 'qaps_test',
       tlsMode: 'required',
       passwordStorage: 'session',
       queryTimeoutMs: 120_000,
@@ -81,7 +81,7 @@ export class TourPage implements OnInit {
     await this.removeLeftovers();
     const theme = this.theme.mode();
     const maxRows = this.limits.maxRows();
-    const profile = await this.profiles.create(input, await env('THRESHOLD_E2E_PASSWORD'));
+    const profile = await this.profiles.create(input, await env('QAPS_E2E_PASSWORD'));
     try {
       await this.connections.load();
       await this.until(() => this.tabs.current() !== null);
@@ -93,8 +93,8 @@ export class TourPage implements OnInit {
       await this.shot('results-codec');
 
       await this.explorer.connect(profile.id);
-      await this.explorer.toggleSchema(profile.id, 'threshold_test');
-      await this.explorer.toggleTable(profile.id, 'threshold_test', 'codec_values');
+      await this.explorer.toggleSchema(profile.id, 'qaps_test');
+      await this.explorer.toggleTable(profile.id, 'qaps_test', 'codec_values');
       await this.pause();
       await this.shot('schema-tree');
 
@@ -173,9 +173,7 @@ export class TourPage implements OnInit {
       const menu = await invoke<string[]>('bench_app_menu');
       this.checks.push({
         name: 'app menu Quit goes through the guard',
-        ok:
-          menu.includes('custom:Quit Threshold SQL') &&
-          !menu.some((m) => m.startsWith('predefined:Quit')),
+        ok: menu.includes('custom:Quit QAPS') && !menu.some((m) => m.startsWith('predefined:Quit')),
         detail: menu,
       });
       this.theme.set(theme);

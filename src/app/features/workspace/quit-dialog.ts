@@ -30,7 +30,7 @@ export function hasRisks(r: QuitRisks): boolean {
   selector: 'app-quit-dialog',
   imports: [Button, DialogFrame],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<app-dialog-frame title="Quit Threshold SQL?">
+  template: `<app-dialog-frame title="Quit QAPS?">
     <div class="content">
       @if (data.unsaved.length) {
         <section>

@@ -5,7 +5,7 @@
 #   dev/release/smoke-linux.sh rpm      path/to/*.rpm       # Fedora/RHEL, via dnf
 #   dev/release/smoke-linux.sh appimage path/to/*.AppImage  # any distro, no install
 # Needs Xvfb (xvfb-run) for the window. Checks the installed app's own report
-# (THRESHOLD_SMOKE_OUT) and that uninstalling leaves no binary behind.
+# (QAPS_SMOKE_OUT) and that uninstalling leaves no binary behind.
 set -euo pipefail
 
 kind="${1:?usage: smoke-linux.sh deb|rpm|appimage <file>}"
@@ -20,7 +20,7 @@ export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_
 smoke() {
   echo "== smoke: $*"
   set +e
-  THRESHOLD_SMOKE_OUT="$report" timeout 180 xvfb-run -a -s "-screen 0 1280x800x24" "$@" >"$work/app.log" 2>&1
+  QAPS_SMOKE_OUT="$report" timeout 180 xvfb-run -a -s "-screen 0 1280x800x24" "$@" >"$work/app.log" 2>&1
   local code=$?
   set -e
   if [[ ! -s "$report" ]]; then
@@ -34,21 +34,21 @@ case "$kind" in
   deb)
     echo "== install"
     as_root apt-get install -y "$file"
-    dpkg -s threshold-sql | grep -E '^(Version|Depends):'
-    bin="$(command -v threshold-sql)"
+    dpkg -s qaps | grep -E '^(Version|Depends):'
+    bin="$(command -v qaps)"
     smoke "$bin"
     echo "== uninstall"
-    as_root apt-get remove -y threshold-sql
+    as_root apt-get remove -y qaps
     [[ ! -e "$bin" ]] || { echo "$bin still present"; exit 1; }
     ;;
   rpm)
     echo "== install"
     as_root dnf install -y "$file"
-    rpm -q threshold-sql
-    bin="$(command -v threshold-sql)"
+    rpm -q qaps
+    bin="$(command -v qaps)"
     smoke "$bin"
     echo "== uninstall"
-    as_root dnf remove -y threshold-sql
+    as_root dnf remove -y qaps
     [[ ! -e "$bin" ]] || { echo "$bin still present"; exit 1; }
     ;;
   appimage)

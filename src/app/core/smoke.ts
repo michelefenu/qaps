@@ -17,7 +17,7 @@ export interface SmokeDeps {
 
 /**
  * Self-checks of a packaged build (B20, D030), run only when the backend says a smoke
- * run was requested (`THRESHOLD_SMOKE_OUT`). They cover what the e2e page can't: the
+ * run was requested (`QAPS_SMOKE_OUT`). They cover what the e2e page can't: the
  * installed app's own shell, its CSS under the real CSP (D027), bundled fonts, the
  * editor, and the app database (all migrations applied).
  */

@@ -1,13 +1,13 @@
 //! B07: the real OS credential store. Opt-in, because it writes to the user's keychain
 //! (and may prompt) and CI runners often have no unlocked store.
 //!
-//! - `THRESHOLD_TEST_KEYRING=1`: round trip against Keychain / Credential Manager / Secret Service.
-//! - `THRESHOLD_TEST_NO_KEYRING=1`: the store must be reported unavailable (e.g. Linux without a
+//! - `QAPS_TEST_KEYRING=1`: round trip against Keychain / Credential Manager / Secret Service.
+//! - `QAPS_TEST_NO_KEYRING=1`: the store must be reported unavailable (e.g. Linux without a
 //!   D-Bus session), and the session-only fallback must work.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use threshold_lib::secrets::{Persistence, Secret, SecretError, SecretStore};
+use qaps_lib::secrets::{Persistence, Secret, SecretError, SecretStore};
 
 fn enabled(var: &str) -> bool {
     let on = std::env::var(var).is_ok_and(|v| v == "1");
@@ -27,7 +27,7 @@ fn unique_account() -> String {
 
 #[test]
 fn os_keyring_round_trip() {
-    if !enabled("THRESHOLD_TEST_KEYRING") {
+    if !enabled("QAPS_TEST_KEYRING") {
         return;
     }
     let store = SecretStore::open_os();
@@ -69,7 +69,7 @@ fn os_keyring_round_trip() {
 
 #[test]
 fn unavailable_store_is_reported_and_session_fallback_works() {
-    if !enabled("THRESHOLD_TEST_NO_KEYRING") {
+    if !enabled("QAPS_TEST_NO_KEYRING") {
         return;
     }
     let store = SecretStore::open_os();

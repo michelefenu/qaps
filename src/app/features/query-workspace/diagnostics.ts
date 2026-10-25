@@ -89,7 +89,7 @@ export function contextFrom(
  * never part of it; host/user and server messages only when opted in.
  */
 export function buildDiagnostics(input: DiagnosticInput, options: DiagnosticOptions): string {
-  const lines: string[] = ['Threshold SQL diagnostics'];
+  const lines: string[] = ['QAPS diagnostics'];
   const add = (label: string, value: unknown) => {
     if (value !== undefined && value !== null && value !== '') lines.push(`${label}: ${value}`);
   };

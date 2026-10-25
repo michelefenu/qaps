@@ -32,11 +32,11 @@ impl QuitGuard {
     }
 }
 
-pub const QUIT_MENU_ID: &str = "threshold-quit";
+pub const QUIT_MENU_ID: &str = "qaps-quit";
 
 /// macOS: the default menu's predefined Quit calls `terminate:` directly, which ends
-/// the app without an `ExitRequested` to hold. It's replaced by our own "Quit Threshold
-/// SQL" (Cmd+Q) that goes through [`hold`]. The OS's own quit (logout, shutdown) still
+/// the app without an `ExitRequested` to hold. It's replaced by our own "Quit QAPS"
+/// (Cmd+Q) that goes through [`hold`]. The OS's own quit (logout, shutdown) still
 /// ends the app: blocking that would be worse.
 #[cfg(target_os = "macos")]
 pub fn install_quit_menu(app: &AppHandle) -> tauri::Result<()> {
@@ -53,7 +53,7 @@ pub fn install_quit_menu(app: &AppHandle) -> tauri::Result<()> {
         app_menu.append(&MenuItem::with_id(
             app,
             QUIT_MENU_ID,
-            "Quit Threshold SQL",
+            "Quit QAPS",
             true,
             Some("CmdOrCtrl+Q"),
         )?)?;

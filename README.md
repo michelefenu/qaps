@@ -1,10 +1,10 @@
-# Threshold SQL — MVP project brief
+# QAPS — MVP project brief
 
-> **Name:** Threshold SQL (provisional until the availability check below)  
-> **Tagline:** A fast, reliable SQL client.  
+> **Name:** QAPS (provisional until the availability check below)
+> **Tagline:** A simple SQL client.
 > **Status:** MVP feature-complete (M1–M3), release hardening in progress (M4). Preview builds are unsigned. See [PROGRESS](PROGRESS.md).
 
-Threshold SQL is a cross-platform (Linux, macOS, Windows) desktop SQL client for MySQL 8 and MariaDB 11.4, built around three priorities: **responsive UX, dependable query execution, and honest feedback**. It should feel quick without hiding what's happening, and it should never present an uncertain database outcome as a confirmed success or failure.
+QAPS is a lightweight desktop SQL client for everyday database work. Connect, write queries, explore your schema and inspect results without the complexity of a full database IDE.
 
 Brand direction, palette and typography: [docs/BRAND.md](docs/BRAND.md). The project was called *Cairn* until 2026-10-22 (D015).
 
@@ -16,10 +16,10 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 
 | OS | Package | Notes |
 |---|---|---|
-| Ubuntu/Debian | `.deb` | `sudo apt install ./Threshold\ SQL_<version>_amd64.deb` pulls in WebKitGTK 4.1 and GTK 3 |
-| Fedora/RHEL | `.rpm` | `sudo dnf install ./Threshold\ SQL-<version>-1.x86_64.rpm` |
+| Ubuntu/Debian | `.deb` | `sudo apt install ./QAPS_<version>_amd64.deb` pulls in WebKitGTK 4.1 and GTK 3 |
+| Fedora/RHEL | `.rpm` | `sudo dnf install ./QAPS-<version>-1.x86_64.rpm` |
 | Other Linux | `.AppImage` | `chmod +x`, then run. Needs WebKitGTK 4.1 and GTK 3 on the system, and FUSE 2 (or set `APPIMAGE_EXTRACT_AND_RUN=1`) |
-| macOS 11+ | `.dmg` (universal) | Unsigned: the first time, Control-click the app → Open (or `xattr -dr com.apple.quarantine "/Applications/Threshold SQL.app"`) |
+| macOS 11+ | `.dmg` (universal) | Unsigned: the first time, Control-click the app → Open (or `xattr -dr com.apple.quarantine "/Applications/QAPS.app"`) |
 | Windows 10/11 | `.msi` (per machine) or `-setup.exe` (NSIS, per user) | SmartScreen warns about the unknown publisher (More info → Run anyway). The WebView2 bootstrapper is embedded; Windows 11 already has WebView2 |
 
 **Runtime dependencies:**
@@ -27,7 +27,7 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 - macOS: none beyond the OS (WKWebView, Keychain).
 - Windows: WebView2 Runtime (installed by the bootstrapper if missing) and Credential Manager.
 
-**Install smoke test:** `dev/release/smoke-{linux,macos}.sh` and `smoke-windows.ps1` install a package, run the installed app with `THRESHOLD_SMOKE_OUT=report.json` (it opens, checks itself, writes the report and exits), then uninstall it. CI runs them for every package (`Install smoke` jobs).
+**Install smoke test:** `dev/release/smoke-{linux,macos}.sh` and `smoke-windows.ps1` install a package, run the installed app with `QAPS_SMOKE_OUT=report.json` (it opens, checks itself, writes the report and exits), then uninstall it. CI runs them for every package (`Install smoke` jobs).
 
 ## Support matrix
 
@@ -51,13 +51,13 @@ Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certifica
 - **MariaDB differences** (D033): `JSON` columns arrive as text, exactly as stored rather than normalised. Column types show display widths (`int(11)`). A nullable column's implicit default shows as `NULL`. Recursive CTEs stop after 1000 iterations unless `max_recursive_iterations` is raised; that's a server setting.
 - **Unsigned builds:** Gatekeeper and SmartScreen warn on first launch.
 - **Accessibility:** the keyboard-only and VoiceOver run of the PRODUCT_SPEC tasks is still pending (B18).
-- **Name:** "Threshold SQL" is provisional until the availability check below.
+- **Name:** "QAPS" is provisional until the availability check below.
 
 ## Development
 
 - Prerequisites: the Tauri prerequisites for your OS, Node 24, and Rust via `rustup` (the version is pinned in `src-tauri/rust-toolchain.toml`; keep a default toolchain installed too, since the Tauri CLI also calls `rustc` from the repository root).
-- Local database: `docker compose -f dev/docker-compose.yml up -d --wait` starts MySQL 8.4 on `127.0.0.1:33306`, MariaDB 11.4 on `127.0.0.1:33308` (both user `threshold` / password `threshold`, schema `threshold_test`) and toxiproxy.
-- Run: `npx tauri dev`. Tests: `npm test`; `cd src-tauri && cargo test`, with `THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test THRESHOLD_TEST_TOXIPROXY=127.0.0.1:8474` for the MySQL suites.
+- Local database: `docker compose -f dev/docker-compose.yml up -d --wait` starts MySQL 8.4 on `127.0.0.1:33306`, MariaDB 11.4 on `127.0.0.1:33308` (both user `qaps` / password `qaps`, schema `qaps_test`) and toxiproxy.
+- Run: `npx tauri dev`. Tests: `npm test`; `cd src-tauri && cargo test`, with `QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33306/qaps_test QAPS_TEST_TOXIPROXY=127.0.0.1:8474` for the MySQL suites.
 - Shortcuts: [UX_SPEC §6](docs/UX_SPEC.md), or `⌘/` / `Ctrl+/` in the app.
 
 ## Decisions at a glance
@@ -106,4 +106,4 @@ Use the official Tauri prerequisites for your OS: Linux relies on WebKitGTK and 
 
 ## Research note on the name
 
-Quarry is intentionally excluded: https://www.quarrydb.app/ is an existing SQLite client/builder and describes a Tauri 2 + Angular + Rust stack. Threshold SQL is only a working name, not a trademark-clearance conclusion.
+Quarry is intentionally excluded: https://www.quarrydb.app/ is an existing SQLite client/builder and describes a Tauri 2 + Angular + Rust stack. QAPS is only a working name, not a trademark-clearance conclusion.

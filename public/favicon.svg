@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Threshold SQL">
-  <title>Threshold SQL</title>
-  <rect width="48" height="48" rx="8" fill="#23272b"/><g fill="#8ebdb6"><path d="M6 3L36 3L36 21L30 21L30 9L12 9L12 45L6 45ZM36 21L42 21L42 45L36 45Z"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="QAPS">
+  <title>QAPS</title>
+  <rect width="48" height="48" rx="8" fill="#23272b"/>
+  <path fill="#8ebdb6" d="M6 3L36 3L36 21L30 21L30 9L12 9L12 45L6 45ZM36 21L42 21L42 45L36 45Z"/>
 </svg>

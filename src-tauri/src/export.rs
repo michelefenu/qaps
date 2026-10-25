@@ -149,14 +149,14 @@ impl Exports {
     }
 }
 
-/// `.name.csv.threshold-partial` next to the target, so the rename stays on one volume.
+/// `.name.csv.qaps-partial` next to the target, so the rename stays on one volume.
 fn partial_path(target: &Path) -> Result<PathBuf, AppError> {
     let name = target
         .file_name()
         .ok_or_else(|| AppError::validation("path", "Choose a file name for the export"))?;
     let mut partial = std::ffi::OsString::from(".");
     partial.push(name);
-    partial.push(".threshold-partial");
+    partial.push(".qaps-partial");
     Ok(target.with_file_name(partial))
 }
 
@@ -273,7 +273,7 @@ mod tests {
     use super::*;
 
     fn dir() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("threshold-export-{}", uuid::Uuid::new_v4()));
+        let d = std::env::temp_dir().join(format!("qaps-export-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -285,7 +285,7 @@ mod tests {
         std::fs::write(&target, "old").unwrap();
         let exports = Exports::default();
         let id = exports.begin(target.clone()).await.unwrap();
-        assert!(d.join(".out.csv.threshold-partial").exists());
+        assert!(d.join(".out.csv.qaps-partial").exists());
         assert_eq!(
             std::fs::read_to_string(&target).unwrap(),
             "old",
@@ -298,7 +298,7 @@ mod tests {
             std::fs::read_to_string(&target).unwrap(),
             "a,b\r\n1,\"\"\r\n"
         );
-        assert!(!d.join(".out.csv.threshold-partial").exists());
+        assert!(!d.join(".out.csv.qaps-partial").exists());
         assert!(exports.write(&id, "x").await.is_err(), "closed");
         std::fs::remove_dir_all(d).unwrap();
     }

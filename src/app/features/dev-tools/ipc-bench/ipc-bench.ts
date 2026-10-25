@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { CellValue } from '../../../core/ipc/cell-value';
 import { expectSucceeded, RowStreamIpc } from '../../../core/ipc/row-stream';
 
-/** Benchmark parameters; names match the `THRESHOLD_IPC_BENCH` query string. */
+/** Benchmark parameters; names match the `QAPS_IPC_BENCH` query string. */
 interface BenchParams {
   rows: number;
   columns: number;

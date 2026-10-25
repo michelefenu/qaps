@@ -134,7 +134,7 @@ export function describeStatementCheck(
       };
     case 'multiple':
       return {
-        title: `${check.count} statements found; Threshold SQL runs one at a time`,
+        title: `${check.count} statements found; QAPS runs one at a time`,
         detail:
           `Running scripts is not supported yet. Select the statement you want and press Run; ` +
           `the second statement starts on line ${check.secondLine}. Nothing was sent to the server.`,

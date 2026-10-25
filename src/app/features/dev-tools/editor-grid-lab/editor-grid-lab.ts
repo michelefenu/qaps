@@ -35,7 +35,7 @@ const DEFAULTS: LabParams = {
   selectable: 0,
 };
 
-const SAMPLE_SQL = `-- Threshold SQL editor/grid spike (B06)
+const SAMPLE_SQL = `-- QAPS editor/grid spike (B06)
 SELECT o.id, o.created_at, c.name, SUM(l.amount) AS total
 FROM orders o
 JOIN customers c ON c.id = o.customer_id

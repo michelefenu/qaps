@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**
- * Threshold SQL symbol ("broken jamb", D017), drawn on an 8×8 pixel grid so it stays
+ * QAPS's broken-jamb symbol, drawn on an 8×8 pixel grid so it stays
  * crisp at 16/24/32/48 px. Source of truth: dev/design/build_logo.py.
  */
 @Component({

@@ -3135,6 +3135,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "qaps"
+version = "0.1.0"
+dependencies = [
+ "apple-native-keyring-store",
+ "futures-util",
+ "keyring-core",
+ "mysql_async",
+ "rusqlite",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "uuid",
+ "windows-native-keyring-store",
+ "zbus-secret-service-keyring-store",
+ "zeroize",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4425,33 +4452,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
 dependencies = [
  "cfg-if",
-]
-
-[[package]]
-name = "threshold-sql"
-version = "0.1.0"
-dependencies = [
- "apple-native-keyring-store",
- "futures-util",
- "keyring-core",
- "mysql_async",
- "rusqlite",
- "rustls",
- "serde",
- "serde_json",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tempfile",
- "tokio",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "uuid",
- "windows-native-keyring-store",
- "zbus-secret-service-keyring-store",
- "zeroize",
 ]
 
 [[package]]

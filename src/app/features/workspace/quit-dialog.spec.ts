@@ -6,7 +6,7 @@ import { hasRisks, QuitChoice, QuitDialog, QuitDialogData } from './quit-dialog'
 describe('QuitDialog', () => {
   async function open(data: Partial<QuitDialogData>) {
     const ref = TestBed.inject(AppDialog).open<QuitDialog, QuitDialogData, QuitChoice>(QuitDialog, {
-      label: 'Quit Threshold SQL?',
+      label: 'Quit QAPS?',
       data: { unsaved: [], running: [], transactions: [], saveAll: async () => null, ...data },
     });
     await new Promise((r) => setTimeout(r, 0));

@@ -1,15 +1,15 @@
 [package]
-name = "threshold-sql"
+name = "qaps"
 version = "0.1.0"
-description = "Threshold SQL — a fast, reliable SQL client"
-authors = ["Threshold SQL contributors"]
+description = "QAPS — a fast, reliable SQL client"
+authors = ["QAPS contributors"]
 license = ""
 repository = ""
 edition = "2024"
 rust-version = "1.90"
 
 [lib]
-name = "threshold_lib"
+name = "qaps_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

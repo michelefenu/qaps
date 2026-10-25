@@ -26,7 +26,7 @@ mod tests {
     #[test]
     fn reports_package_metadata() {
         let v = current_version();
-        assert_eq!(v.name, "threshold-sql");
+        assert_eq!(v.name, "qaps");
         assert_eq!(v.version, env!("CARGO_PKG_VERSION"));
     }
 

@@ -1,8 +1,8 @@
 # Local MySQL for development and integration tests. Dev-only credentials; never reuse them.
 #   docker compose -f dev/docker-compose.yml up -d --wait
-#   THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33306/threshold_test cargo test --test mysql_codec
+#   QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33306/qaps_test cargo test --test mysql_codec
 # Network-failure tests (B19) also need toxiproxy in front of MySQL:
-#   THRESHOLD_TEST_TOXIPROXY=127.0.0.1:8474 cargo test --test mysql_network
+#   QAPS_TEST_TOXIPROXY=127.0.0.1:8474 cargo test --test mysql_network
 services:
   mysql:
     image: mysql:8.4
@@ -11,23 +11,23 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
     environment:
-      MYSQL_ROOT_PASSWORD: threshold-root
-      MYSQL_DATABASE: threshold_test
-      MYSQL_USER: threshold
-      MYSQL_PASSWORD: threshold
+      MYSQL_ROOT_PASSWORD: qaps-root
+      MYSQL_DATABASE: qaps_test
+      MYSQL_USER: qaps
+      MYSQL_PASSWORD: qaps
     ports:
       - "127.0.0.1:33306:3306"
     volumes:
       - ./seed:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # Probe over TCP: the init phase runs a socket-only server that would pass a socket ping.
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uthreshold", "-pthreshold"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uqaps", "-pqaps"]
       interval: 2s
       timeout: 5s
       retries: 60
 
   # MariaDB compatibility (B23, D033): same seed and accounts, on its own port.
-  #   THRESHOLD_TEST_MYSQL_URL=mysql://threshold:threshold@127.0.0.1:33308/threshold_test cargo test
+  #   QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33308/qaps_test cargo test
   mariadb:
     image: mariadb:11.4
     command:
@@ -35,10 +35,10 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
     environment:
-      MARIADB_ROOT_PASSWORD: threshold-root
-      MARIADB_DATABASE: threshold_test
-      MARIADB_USER: threshold
-      MARIADB_PASSWORD: threshold
+      MARIADB_ROOT_PASSWORD: qaps-root
+      MARIADB_DATABASE: qaps_test
+      MARIADB_USER: qaps
+      MARIADB_PASSWORD: qaps
     ports:
       - "127.0.0.1:33308:3306"
     volumes:
