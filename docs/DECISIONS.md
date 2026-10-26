@@ -570,3 +570,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - **Why no forms:** a column definition has many parts (charset, generated, `ON UPDATE`, invisible, SRID…); a form that covers them all is a visual designer, which stays a non-goal. The editor already runs SQL safely, so it is the only place that does.
 - Views open the same tab, with Data and their columns only. Table tabs are not drafts and are not restored after a reload or restart. Reverse foreign keys are not listed.
 - Backend kept from the first attempt: `explorer_table_details` on the metadata session (bounded `information_schema` reads plus `SHOW CREATE TABLE`).
+
+## 2026-10-26 · D048 · Double-click connects a profile
+- **Owner:** double-clicking a connection in the sidebar tree should connect it.
+- **Built:** double-click now does what Enter already did (D046): it connects a disconnected profile, and the profile expands. A single click still only selects. Double-clicking a connected profile does nothing, so it never disconnects. Double-clicking the plug button does not bubble up to the row, so a fast double-click on the button doesn't connect it a second time.

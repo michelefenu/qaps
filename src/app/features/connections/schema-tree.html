@@ -115,7 +115,7 @@
         }
       </span>
       @if (row.kind === 'profile') {
-        <!-- D046: connecting is always this explicit button (or Enter), never a click on the row. -->
+        <!-- D046/D048: connecting is this button, Enter or a double-click, never a single click. -->
         <button
           appIconButton
           tabindex="-1"
@@ -124,6 +124,7 @@
           [label]="(connected(row.profile) ? 'Disconnect ' : 'Connect ') + row.label"
           [disabled]="connecting(row.profile)"
           (click)="$event.stopPropagation(); toggleConnection(row.profile)"
+          (dblclick)="$event.stopPropagation()"
         >
           <app-icon [name]="connected(row.profile) ? 'unplug' : 'plug'" [size]="16" />
         </button>

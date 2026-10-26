@@ -72,8 +72,8 @@ const target = (p: Profile) => ({ host: p.host, port: p.port, timeoutMs: p.conne
  * Connections and schema tree (WAI-ARIA tree, B11). One tab stop; arrows move,
  * Right/Left expand/collapse or go to child/parent, Home/End, Enter activates. A row
  * click selects; its chevron expands or collapses. On a table or view, double-click or Enter
- * opens its table tab (D047). A profile connects only from its plug button
- * or Enter, never on a click (D046).
+ * opens its table tab (D047). A profile connects only from its plug button,
+ * Enter or double-click, never on a single click (D046, D048).
  */
 @Component({
   selector: 'app-schema-tree',
@@ -363,6 +363,9 @@ export class SchemaTree {
   }
 
   protected open(row: Row): void {
+    // Like Enter, double-click connects a disconnected profile; it never disconnects (D048).
+    if (row.kind === 'profile' && !this.connected(row.profile) && !this.connecting(row.profile))
+      void this.connect(row.profile);
     if (row.kind !== 'table') return;
     this.openTable.emit({
       profileId: row.profile.id,

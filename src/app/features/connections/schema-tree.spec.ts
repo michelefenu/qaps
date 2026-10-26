@@ -124,6 +124,19 @@ describe('SchemaTree', () => {
     expect(opened.length).toBe(2);
   });
 
+  it('connects a disconnected profile on double-click, never disconnects (D048)', async () => {
+    const { fixture, items, settle } = await render(ipc);
+    items()[0].click();
+    await settle();
+    expect(items().length).toBe(1); // a single click only selects (D046)
+    items()[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(items().length).toBe(3);
+    items()[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(fixture.nativeElement.querySelector('button.link.on')).not.toBeNull();
+  });
+
   it('finds table and view names, keeping their connection and schema visible', async () => {
     const { fixture, items, key, settle } = await render(ipc);
     await key(items()[0], 'Enter');
