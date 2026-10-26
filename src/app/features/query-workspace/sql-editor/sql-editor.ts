@@ -186,6 +186,10 @@ export class SqlEditor implements OnInit, OnDestroy {
       },
     ]);
 
+    // Built once: CodeMirror matches async results to their source by identity, so a
+    // new function per lookup made every table/column result arrive "stale" and vanish.
+    const schemaSource = schemaCompletionSource(() => this.names());
+
     this.extensions = [
       lineNumbers(),
       highlightActiveLineGutter(),
@@ -199,9 +203,7 @@ export class SqlEditor implements OnInit, OnDestroy {
       highlightActiveLine(),
       sql({ dialect: MySQL, upperCaseKeywords: true }),
       // Next to lang-sql's keyword completion, not instead of it (B22).
-      EditorState.languageData.of(() => [
-        { autocomplete: schemaCompletionSource(() => this.names()) },
-      ]),
+      EditorState.languageData.of(() => [{ autocomplete: schemaSource }]),
       Prec.highest(appKeymap),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap]),
       EditorView.contentAttributes.of({ 'aria-label': 'SQL editor' }),

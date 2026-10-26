@@ -484,7 +484,8 @@ export class WorkspaceShell implements OnInit {
     if (!profileId) return null;
     const explorer = this.explorer;
     return {
-      schema: tab.schema,
+      // No chosen schema yet: the session will start in the profile's default.
+      schema: tab.schema ?? this.tabProfile()?.defaultSchema ?? null,
       schemas: () => explorer.knownSchemas(profileId),
       tables: (schema) => explorer.tableNames(profileId, schema),
       columns: (schema, table) => explorer.columnNames(profileId, schema, table),
