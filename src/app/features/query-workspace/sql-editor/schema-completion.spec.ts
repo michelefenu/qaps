@@ -1,6 +1,11 @@
 import { CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
-import { NameSource, referencedTables, schemaCompletionSource } from './schema-completion';
+import {
+  NameSource,
+  referencedTables,
+  schemaCompletionSource,
+  statementAt,
+} from './schema-completion';
 
 const TABLES: Record<string, string[]> = {
   app: ['orders', 'customers', 'v_big'],
@@ -96,12 +101,13 @@ describe('schema completion', () => {
       'id',
       'total',
       'customer_id',
-      'reports.daily',
+      'daily',
       'app',
       'reports',
     ]);
-    // Another schema's table comes qualified and below the tab schema's own.
-    expect(r?.options.find((o) => o.label === 'reports.daily')?.boost).toBe(-1);
+    // Another schema's table is inserted qualified and ranks below the tab schema's own.
+    const daily = r?.options.find((o) => o.label === 'daily');
+    expect(daily).toMatchObject({ apply: 'reports.daily', detail: 'reports · table', boost: -1 });
   });
 
   it('resolves aliases and tables before a dot', async () => {
@@ -143,15 +149,9 @@ describe('schema completion', () => {
   it('offers qualified tables without a tab schema, from the cache (D049)', async () => {
     const source = names(null);
     const r = await complete('SELECT * FROM ord|', source);
-    expect(r?.labels).toEqual([
-      'app.orders',
-      'app.customers',
-      'app.v_big',
-      'reports.daily',
-      'app',
-      'reports',
-    ]);
-    expect(r?.options.find((o) => o.label === 'app.v_big')?.detail).toBe('view');
+    expect(r?.labels).toEqual(['orders', 'customers', 'v_big', 'daily', 'app', 'reports']);
+    expect(r?.options[0].apply).toBe('app.orders');
+    expect(r?.options.find((o) => o.label === 'v_big')?.detail).toBe('app · view');
     expect(r?.validFor).toBeDefined();
     expect(source.calls).toEqual(['prefetch']); // no metadata reads while typing
 
@@ -167,6 +167,46 @@ describe('schema completion', () => {
       expect((await complete(doc, source))?.labels).not.toContain('id');
       expect(source.calls.some((c) => c.startsWith('columns'))).toBe(false);
     }
+  });
+
+  it('ranks tables above keywords where a table name goes', async () => {
+    const at = async (doc: string) => (await complete(doc, names()))?.options[0].boost;
+    expect(await at('SELECT * FROM ord|')).toBe(20);
+    expect(await at('SELECT ord|')).toBe(2);
+  });
+
+  it('takes aliases from the statement under the cursor only', async () => {
+    const doc =
+      "SELECT * FROM customers o WHERE o.name = 'a;b';\nSELECT o.| FROM orders o;\nSELECT 1";
+    expect((await complete(doc, names()))?.labels).toEqual(['id', 'total', 'customer_id']);
+    expect(statementAt('a; b /* ; */ c; d', 5)).toBe(' b /* ; */ c');
+  });
+
+  it('shows a column’s type, nullability, key and default beside it', async () => {
+    const source: NameSource = {
+      ...names(),
+      columns: async () => [
+        { name: 'id', type: 'int', nullable: false, key: 'PRI', default: null },
+        { name: 'note', type: 'text', nullable: true, key: '', default: "''", comment: 'free' },
+      ],
+    };
+    const r = await complete('SELECT o.| FROM orders o', source);
+    const text = (i: number) => {
+      const info = r?.options[i].info as () => HTMLElement;
+      return [...info().children].map((c) => c.textContent);
+    };
+    expect(text(0)).toEqual(['int · NOT NULL · primary key']);
+    expect(text(1)).toEqual(['text · NULL', "default ''", 'free']);
+  });
+
+  it('backticks reserved words', async () => {
+    const source: NameSource = {
+      ...names(),
+      tables: async () => [{ name: 'order', view: false }],
+      cachedTables: () => [],
+    };
+    const r = await complete('SELECT * FROM ord|', source);
+    expect(r?.options.find((o) => o.label === 'order')?.apply).toBe('`order`');
   });
 
   it('backticks names that are not plain identifiers', async () => {

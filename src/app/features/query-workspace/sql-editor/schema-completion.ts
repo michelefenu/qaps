@@ -1,8 +1,10 @@
 import { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+import { MYSQL_RESERVED } from './mysql-reserved';
 
 export interface TableName {
   name: string;
   view: boolean;
+  comment?: string;
 }
 
 export interface QualifiedTable extends TableName {
@@ -12,6 +14,11 @@ export interface QualifiedTable extends TableName {
 export interface ColumnName {
   name: string;
   type: string;
+  nullable?: boolean;
+  /** `PRI`, `UNI`, `MUL` or empty. */
+  key?: string;
+  default?: string | null;
+  comment?: string;
 }
 
 /**
@@ -90,7 +97,7 @@ export function schemaCompletionSource(names: () => NameSource | null) {
       const qualifier = unquote(dotted.text.slice(0, dot));
       const from = dotted.from + dot + 1;
       // An alias first, then a schema name, then a table (named in the text or not).
-      const refs = referencedTables(doc);
+      const refs = referencedTables(statementAt(doc, ctx.pos));
       const same = (a: string | null) => a?.toLowerCase() === qualifier.toLowerCase();
       const aliased = refs.find((r) => same(r.alias));
       const isSchema = source.schemas().some(same);
@@ -103,7 +110,7 @@ export function schemaCompletionSource(names: () => NameSource | null) {
         if (schema && name)
           options = (await source.columns(schema, name)).map((c) => column(c, name));
       } else {
-        options = (await source.tables(qualifier)).map((t) => table(t));
+        options = (await source.tables(qualifier)).map((t) => table(t, null));
       }
       if (ctx.aborted || options.length === 0) return null;
       return { from, options, validFor: VALID_FOR };
@@ -112,14 +119,16 @@ export function schemaCompletionSource(names: () => NameSource | null) {
     const word = ctx.matchBefore(/[\w$]+$/);
     if (!word && !ctx.explicit) return null;
     // Not inside a string or a comment.
-    const before = doc.slice(0, ctx.pos);
-    if (insideQuoteOrComment(before)) return null;
+    if (scan(doc.slice(0, ctx.pos)).open) return null;
     const from = word?.from ?? ctx.pos;
+    // Where a table name goes, tables outrank keywords (`FROM ord` → `orders`, not ORDER).
     const tablesOnly = TABLE_POSITION.test(doc.slice(0, from));
     const options: Completion[] = [];
     if (source.schema) {
-      options.push(...(await source.tables(source.schema)).map((t) => table(t)));
-      const refs = tablesOnly ? [] : referencedTables(doc).slice(0, MAX_REFERENCED);
+      const boost = tablesOnly ? 20 : 2;
+      options.push(...(await source.tables(source.schema)).map((t) => table(t, null, boost)));
+      const statement = statementAt(doc, ctx.pos);
+      const refs = tablesOnly ? [] : referencedTables(statement).slice(0, MAX_REFERENCED);
       for (const r of refs) {
         const schema = r.schema ?? source.schema;
         const name = await knownTable(source, schema, r.table);
@@ -135,7 +144,8 @@ export function schemaCompletionSource(names: () => NameSource | null) {
       .cachedTables()
       .filter((t) => t.schema !== source.schema)
       .slice(0, MAX_QUALIFIED);
-    options.push(...others.map((t) => table(t, t.schema, source.schema ? -1 : 2)));
+    const otherBoost = source.schema ? (tablesOnly ? 10 : -1) : tablesOnly ? 20 : 2;
+    options.push(...others.map((t) => table(t, t.schema, otherBoost)));
     options.push(...source.schemas().map(schemaOption));
     if (ctx.aborted || options.length === 0) return null;
     // Nothing loaded (a load still running for another query): ask again on the next keystroke.
@@ -158,19 +168,26 @@ async function knownTable(
   return (await source.tables(schema)).find((t) => t.name.toLowerCase() === lower)?.name;
 }
 
-/** `name` as typed SQL: backticked unless a plain identifier. Reserved words stay bare. */
-function quote(name: string): string {
-  return /^[A-Za-z_$][\w$]*$/.test(name) ? name : `\`${name.replaceAll('`', '``')}\``;
+/** `name` as typed SQL: backticked unless a plain identifier that isn't reserved. */
+export function quote(name: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(name) && !MYSQL_RESERVED.has(name.toUpperCase())
+    ? name
+    : `\`${name.replaceAll('`', '``')}\``;
 }
 
-function table(t: TableName, schema?: string, boost = 2): Completion {
-  const label = schema ? `${schema}.${t.name}` : t.name;
+/**
+ * A table of the tab's schema (`schema` null) or of another one: labelled by its own name
+ * so typing it matches as a prefix, inserted qualified (D049).
+ */
+function table(t: TableName, schema: string | null, boost = 2): Completion {
   const apply = schema ? `${quote(schema)}.${quote(t.name)}` : quote(t.name);
+  const kind = t.view ? 'view' : 'table';
   return {
-    label,
-    ...(apply !== label ? { apply } : {}),
+    label: t.name,
+    ...(apply !== t.name ? { apply } : {}),
     type: t.view ? 'interface' : 'type',
-    detail: t.view ? 'view' : 'table',
+    detail: schema ? `${schema} · ${kind}` : kind,
+    ...(t.comment ? { info: t.comment } : {}),
     boost,
   };
 }
@@ -182,8 +199,24 @@ function column(c: ColumnName, table: string): Completion {
     ...(apply !== c.name ? { apply } : {}),
     type: 'property',
     detail: `${table} · ${c.type}`,
+    info: () => columnInfo(c),
     boost: 3,
   };
+}
+
+/** The side panel for a column: type, nullability, key, default and comment. */
+function columnInfo(c: ColumnName): HTMLElement {
+  const key = { PRI: 'primary key', UNI: 'unique', MUL: 'indexed' }[c.key ?? ''];
+  const lines = [
+    [c.type, c.nullable === undefined ? '' : c.nullable ? 'NULL' : 'NOT NULL', key ?? '']
+      .filter(Boolean)
+      .join(' · '),
+    c.default != null ? `default ${c.default}` : '',
+    c.comment ?? '',
+  ].filter(Boolean);
+  const el = document.createElement('div');
+  for (const line of lines) el.appendChild(document.createElement('div')).textContent = line;
+  return el;
 }
 
 function schemaOption(name: string): Completion {
@@ -200,8 +233,20 @@ function dedupe(options: Completion[]): Completion[] {
   });
 }
 
-/** Whether the end of `text` is inside a quoted string, quoted name or comment. */
-function insideQuoteOrComment(text: string): boolean {
+/** The statement around `pos`: the text between the `;` before and after it. */
+export function statementAt(doc: string, pos: number): string {
+  const { semicolons } = scan(doc);
+  const end = semicolons.find((s) => s >= pos);
+  const start = semicolons.filter((s) => s < pos).pop();
+  return doc.slice(start === undefined ? 0 : start + 1, end ?? doc.length);
+}
+
+/**
+ * The `;` outside strings, quoted names and comments, and whether the end of `text` is
+ * inside one of those.
+ */
+function scan(text: string): { semicolons: number[]; open: boolean } {
+  const semicolons: number[] = [];
   let quote: string | null = null;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -211,15 +256,16 @@ function insideQuoteOrComment(text: string): boolean {
       continue;
     }
     if (c === "'" || c === '"' || c === '`') quote = c;
+    else if (c === ';') semicolons.push(i);
     else if (c === '#' || (c === '-' && text[i + 1] === '-' && /\s|$/.test(text[i + 2] ?? ''))) {
       const nl = text.indexOf('\n', i);
-      if (nl === -1) return true;
+      if (nl === -1) return { semicolons, open: true };
       i = nl;
     } else if (c === '/' && text[i + 1] === '*') {
       const close = text.indexOf('*/', i + 2);
-      if (close === -1) return true;
+      if (close === -1) return { semicolons, open: true };
       i = close + 1;
     }
   }
-  return quote !== null;
+  return { semicolons, open: quote !== null };
 }

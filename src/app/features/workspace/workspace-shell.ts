@@ -503,11 +503,15 @@ export class WorkspaceShell implements OnInit {
         (await explorer.tableNames(profileId, schema)).map((t) => ({
           name: t.name,
           view: t.kind !== 'table',
+          comment: t.comment,
         })),
       columns: async (schema, table) =>
         (await explorer.columnNames(profileId, schema, table)).map((c) => ({
           name: c.name,
           type: c.columnType,
+          nullable: c.nullable,
+          key: c.key,
+          default: c.default,
         })),
       cachedTables: () =>
         explorer
