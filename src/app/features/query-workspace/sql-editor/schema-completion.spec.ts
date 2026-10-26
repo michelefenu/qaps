@@ -2,13 +2,21 @@ import { CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
 import { NameSource, referencedTables, schemaCompletionSource } from './schema-completion';
 
+const TABLES: Record<string, string[]> = {
+  app: ['orders', 'customers', 'v_big'],
+  reports: ['daily'],
+};
 const COLUMNS: Record<string, string[]> = {
   'app.orders': ['id', 'total', 'customer_id'],
   'app.customers': ['id', 'name'],
   'reports.daily': ['day', 'amount'],
 };
 
-function names(schema: string | null = 'app'): NameSource & { calls: string[] } {
+const tableNames = (s: string) =>
+  (TABLES[s] ?? []).map((name) => ({ name, view: name.startsWith('v_') }));
+
+/** `cached = false`: the background table load hasn't landed yet. */
+function names(schema: string | null = 'app', cached = true): NameSource & { calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
@@ -16,12 +24,17 @@ function names(schema: string | null = 'app'): NameSource & { calls: string[] } 
     schemas: () => ['app', 'reports'],
     tables: async (s) => {
       calls.push(`tables ${s}`);
-      return s === 'app' ? ['orders', 'customers'] : s === 'reports' ? ['daily'] : [];
+      return tableNames(s);
     },
     columns: async (s, t) => {
       calls.push(`columns ${s}.${t}`);
-      return COLUMNS[`${s}.${t}`] ?? [];
+      return (COLUMNS[`${s}.${t}`] ?? []).map((name) => ({ name, type: 'int' }));
     },
+    cachedTables: () =>
+      cached
+        ? Object.keys(TABLES).flatMap((s) => tableNames(s).map((t) => ({ ...t, schema: s })))
+        : [],
+    prefetch: async () => void calls.push('prefetch'),
   };
 }
 
@@ -32,7 +45,14 @@ async function complete(doc: string, source: NameSource | null, explicit = false
   const result = await schemaCompletionSource(() => source)(
     new CompletionContext(state, pos, explicit),
   );
-  return result && { from: result.from, labels: result.options.map((o) => o.label) };
+  return (
+    result && {
+      from: result.from,
+      labels: result.options.map((o) => o.label),
+      options: result.options,
+      validFor: result.validFor,
+    }
+  );
 }
 
 describe('referencedTables', () => {
@@ -56,12 +76,16 @@ describe('schema completion', () => {
     expect(r?.labels).toEqual([
       'orders',
       'customers',
+      'v_big',
       'id',
       'total',
       'customer_id',
+      'reports.daily',
       'app',
       'reports',
     ]);
+    // Another schema's table comes qualified and below the tab schema's own.
+    expect(r?.options.find((o) => o.label === 'reports.daily')?.boost).toBe(-1);
   });
 
   it('resolves aliases and tables before a dot', async () => {
@@ -77,7 +101,9 @@ describe('schema completion', () => {
   it('lists a schema’s tables after `schema.`, and a qualified table’s columns', async () => {
     expect((await complete('SELECT * FROM reports.|', names()))?.labels).toEqual(['daily']);
     const doc = 'SELECT d.| FROM reports.daily d';
-    expect((await complete(doc, names()))?.labels).toEqual(['day', 'amount']);
+    const r = await complete(doc, names());
+    expect(r?.labels).toEqual(['day', 'amount']);
+    expect(r?.options[0].detail).toBe('daily · int');
   });
 
   it('offers tables for a half-typed FROM name without querying its columns', async () => {
@@ -94,7 +120,45 @@ describe('schema completion', () => {
     expect(await complete('SELECT 1 -- to|', names())).toBeNull();
     expect(await complete('SELECT x.|', names(null))).toBeNull();
     expect(await complete('SELECT |', names())).toBeNull();
-    // Without a known schema only schema names are offered.
-    expect((await complete('SELECT to|', names(null)))?.labels).toEqual(['app', 'reports']);
+  });
+
+  it('offers qualified tables without a tab schema, from the cache (D049)', async () => {
+    const source = names(null);
+    const r = await complete('SELECT * FROM ord|', source);
+    expect(r?.labels).toEqual([
+      'app.orders',
+      'app.customers',
+      'app.v_big',
+      'reports.daily',
+      'app',
+      'reports',
+    ]);
+    expect(r?.options.find((o) => o.label === 'app.v_big')?.detail).toBe('view');
+    expect(r?.validFor).toBeDefined();
+    expect(source.calls).toEqual(['prefetch']); // no metadata reads while typing
+
+    // Nothing cached yet: schemas only, and asked again on the next keystroke.
+    const cold = await complete('SELECT * FROM ord|', names(null, false));
+    expect(cold?.labels).toEqual(['app', 'reports']);
+    expect(cold?.validFor).toBeUndefined();
+  });
+
+  it('offers no columns right after FROM, JOIN or a comma in the FROM list', async () => {
+    for (const doc of ['SELECT * FROM orders JOIN cu|', 'SELECT * FROM orders, cu|']) {
+      const source = names();
+      expect((await complete(doc, source))?.labels).not.toContain('id');
+      expect(source.calls.some((c) => c.startsWith('columns'))).toBe(false);
+    }
+  });
+
+  it('backticks names that are not plain identifiers', async () => {
+    const source: NameSource = {
+      ...names(),
+      tables: async () => [{ name: 'my table', view: false }],
+      cachedTables: () => [],
+    };
+    const r = await complete('SELECT * FROM my|', source);
+    const option = r?.options.find((o) => o.label === 'my table');
+    expect(option?.apply).toBe('`my table`');
   });
 });

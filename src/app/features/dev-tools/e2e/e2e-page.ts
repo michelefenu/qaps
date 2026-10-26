@@ -601,9 +601,17 @@ export class E2ePage implements OnInit {
       schema: 'qaps_test',
       schemas: () => ['qaps_test', 'information_schema'],
       tables: async (schema) =>
-        (await this.explorer.tables(profileId, schema)).items.map((t) => t.name),
+        (await this.explorer.tables(profileId, schema)).items.map((t) => ({
+          name: t.name,
+          view: t.kind !== 'table',
+        })),
       columns: async (schema, table) =>
-        (await this.explorer.columns(profileId, schema, table)).items.map((c) => c.name),
+        (await this.explorer.columns(profileId, schema, table)).items.map((c) => ({
+          name: c.name,
+          type: c.columnType,
+        })),
+      cachedTables: () => [],
+      prefetch: async () => undefined,
     };
     const complete = async (doc: string) => {
       const pos = doc.indexOf('|');

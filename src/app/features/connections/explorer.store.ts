@@ -88,16 +88,28 @@ export class ExplorerStore {
   }
 
   /**
-   * Table names of `schema` for completion (B22): cached once loaded, `[]` when the
+   * Tables of `schema` for completion (B22): cached once loaded, `[]` when the
    * metadata connection or the read fails. Never throws.
    */
-  async tableNames(profileId: string, schema: string): Promise<string[]> {
+  async tableNames(profileId: string, schema: string): Promise<TableInfo[]> {
     const key = schemaKey(profileId, schema);
     if (this.tables()[key]?.status !== 'loaded' && (await this.openQuietly(profileId))) {
       if (this.tables()[key]?.status !== 'loading') await this.loadTables(profileId, schema);
     }
     const load = this.tables()[key];
-    return load?.status === 'loaded' ? load.items.map((t) => t.name) : [];
+    return load?.status === 'loaded' ? load.items : [];
+  }
+
+  /** Tables of every loaded non-system schema, for completion without a schema (D049); no I/O. */
+  cachedTables(profileId: string): (TableInfo & { schema: string })[] {
+    const schemas = this.schemas()[profileId];
+    if (schemas?.status !== 'loaded') return [];
+    return schemas.items
+      .filter((s) => !s.system)
+      .flatMap((s) => {
+        const load = this.tables()[schemaKey(profileId, s.name)];
+        return load?.status === 'loaded' ? load.items.map((t) => ({ ...t, schema: s.name })) : [];
+      });
   }
 
   /** Loads table and view names for every known schema, for the explorer filter. */
@@ -112,15 +124,15 @@ export class ExplorerStore {
     );
   }
 
-  /** Column names of `schema.table` for completion (B22); same rules as `tableNames`. */
-  async columnNames(profileId: string, schema: string, table: string): Promise<string[]> {
+  /** Columns of `schema.table` for completion (B22); same rules as `tableNames`. */
+  async columnNames(profileId: string, schema: string, table: string): Promise<ColumnMeta[]> {
     const key = tableKey(profileId, schema, table);
     if (this.columns()[key]?.status !== 'loaded' && (await this.openQuietly(profileId))) {
       if (this.columns()[key]?.status !== 'loading')
         await this.loadColumns(profileId, schema, table);
     }
     const load = this.columns()[key];
-    return load?.status === 'loaded' ? load.items.map((c) => c.name) : [];
+    return load?.status === 'loaded' ? load.items : [];
   }
 
   /** The schema names already known for `profileId` (no I/O). */

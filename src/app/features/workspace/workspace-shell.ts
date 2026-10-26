@@ -281,6 +281,18 @@ export class WorkspaceShell implements OnInit {
       }
     });
 
+    // D049: a tab with no connection adopts the one just connected (or picked) in the
+    // sidebar. Only on that change, so a tab deliberately left unbound stays so.
+    let liveProfile: string | null = null;
+    effect(() => {
+      const id = this.explorer.activeProfileId();
+      const live = id && this.explorer.connectionState()[id]?.status === 'connected' ? id : null;
+      if (live === liveProfile) return;
+      liveProfile = live;
+      const tab = untracked(() => this.currentTab());
+      if (live && tab && !tab.profileId) untracked(() => this.queryTabs.bind(tab.id, live));
+    });
+
     // Show the selected tab's document; text edits don't re-run this.
     effect(() => {
       const editor = this.editor();
@@ -487,8 +499,21 @@ export class WorkspaceShell implements OnInit {
       // No chosen schema yet: the session will start in the profile's default.
       schema: tab.schema ?? this.tabProfile()?.defaultSchema ?? null,
       schemas: () => explorer.knownSchemas(profileId),
-      tables: (schema) => explorer.tableNames(profileId, schema),
-      columns: (schema, table) => explorer.columnNames(profileId, schema, table),
+      tables: async (schema) =>
+        (await explorer.tableNames(profileId, schema)).map((t) => ({
+          name: t.name,
+          view: t.kind !== 'table',
+        })),
+      columns: async (schema, table) =>
+        (await explorer.columnNames(profileId, schema, table)).map((c) => ({
+          name: c.name,
+          type: c.columnType,
+        })),
+      cachedTables: () =>
+        explorer
+          .cachedTables(profileId)
+          .map((t) => ({ schema: t.schema, name: t.name, view: t.kind !== 'table' })),
+      prefetch: () => explorer.searchTables(profileId),
     };
   });
 

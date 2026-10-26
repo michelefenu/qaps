@@ -67,6 +67,34 @@ describe('ExplorerStore', () => {
     expect(store.connectionState()['p1']).toEqual({ status: 'error', error: auth });
   });
 
+  it('lists cached tables of loaded non-system schemas without I/O (D049)', async () => {
+    const tables = vi.fn(async () => ({
+      items: [{ name: 't', kind: 'view' as const, engine: null, comment: '' }],
+      truncated: false,
+    }));
+    const store = setup({
+      open: async () => facts,
+      schemas: async () => ({
+        items: [
+          { name: 'app', system: false },
+          { name: 'later', system: false },
+          { name: 'mysql', system: true },
+        ],
+        truncated: false,
+      }),
+      tables,
+    });
+    await store.connect('p1');
+    expect(store.cachedTables('p1')).toEqual([]);
+    await store.toggleSchema('p1', 'app');
+    await store.toggleSchema('p1', 'mysql');
+    const calls = tables.mock.calls.length;
+    expect(store.cachedTables('p1')).toEqual([
+      { name: 't', kind: 'view', engine: null, comment: '', schema: 'app' },
+    ]);
+    expect(tables.mock.calls.length).toBe(calls);
+  });
+
   it('forgets everything about a profile on disconnect', async () => {
     const close = vi.fn(async () => true);
     const store = setup({

@@ -141,6 +141,29 @@ describe('WorkspaceShell', () => {
     expect(regions[1]?.tagName).toBe('APP-ACTIVITY-BAR');
   });
 
+  it('binds an unbound tab to the connection opened in the sidebar, never rebinding (D049)', async () => {
+    const other = { ...local, id: 'p2', name: 'db-other' };
+    TestBed.overrideProvider(ProfilesIpc, { useValue: { list: async () => [local, other] } });
+    const { fixture } = await render(ok);
+    const explorer = TestBed.inject(ExplorerStore);
+    const tabs = TestBed.inject(QueryTabsStore);
+    const connect = async (id: string) => {
+      explorer.activeProfileId.set(id);
+      explorer.connectionState.update((m) => ({ ...m, [id]: { status: 'connected', facts } }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    expect(tabs.current()?.profileId).toBeNull();
+    await connect('p1');
+    expect(tabs.current()?.profileId).toBe('p1');
+    await connect('p2');
+    expect(tabs.current()?.profileId).toBe('p1');
+    tabs.bind(tabs.current()!.id, null); // deliberately unbound: stays so
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(tabs.current()?.profileId).toBeNull();
+  });
+
   it('labels the active production connection persistently in the header', async () => {
     const prod = {
       ...DEFAULT_PROFILE,

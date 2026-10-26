@@ -1,20 +1,43 @@
 import { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 
+export interface TableName {
+  name: string;
+  view: boolean;
+}
+
+export interface QualifiedTable extends TableName {
+  schema: string;
+}
+
+export interface ColumnName {
+  name: string;
+  type: string;
+}
+
 /**
  * Names for the current tab (B22): the tab's schema's tables and their columns, from
  * the explorer's metadata connection. Every call may be slow or fail; sources return
  * `[]` rather than throwing, and the editor never waits on them while typing.
  */
 export interface NameSource {
-  /** The tab's schema; `null` = none known yet (no table completion then). */
+  /** The tab's schema; `null` = none known yet (tables come qualified then, D049). */
   schema: string | null;
   schemas(): string[];
-  tables(schema: string): Promise<string[]>;
-  columns(schema: string, table: string): Promise<string[]>;
+  tables(schema: string): Promise<TableName[]>;
+  columns(schema: string, table: string): Promise<ColumnName[]>;
+  /** Tables of every non-system schema already loaded; no I/O. */
+  cachedTables(): QualifiedTable[];
+  /** Loads every schema's tables not loaded yet; resolves at once when all are. */
+  prefetch(): Promise<void>;
 }
 
 /** At most this many tables named in FROM/JOIN contribute their columns to a bare word. */
 const MAX_REFERENCED = 5;
+/** shortcut: other schemas' tables are capped; upgrade to a server-side prefix search if large servers need more. */
+const MAX_QUALIFIED = 2000;
+/** Right after FROM/JOIN/… (or a comma in that list): only tables and schemas fit there. */
+const TABLE_POSITION = /\b(?:FROM|JOIN|UPDATE|INTO|TABLE)\s+(?:[\w$`.]+\s*,\s*)*$/i;
+const VALID_FOR = /^[\w$]*$/;
 
 const unquote = (name: string) =>
   name.startsWith('`') && name.endsWith('`') ? name.slice(1, -1).replaceAll('``', '`') : name;
@@ -71,10 +94,10 @@ export function schemaCompletionSource(names: () => NameSource | null) {
         if (schema && name)
           options = (await source.columns(schema, name)).map((c) => column(c, name));
       } else {
-        options = (await source.tables(qualifier)).map(table);
+        options = (await source.tables(qualifier)).map((t) => table(t));
       }
       if (ctx.aborted || options.length === 0) return null;
-      return { from, options, validFor: /^[\w$]*$/ };
+      return { from, options, validFor: VALID_FOR };
     }
 
     const word = ctx.matchBefore(/[\w$]+$/);
@@ -82,20 +105,33 @@ export function schemaCompletionSource(names: () => NameSource | null) {
     // Not inside a string or a comment.
     const before = doc.slice(0, ctx.pos);
     if (insideQuoteOrComment(before)) return null;
+    const from = word?.from ?? ctx.pos;
+    const tablesOnly = TABLE_POSITION.test(doc.slice(0, from));
     const options: Completion[] = [];
     if (source.schema) {
-      options.push(...(await source.tables(source.schema)).map(table));
-      const refs = referencedTables(doc).slice(0, MAX_REFERENCED);
+      options.push(...(await source.tables(source.schema)).map((t) => table(t)));
+      const refs = tablesOnly ? [] : referencedTables(doc).slice(0, MAX_REFERENCED);
       for (const r of refs) {
         const schema = r.schema ?? source.schema;
         const name = await knownTable(source, schema, r.table);
         if (!name) continue;
         options.push(...(await source.columns(schema, name)).map((c) => column(c, name)));
       }
+    } else {
+      // Keywords show meanwhile; the tables join the popup when the first load lands.
+      await source.prefetch();
     }
+    // Other schemas' tables, qualified: the main list without a tab schema, extras with one.
+    const others = source
+      .cachedTables()
+      .filter((t) => t.schema !== source.schema)
+      .slice(0, MAX_QUALIFIED);
+    options.push(...others.map((t) => table(t, t.schema, source.schema ? -1 : 2)));
     options.push(...source.schemas().map(schemaOption));
     if (ctx.aborted || options.length === 0) return null;
-    return { from: word?.from ?? ctx.pos, options: dedupe(options), validFor: /^[\w$]*$/ };
+    // Nothing loaded (a load still running for another query): ask again on the next keystroke.
+    const settled = source.schema !== null || others.length > 0;
+    return { from, options: dedupe(options), ...(settled ? { validFor: VALID_FOR } : {}) };
   };
 }
 
@@ -110,15 +146,35 @@ async function knownTable(
   name: string,
 ): Promise<string | undefined> {
   const lower = name.toLowerCase();
-  return (await source.tables(schema)).find((t) => t.toLowerCase() === lower);
+  return (await source.tables(schema)).find((t) => t.name.toLowerCase() === lower)?.name;
 }
 
-function table(name: string): Completion {
-  return { label: name, type: 'type', detail: 'table', boost: 2 };
+/** `name` as typed SQL: backticked unless a plain identifier. Reserved words stay bare. */
+function quote(name: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(name) ? name : `\`${name.replaceAll('`', '``')}\``;
 }
 
-function column(name: string, table: string): Completion {
-  return { label: name, type: 'property', detail: table, boost: 3 };
+function table(t: TableName, schema?: string, boost = 2): Completion {
+  const label = schema ? `${schema}.${t.name}` : t.name;
+  const apply = schema ? `${quote(schema)}.${quote(t.name)}` : quote(t.name);
+  return {
+    label,
+    ...(apply !== label ? { apply } : {}),
+    type: t.view ? 'interface' : 'type',
+    detail: t.view ? 'view' : 'table',
+    boost,
+  };
+}
+
+function column(c: ColumnName, table: string): Completion {
+  const apply = quote(c.name);
+  return {
+    label: c.name,
+    ...(apply !== c.name ? { apply } : {}),
+    type: 'property',
+    detail: `${table} · ${c.type}`,
+    boost: 3,
+  };
 }
 
 function schemaOption(name: string): Completion {

@@ -574,3 +574,12 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 ## 2026-10-26 · D048 · Double-click connects a profile
 - **Owner:** double-clicking a connection in the sidebar tree should connect it.
 - **Built:** double-click now does what Enter already did (D046): it connects a disconnected profile, and the profile expands. A single click still only selects. Double-clicking a connected profile does nothing, so it never disconnects. Double-clicking the plug button does not bubble up to the row, so a fast double-click on the button doesn't connect it a second time.
+
+## 2026-10-26 · D049 · Completion without a schema; an unbound tab adopts the sidebar connection
+- **Owner:** completion should help even when the tab has no schema or no connection, without hurting performance.
+- **Built:**
+  - A query tab with no connection binds to the profile you connect, or pick, in the sidebar. This happens only when the active connection changes. A tab that already has a connection is never rebound, so a switch between, say, LOCAL and PROD stays explicit. A tab you deliberately unbind stays unbound.
+  - With no tab schema (and no profile default), table completion offers `schema.table` for every loaded non-system schema. It inserts the qualified name and leaves the tab's schema unchanged. With a tab schema, other schemas' cached tables are also offered, qualified and ranked lower. The list is capped at 2,000 entries.
+  - The only metadata I/O completion causes is one background load of table lists per profile. It is the same load the tree filter runs, and keywords show while it runs. Columns are only read for known tables and then cached. Nothing is read per keystroke.
+  - Right after `FROM`/`JOIN`/`UPDATE`/`INTO`/`TABLE` (or a comma in that list), completion offers tables and schemas, not columns. Views are labelled `view`. Columns show their type (`orders · int`). Names that aren't plain identifiers are inserted backticked. Reserved words are not quoted yet.
+- Checked in Chrome against a mocked backend: auto-bind, qualified tables, backtick insertion, column types, and no I/O while typing. Frontend 208/208.
