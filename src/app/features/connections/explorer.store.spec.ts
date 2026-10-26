@@ -95,6 +95,41 @@ describe('ExplorerStore', () => {
     expect(tables.mock.calls.length).toBe(calls);
   });
 
+  it('reads table details once, and forgets cached names after a DDL (D050)', async () => {
+    const tableDetails = vi.fn(async () => ({ foreignKeys: [] }) as never);
+    const tables = vi.fn(async () => ({ items: [], truncated: false }));
+    const columns = vi.fn(async () => ({ items: [], truncated: false }));
+    const store = setup({
+      open: async () => facts,
+      schemas: async () => ({
+        items: [
+          { name: 'app', system: false },
+          { name: 'other', system: false },
+        ],
+        truncated: false,
+      }),
+      tables,
+      columns,
+      tableDetails,
+    });
+    await store.connect('p1');
+    await store.tableDetails('p1', 'app', 't');
+    await store.tableDetails('p1', 'app', 't');
+    expect(tableDetails).toHaveBeenCalledTimes(1);
+
+    await store.toggleSchema('p1', 'app'); // open in the tree
+    await store.tableNames('p1', 'other'); // cached for completion only
+    await store.columnNames('p1', 'other', 't');
+    tables.mockClear();
+    await store.invalidate('p1');
+    // The open schema reloads now; the rest waits until completion asks again.
+    expect(tables.mock.calls).toEqual([['p1', 'app']]);
+    expect(store.tables()[schemaKey('p1', 'other')]).toBeUndefined();
+    expect(store.columns()[tableKey('p1', 'other', 't')]).toBeUndefined();
+    await store.tableDetails('p1', 'app', 't');
+    expect(tableDetails).toHaveBeenCalledTimes(2);
+  });
+
   it('forgets everything about a profile on disconnect', async () => {
     const close = vi.fn(async () => true);
     const store = setup({

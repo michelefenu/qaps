@@ -1,4 +1,9 @@
-import { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
+import {
+  Completion,
+  CompletionContext,
+  CompletionResult,
+  snippetCompletion,
+} from '@codemirror/autocomplete';
 import { MYSQL_RESERVED } from './mysql-reserved';
 
 export interface TableName {
@@ -19,6 +24,17 @@ export interface ColumnName {
   key?: string;
   default?: string | null;
   comment?: string;
+  /** Filled by the server (auto_increment or generated): left out of INSERT snippets. */
+  generated?: boolean;
+}
+
+/** A foreign key of a table: its `columns` reference `referencedTable`'s columns. */
+export interface ForeignKeyLink {
+  name: string;
+  columns: string[];
+  referencedSchema: string;
+  referencedTable: string;
+  referencedColumns: string[];
 }
 
 /**
@@ -36,7 +52,11 @@ export interface NameSource {
   cachedTables(): QualifiedTable[];
   /** Loads every schema's tables not loaded yet; resolves at once when all are. */
   prefetch(): Promise<void>;
+  /** The table's foreign keys; read once per table, only when a JOIN reaches ON (D050). */
+  foreignKeys(schema: string, table: string): Promise<ForeignKeyLink[]>;
 }
+
+type Ref = ReturnType<typeof referencedTables>[number];
 
 /** At most this many tables named in FROM/JOIN contribute their columns to a bare word. */
 const MAX_REFERENCED = 5;
@@ -45,6 +65,12 @@ const MAX_QUALIFIED = 2000;
 /** Right after FROM/JOIN/… (or a comma in that list): only tables and schemas fit there. */
 const TABLE_POSITION = /\b(?:FROM|JOIN|UPDATE|INTO|TABLE)\s+(?:[\w$`.]+\s*,\s*)*$/i;
 const VALID_FOR = /^[\w$]*$/;
+/** `INSERT [IGNORE] INTO <table> (` with the list still open; group 1 = the list so far. */
+const INSERT_COLUMNS = /\b(?:INSERT|REPLACE)\s+(?:IGNORE\s+)?INTO\s+[\w$`.]+\s*\(([^)]*)$/i;
+/** Right after `ON` (or `ON a = b AND`) in a join. */
+const ON_CLAUSE = /\bJOIN\b[^;]*\b(?:ON|AND)\s+$/i;
+/** Where `*` means "all columns": after SELECT [DISTINCT] or a comma in the select list. */
+const STAR_POSITION = /(?:\bSELECT\s+(?:DISTINCT\s+)?|,\s*)$/i;
 
 const unquote = (name: string) =>
   name.startsWith('`') && name.endsWith('`') ? name.slice(1, -1).replaceAll('``', '`') : name;
@@ -116,11 +142,33 @@ export function schemaCompletionSource(names: () => NameSource | null) {
       return { from, options, validFor: VALID_FOR };
     }
 
-    const word = ctx.matchBefore(/[\w$]+$/);
-    if (!word && !ctx.explicit) return null;
     // Not inside a string or a comment.
     if (scan(doc.slice(0, ctx.pos)).open) return null;
+
+    // `SELECT *` or `alias.*`: one option that expands it to the column list.
+    const star = ctx.matchBefore(/(?:(`(?:[^`]|``)+`|[\w$]+)\.)?\*$/);
+    if (star) {
+      const options = await expandStar(source, doc, ctx.pos, star.from, star.text);
+      if (ctx.aborted || !options) return null;
+      return { from: star.from, options, filter: false };
+    }
+
+    const word = ctx.matchBefore(/[\w$]+$/);
     const from = word?.from ?? ctx.pos;
+    // The statement up to the word being typed.
+    const head = statementAt(doc.slice(0, from), from);
+
+    // Inside `INSERT INTO t (…`: that table's columns, and a snippet with all of them.
+    const insert = INSERT_COLUMNS.exec(head);
+    if (insert) {
+      const options = await insertColumns(source, head, insert[1], doc.slice(ctx.pos));
+      if (ctx.aborted || options.length === 0) return null;
+      return { from, options, validFor: VALID_FOR };
+    }
+
+    // `JOIN t x ON |`: join conditions from foreign keys, ahead of everything else.
+    const joins = ON_CLAUSE.test(head) ? await joinConditions(source, head) : [];
+    if (!word && !ctx.explicit && joins.length === 0) return null;
     // Where a table name goes, tables outrank keywords (`FROM ord` → `orders`, not ORDER).
     const tablesOnly = TABLE_POSITION.test(doc.slice(0, from));
     const options: Completion[] = [];
@@ -147,11 +195,127 @@ export function schemaCompletionSource(names: () => NameSource | null) {
     const otherBoost = source.schema ? (tablesOnly ? 10 : -1) : tablesOnly ? 20 : 2;
     options.push(...others.map((t) => table(t, t.schema, otherBoost)));
     options.push(...source.schemas().map(schemaOption));
+    options.unshift(...joins);
     if (ctx.aborted || options.length === 0) return null;
     // Nothing loaded (a load still running for another query): ask again on the next keystroke.
-    const settled = source.schema !== null || others.length > 0;
+    // Join conditions hold spaces and dots, so typing must ask again as well.
+    const settled = (source.schema !== null || others.length > 0) && joins.length === 0;
     return { from, options: dedupe(options), ...(settled ? { validFor: VALID_FOR } : {}) };
   };
+}
+
+/** The schema and table a reference names, as the cached table list spells it. */
+async function resolve(
+  source: NameSource,
+  ref: Ref,
+): Promise<{ schema: string; table: string } | null> {
+  const schema = ref.schema ?? source.schema;
+  const table = schema && (await knownTable(source, schema, ref.table));
+  return schema && table ? { schema, table } : null;
+}
+
+/** The `*` expansion: the referenced tables' columns, alias-prefixed when there are several. */
+async function expandStar(
+  source: NameSource,
+  doc: string,
+  pos: number,
+  from: number,
+  text: string,
+): Promise<Completion[] | null> {
+  if (!STAR_POSITION.test(doc.slice(0, from))) return null;
+  const refs = referencedTables(statementAt(doc, pos)).slice(0, MAX_REFERENCED);
+  const qualifier = text.includes('.') ? unquote(text.slice(0, text.lastIndexOf('.'))) : null;
+  const same = (a: string | null) => a?.toLowerCase() === qualifier?.toLowerCase();
+  const picked = qualifier
+    ? refs.filter((r) => same(r.alias) || (!r.alias && same(r.table))).slice(0, 1)
+    : refs;
+  const parts: string[] = [];
+  for (const ref of picked) {
+    const found = await resolve(source, ref);
+    if (!found) return null; // an unknown table: a partial list would mislead
+    const prefix = qualifier || picked.length > 1 ? `${quote(ref.alias ?? ref.table)}.` : '';
+    for (const c of await source.columns(found.schema, found.table))
+      parts.push(prefix + quote(c.name));
+  }
+  if (parts.length === 0) return null;
+  return [
+    {
+      label: text,
+      displayLabel: `Expand ${text}`,
+      detail: `${parts.length} column${parts.length === 1 ? '' : 's'}`,
+      info: parts.join(', '),
+      apply: parts.join(', '),
+      type: 'text',
+    },
+  ];
+}
+
+/** Columns of the INSERT target not listed yet, and (on an empty list) a full snippet. */
+async function insertColumns(
+  source: NameSource,
+  head: string,
+  listed: string,
+  after: string,
+): Promise<Completion[]> {
+  const ref = referencedTables(head).at(-1);
+  const found = ref && (await resolve(source, ref));
+  if (!found) return [];
+  const columns = await source.columns(found.schema, found.table);
+  const used = new Set(listed.split(',').map((c) => unquote(c.trim()).toLowerCase()));
+  const options = columns
+    .filter((c) => !used.has(c.name.toLowerCase()))
+    .map((c) => column(c, found.table));
+  const fill = columns.filter((c) => !c.generated);
+  if (listed.trim() === '' && fill.length > 0) {
+    // The closing `)` may already be there (auto-closed bracket); VALUES reuses it.
+    const close = after.trimStart().startsWith(')') ? '' : ')';
+    const names = fill.map((c) => quote(c.name).replace(/[{}]/g, '\\$&'));
+    const template = `${names.join(', ')}) VALUES (${names.map((n) => `\${${n}}`).join(', ')}${close}`;
+    options.unshift(
+      snippetCompletion(template, {
+        label: 'all columns',
+        displayLabel: 'All columns + VALUES',
+        detail: `${fill.length} column${fill.length === 1 ? '' : 's'}`,
+        type: 'text',
+        boost: 50,
+      }),
+    );
+  }
+  return options;
+}
+
+/** `j.col = t.ref` for each foreign key between the joined table and an earlier one. */
+async function joinConditions(source: NameSource, head: string): Promise<Completion[]> {
+  const refs = referencedTables(head);
+  const joined = refs.at(-1);
+  if (!joined || refs.length < 2) return [];
+  const target = await resolve(source, joined);
+  if (!target) return [];
+  const name = (r: Ref) => quote(r.alias ?? r.table);
+  const is = (fk: ForeignKeyLink, t: { schema: string; table: string }) =>
+    fk.referencedSchema.toLowerCase() === t.schema.toLowerCase() &&
+    fk.referencedTable.toLowerCase() === t.table.toLowerCase();
+  const pairs = (fk: ForeignKeyLink, from: Ref, to: Ref) =>
+    fk.columns
+      .map((c, i) => `${name(from)}.${quote(c)} = ${name(to)}.${quote(fk.referencedColumns[i])}`)
+      .join(' AND ');
+  const out: Completion[] = [];
+  const joinedFks = await source.foreignKeys(target.schema, target.table);
+  for (const other of refs.slice(0, -1).slice(-MAX_REFERENCED)) {
+    const found = await resolve(source, other);
+    if (!found) continue;
+    for (const fk of joinedFks.filter((k) => is(k, found)))
+      out.push(joinOption(pairs(fk, joined, other), fk.name));
+    for (const fk of (await source.foreignKeys(found.schema, found.table)).filter((k) =>
+      is(k, target),
+    ))
+      out.push(joinOption(pairs(fk, other, joined), fk.name));
+  }
+  return out;
+}
+
+function joinOption(condition: string, fk: string): Completion {
+  return { label: condition, detail: `FK ${fk}`, type: 'text', boost: 50 };
 }
 
 /**

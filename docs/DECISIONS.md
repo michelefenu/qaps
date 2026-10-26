@@ -584,3 +584,15 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - The only metadata I/O completion causes is one background load of table lists per profile. It is the same load the tree filter runs, and keywords show while it runs. Columns are only read for known tables and then cached. Nothing is read per keystroke.
   - Right after `FROM`/`JOIN`/`UPDATE`/`INTO`/`TABLE` (or a comma in that list), completion offers tables and schemas, not columns. Views are labelled `view`. Columns show their type (`orders · int`). Names that aren't plain identifiers are inserted backticked. Reserved words are not quoted yet.
 - Checked in Chrome against a mocked backend: auto-bind, qualified tables, backtick insertion, column types, and no I/O while typing. Frontend 208/208.
+
+## 2026-10-26 · D050 · Completion: refresh after DDL, `*` expansion, INSERT columns, JOIN conditions from foreign keys
+- **Owner:** keep improving completion without hurting performance.
+- **Built:**
+  - **Ranking and quoting.** Tables are labelled by their own name, so typing matches as a prefix. A table from another schema is still inserted qualified (D049). Where a table name goes, tables outrank keywords. MySQL reserved words are backticked. Columns show type, nullability, key and default in the info panel.
+  - **Statement scope.** Aliases and referenced tables come from the statement under the cursor only, split on `;` outside quotes and comments.
+  - **Refresh after DDL.** When a `CREATE`/`DROP`/`ALTER`/`RENAME`/`TRUNCATE` succeeds (leading comments skipped), the profile's cached tables, columns and details are dropped. Schemas open in the tree reload at once; everything else reloads when completion next needs it. Failed DDL and other statements change nothing.
+  - **`*` expansion.** After `SELECT [DISTINCT] *`, `, *` or `alias.*`, one option ("Expand …") replaces it with the referenced tables' columns, alias-prefixed when there are several tables. There's no option if any table is unknown, and none for a multiplication.
+  - **INSERT column lists.** Inside `INSERT|REPLACE [IGNORE] INTO t (…`, completion offers the columns not listed yet. When the list is empty it also offers an "All columns + VALUES" snippet, which reuses an auto-closed `)` and leaves out `auto_increment`/generated columns.
+  - **JOIN conditions.** At `JOIN … ON ` (or `AND `), completion suggests `a.col = b.ref` for each foreign key between the joined table and an earlier one, in either direction, joining multi-column keys with `AND`.
+- **Cost:** a table's details (`explorer_table_details`) are read once, only when a JOIN reaches `ON`, and cached until a DDL or a disconnect. Nothing is read per keystroke.
+- Checked in Chrome against a mocked backend: ranking, `` `order` `` quoting, info panel, FK join, `c.*` expansion, the INSERT snippet, and one metadata read per table. The DDL refresh is covered by unit tests only. Frontend 220/220.

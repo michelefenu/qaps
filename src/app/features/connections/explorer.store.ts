@@ -6,6 +6,7 @@ import {
   Listing,
   SchemaInfo,
   ServerFacts,
+  TableDetails,
   TableInfo,
 } from '../../core/ipc/explorer.ipc';
 import { ConnectionsStore } from './connections.store';
@@ -40,6 +41,8 @@ export class ExplorerStore {
   readonly tables = signal<Record<string, Load<TableInfo>>>({});
   readonly columns = signal<Record<string, Load<ColumnMeta>>>({});
   readonly expanded = signal<ReadonlySet<string>>(new Set());
+  /** Table details for completion (foreign keys), by `tableKey`; `null` = the read failed. */
+  private readonly details = new Map<string, Promise<TableDetails | null>>();
   readonly activeProfileId = signal<string | null>(null);
 
   readonly activeProfile = computed(() => {
@@ -133,6 +136,32 @@ export class ExplorerStore {
     }
     const load = this.columns()[key];
     return load?.status === 'loaded' ? load.items : [];
+  }
+
+  /**
+   * A table's details for completion (D050): read once and kept until a DDL or a
+   * disconnect; `null` when it can't be read. Never throws.
+   */
+  tableDetails(profileId: string, schema: string, table: string): Promise<TableDetails | null> {
+    const key = tableKey(profileId, schema, table);
+    let details = this.details.get(key);
+    if (!details) {
+      details = this.openQuietly(profileId).then((open) =>
+        open ? this.ipc.tableDetails(profileId, schema, table).catch(() => null) : null,
+      );
+      this.details.set(key, details);
+    }
+    return details;
+  }
+
+  /**
+   * After a DDL ran (D050): forgets the profile's cached tables, columns and details, so
+   * completion reads them again when next needed; the tree's open nodes reload now.
+   */
+  async invalidate(profileId: string): Promise<void> {
+    this.forgetChildren(profileId);
+    if (this.connectionState()[profileId]?.status === 'connected')
+      await this.refreshConnection(profileId);
   }
 
   /** The schema names already known for `profileId` (no I/O). */
@@ -261,15 +290,23 @@ export class ExplorerStore {
   /** Drops cached children of a profile (disconnect). */
   private forget(profileId: string): void {
     const prefix = `${profileId}${SEP}`;
-    const drop = <T>(m: Record<string, Load<T>>) =>
-      Object.fromEntries(
-        Object.entries(m).filter(([k]) => k !== profileId && !k.startsWith(prefix)),
-      );
-    this.schemas.update(drop);
-    this.tables.update(drop);
-    this.columns.update(drop);
+    this.schemas.update((m) =>
+      Object.fromEntries(Object.entries(m).filter(([k]) => k !== profileId)),
+    );
+    this.forgetChildren(profileId);
     this.expanded.update(
       (s) => new Set([...s].filter((k) => k !== profileId && !k.startsWith(prefix))),
     );
+  }
+
+  /** Drops a profile's cached tables, columns and details; its schema list stays. */
+  private forgetChildren(profileId: string): void {
+    const prefix = `${profileId}${SEP}`;
+    const drop = <T>(m: Record<string, Load<T>>) =>
+      Object.fromEntries(Object.entries(m).filter(([k]) => !k.startsWith(prefix)));
+    this.tables.update(drop);
+    this.columns.update(drop);
+    for (const key of [...this.details.keys()])
+      if (key.startsWith(prefix)) this.details.delete(key);
   }
 }

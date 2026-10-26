@@ -26,7 +26,7 @@ import { of } from 'rxjs';
 
 // The shell treats a missing Tauri bridge as a browser preview; tests simulate the app.
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }));
-import { WorkspaceShell } from './workspace-shell';
+import { isDdl, WorkspaceShell } from './workspace-shell';
 
 const facts = {
   serverVersion: '8.4',
@@ -44,6 +44,17 @@ const local = {
   createdAtMs: 0,
   updatedAtMs: 0,
 };
+
+describe('isDdl', () => {
+  it('spots schema changes behind leading comments, and nothing else', () => {
+    expect(isDdl('CREATE TABLE t (id int)')).toBe(true);
+    expect(isDdl('  -- note\n/* x */ drop view v')).toBe(true);
+    expect(isDdl('# c\nALTER TABLE t ADD c int')).toBe(true);
+    expect(isDdl('rename table a to b')).toBe(true);
+    expect(isDdl('SELECT 1 -- CREATE')).toBe(false);
+    expect(isDdl('INSERT INTO created VALUES (1)')).toBe(false);
+  });
+});
 
 describe('WorkspaceShell', () => {
   let sessionIpc: Partial<ExplorerIpc>;
@@ -336,6 +347,24 @@ describe('WorkspaceShell', () => {
     expect(w.toggle().textContent).toContain('Run');
     expect(w.status()).toBe('Succeeded · 1,200 rows · 00:01.25');
     expect(w.el.querySelector('.elapsed')?.textContent).toBe('00:01.25');
+  });
+
+  it('refreshes cached names after a schema change succeeds, not otherwise (D050)', async () => {
+    const w = await workspace();
+    const invalidate = vi.spyOn(TestBed.inject(ExplorerStore), 'invalidate').mockResolvedValue();
+    const run = async (sql: string, outcome: 'succeeded' | 'failed') => {
+      w.type(sql);
+      w.toggle().click();
+      await w.settle();
+      await w.emit(ended(outcome));
+      await w.untilEnded();
+      await w.settle();
+    };
+    await run('SELECT 1', 'succeeded');
+    await run('DROP TABLE t', 'failed');
+    expect(invalidate).not.toHaveBeenCalled();
+    await run('CREATE TABLE t (id int)', 'succeeded');
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith('p1');
   });
 
   it('stops a running statement and reports the confirmed cancellation', async () => {

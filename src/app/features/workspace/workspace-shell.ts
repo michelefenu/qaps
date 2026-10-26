@@ -512,12 +512,15 @@ export class WorkspaceShell implements OnInit {
           nullable: c.nullable,
           key: c.key,
           default: c.default,
+          generated: /auto_increment|generated/i.test(c.extra),
         })),
       cachedTables: () =>
         explorer
           .cachedTables(profileId)
           .map((t) => ({ schema: t.schema, name: t.name, view: t.kind !== 'table' })),
       prefetch: () => explorer.searchTables(profileId),
+      foreignKeys: async (schema, table) =>
+        (await explorer.tableDetails(profileId, schema, table))?.foreignKeys ?? [],
     };
   });
 
@@ -777,6 +780,8 @@ export class WorkspaceShell implements OnInit {
     }
     const hadTransaction = this.queryTabs.tabs().find((t) => t.id === tabId)?.inTransaction;
     const result = await this.runs.start(tabId, session, sql, confirmed, file);
+    // D050: a schema change makes cached names stale (completion, tree).
+    if (result.phase === 'succeeded' && isDdl(sql)) void this.explorer.invalidate(profile.id);
     const described = describeRun(result, profile.queryTimeoutMs);
     // B26: the connection went with an open transaction; say what became of it.
     const message =
@@ -958,6 +963,13 @@ export class WorkspaceShell implements OnInit {
 }
 
 /** Status-bar text for an open connection: server, account, encryption. */
+/** Whether `sql` changes the schema (CREATE/DROP/ALTER/RENAME/TRUNCATE), leading comments skipped. */
+export function isDdl(sql: string): boolean {
+  return /^(?:\s+|--[^\n]*(?:\n|$)|#[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(?:CREATE|DROP|ALTER|RENAME|TRUNCATE)\b/i.test(
+    sql,
+  );
+}
+
 function connectedText(f: {
   serverVersion: string;
   currentUser: string;

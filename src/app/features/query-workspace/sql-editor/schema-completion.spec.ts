@@ -1,5 +1,6 @@
-import { CompletionContext } from '@codemirror/autocomplete';
+import { Completion, CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import {
   NameSource,
   referencedTables,
@@ -33,14 +34,43 @@ function names(schema: string | null = 'app', cached = true): NameSource & { cal
     },
     columns: async (s, t) => {
       calls.push(`columns ${s}.${t}`);
-      return (COLUMNS[`${s}.${t}`] ?? []).map((name) => ({ name, type: 'int' }));
+      return (COLUMNS[`${s}.${t}`] ?? []).map((name) => ({
+        name,
+        type: 'int',
+        generated: `${s}.${t}.${name}` === 'app.orders.id',
+      }));
     },
     cachedTables: () =>
       cached
         ? Object.keys(TABLES).flatMap((s) => tableNames(s).map((t) => ({ ...t, schema: s })))
         : [],
     prefetch: async () => void calls.push('prefetch'),
+    foreignKeys: async (s, t) => {
+      calls.push(`fks ${s}.${t}`);
+      return s === 'app' && t === 'orders'
+        ? [
+            {
+              name: 'fk_customer',
+              columns: ['customer_id'],
+              referencedSchema: 'app',
+              referencedTable: 'customers',
+              referencedColumns: ['id'],
+            },
+          ]
+        : [];
+    },
   };
+}
+
+/** The document after applying `option` at `|` in `doc`, in a real view (snippets need one). */
+function applied(doc: string, from: number, option: Completion): string {
+  const pos = doc.indexOf('|');
+  const view = new EditorView({ state: EditorState.create({ doc: doc.replace('|', '') }) });
+  if (typeof option.apply === 'function') option.apply(view, option, from, pos);
+  else view.dispatch({ changes: { from, to: pos, insert: option.apply ?? option.label } });
+  const out = view.state.doc.toString();
+  view.destroy();
+  return out;
 }
 
 /** Completes at `|` in `doc`. */
@@ -197,6 +227,51 @@ describe('schema completion', () => {
     };
     expect(text(0)).toEqual(['int · NOT NULL · primary key']);
     expect(text(1)).toEqual(['text · NULL', "default ''", 'free']);
+  });
+
+  it('expands * to the referenced tables’ columns', async () => {
+    const one = await complete('SELECT *| FROM orders', names());
+    expect(one?.options.map((o) => o.apply)).toEqual(['id, total, customer_id']);
+    const two = await complete('SELECT *| FROM orders o JOIN customers c ON 1', names());
+    expect(two?.options[0].apply).toBe('o.id, o.total, o.customer_id, c.id, c.name');
+    const aliased = await complete('SELECT o.id, c.*| FROM orders o JOIN customers c', names());
+    expect(aliased).toMatchObject({ from: 13, options: [{ apply: 'c.id, c.name' }] });
+    // A multiplication is not a column list; an unknown table gives no partial list.
+    expect(await complete('SELECT 2 *| FROM orders', names())).toBeNull();
+    expect(await complete('SELECT *| FROM nope', names())).toBeNull();
+  });
+
+  it('offers the INSERT target’s unlisted columns and an all-columns snippet', async () => {
+    const r = await complete('INSERT INTO orders (|)', names());
+    expect(r?.labels).toEqual(['all columns', 'id', 'total', 'customer_id']);
+    expect(applied('INSERT INTO orders (|)', r!.from, r!.options[0])).toBe(
+      'INSERT INTO orders (total, customer_id) VALUES (total, customer_id)',
+    );
+    const open = await complete('INSERT INTO orders (|', names());
+    expect(applied('INSERT INTO orders (|', open!.from, open!.options[0])).toBe(
+      'INSERT INTO orders (total, customer_id) VALUES (total, customer_id)',
+    );
+    const more = await complete('INSERT INTO orders (total, |)', names());
+    expect(more?.labels).toEqual(['id', 'customer_id']);
+  });
+
+  it('suggests JOIN … ON conditions from foreign keys, either direction', async () => {
+    const source = names();
+    const r = await complete('SELECT * FROM orders o JOIN customers c ON |', source);
+    expect(r?.options[0]).toMatchObject({
+      label: 'o.customer_id = c.id',
+      detail: 'FK fk_customer',
+    });
+    const back = await complete('SELECT * FROM customers c JOIN orders o ON |', names());
+    expect(back?.options[0].label).toBe('o.customer_id = c.id');
+    // Foreign keys are read only at ON, never while typing elsewhere.
+    expect(source.calls.filter((c) => c.startsWith('fks'))).toEqual([
+      'fks app.customers',
+      'fks app.orders',
+    ]);
+    const plain = names();
+    await complete('SELECT * FROM orders o JOIN customers c WHERE c.n|', plain);
+    expect(plain.calls.some((c) => c.startsWith('fks'))).toBe(false);
   });
 
   it('backticks reserved words', async () => {

@@ -612,6 +612,7 @@ export class E2ePage implements OnInit {
         })),
       cachedTables: () => [],
       prefetch: async () => undefined,
+      foreignKeys: async () => [],
     };
     const complete = async (doc: string) => {
       const pos = doc.indexOf('|');
