@@ -137,6 +137,29 @@ describe('SchemaTree', () => {
     expect(fixture.nativeElement.querySelector('button.link.on')).not.toBeNull();
   });
 
+  it('expands and collapses a schema or group on double-click, like its chevron', async () => {
+    const { items, key, settle } = await render(ipc);
+    await key(items()[0], 'Enter'); // connect
+    const labels = () => items().map((i) => i.querySelector('.label')?.textContent?.trim());
+    const dbl = async (i: number) => {
+      items()[i].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await settle();
+    };
+    await dbl(1); // app
+    expect(labels()).toEqual(['dev', 'app', 'Tables', 'orders', 'Views', 'v_orders', 'mysql']);
+    await dbl(2); // Tables group
+    expect(labels()).toEqual(['dev', 'app', 'Tables', 'Views', 'v_orders', 'mysql']);
+    await dbl(1);
+    expect(labels()).toEqual(['dev', 'app', 'mysql']);
+    // The chevron's own double-click is two chevron clicks, not a third toggle.
+    const chevron = items()[1].querySelector<HTMLButtonElement>('.twisty')!;
+    chevron.click();
+    chevron.click();
+    chevron.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect(labels()).toEqual(['dev', 'app', 'mysql']);
+  });
+
   it('finds table and view names, keeping their connection and schema visible', async () => {
     const { fixture, items, key, settle } = await render(ipc);
     await key(items()[0], 'Enter');

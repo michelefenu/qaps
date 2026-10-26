@@ -27,6 +27,7 @@
         [attr.aria-label]="row.expanded ? 'Collapse ' + row.label : 'Expand ' + row.label"
         [disabled]="!row.expandable"
         (click)="$event.stopPropagation(); toggle(row)"
+        (dblclick)="$event.stopPropagation()"
       >
         @if (row.expandable) {
           <app-icon [name]="row.expanded ? 'chevronDown' : 'chevronRight'" [size]="16" />

@@ -574,6 +574,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 ## 2026-10-26 · D048 · Double-click connects a profile
 - **Owner:** double-clicking a connection in the sidebar tree should connect it.
 - **Built:** double-click now does what Enter already did (D046): it connects a disconnected profile, and the profile expands. A single click still only selects. Double-clicking a connected profile does nothing, so it never disconnects. Double-clicking the plug button does not bubble up to the row, so a fast double-click on the button doesn't connect it a second time.
+- **Follow-up:** double-clicking a row with no action of its own (a connected profile, a schema, or a Tables/Views group) expands or collapses it, the same as its chevron. A double-click on the chevron itself does not bubble up to the row.
 
 ## 2026-10-26 · D049 · Completion without a schema; an unbound tab adopts the sidebar connection
 - **Owner:** completion should help even when the tab has no schema or no connection, without hurting performance.
