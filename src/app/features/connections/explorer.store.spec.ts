@@ -77,8 +77,11 @@ describe('ExplorerStore', () => {
     });
     await store.connect('p1');
     await store.toggleSchema('p1', 'app');
-    await store.disconnect('p1');
+    expect(store.isExpanded('p1')).toBe(true);
+    close.mockReturnValueOnce(new Promise<boolean>(() => undefined)); // never finishes
+    void store.disconnect('p1');
     expect(close).toHaveBeenCalledWith('p1');
+    expect(store.isExpanded('p1')).toBe(false);
     expect(store.connectionState()['p1']).toBeUndefined();
     expect(store.schemas()['p1']).toBeUndefined();
     expect(store.tables()[schemaKey('p1', 'app')]).toBeUndefined();

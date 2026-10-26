@@ -146,7 +146,8 @@ export class ExplorerStore {
   }
 
   async disconnect(profileId: string): Promise<void> {
-    await this.ipc.close(profileId).catch(() => false);
+    // The tree collapses at once; the server-side close may wait on a running metadata read.
+    const closed = this.ipc.close(profileId).catch(() => false);
     this.connectionState.update((m) => {
       const rest = { ...m };
       delete rest[profileId];
@@ -155,6 +156,7 @@ export class ExplorerStore {
     this.forget(profileId);
     this.setExpanded(profileId, false);
     if (this.activeProfileId() === profileId) this.activeProfileId.set(null);
+    await closed;
   }
 
   async toggleSchema(profileId: string, schema: string): Promise<void> {
