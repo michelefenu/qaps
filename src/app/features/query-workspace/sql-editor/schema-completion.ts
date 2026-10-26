@@ -43,9 +43,9 @@ const unquote = (name: string) =>
   name.startsWith('`') && name.endsWith('`') ? name.slice(1, -1).replaceAll('``', '`') : name;
 
 /**
- * Tables named after FROM/JOIN/UPDATE/INTO and their aliases, e.g. `FROM orders o JOIN
- * app.users AS u`. A light scan, not a parser: good enough for suggestions, never used
- * to run anything.
+ * Tables named after FROM/JOIN/UPDATE/INTO and their aliases, including comma lists, e.g.
+ * `FROM orders o, app.users AS u JOIN items i`. A light scan, not a parser: good enough
+ * for suggestions, never used to run anything.
  */
 export function referencedTables(sql: string): {
   table: string;
@@ -53,16 +53,25 @@ export function referencedTables(sql: string): {
   alias: string | null;
 }[] {
   const out: { table: string; schema: string | null; alias: string | null }[] = [];
-  const name = '(`(?:[^`]|``)+`|[\\w$]+)';
-  const re = new RegExp(
-    `\\b(?:FROM|JOIN|UPDATE|INTO)\\s+${name}(?:\\.${name})?(?:\\s+(?:AS\\s+)?(?!(?:ON|USING|WHERE|JOIN|LEFT|RIGHT|INNER|OUTER|CROSS|GROUP|ORDER|LIMIT|SET|VALUES|SELECT|UNION|HAVING|WINDOW|FOR|LOCK)\\b)${name})?`,
+  const name = '`(?:[^`]|``)+`|[\\w$]+';
+  const stop =
+    '(?!(?:ON|USING|WHERE|JOIN|LEFT|RIGHT|INNER|OUTER|CROSS|GROUP|ORDER|LIMIT|SET|VALUES|SELECT|UNION|HAVING|WINDOW|FOR|LOCK)\\b)';
+  // `table`, `schema.table`, each with an optional `[AS] alias`; `n` wraps a name.
+  const item = (n: (s: string) => string) =>
+    `${n(name)}(?:\\.${n(name)})?(?:\\s+(?:AS\\s+)?${stop}${n(name)})?`;
+  const plain = item((s) => `(?:${s})`);
+  const clause = new RegExp(
+    `\\b(?:FROM|JOIN|UPDATE|INTO)\\s+(${plain}(?:\\s*,\\s*${plain})*)`,
     'gi',
   );
-  for (const m of sql.matchAll(re)) {
-    const [first, second, alias] = [m[1], m[2], m[3]].map((v) => (v ? unquote(v) : null));
-    out.push(
-      second ? { schema: first, table: second, alias } : { schema: null, table: first!, alias },
-    );
+  const one = new RegExp(`(?:^|,)\\s*${item((s) => `(${s})`)}`, 'gi');
+  for (const c of sql.matchAll(clause)) {
+    for (const m of c[1].matchAll(one)) {
+      const [first, second, alias] = [m[1], m[2], m[3]].map((v) => (v ? unquote(v) : null));
+      out.push(
+        second ? { schema: first, table: second, alias } : { schema: null, table: first!, alias },
+      );
+    }
   }
   return out;
 }

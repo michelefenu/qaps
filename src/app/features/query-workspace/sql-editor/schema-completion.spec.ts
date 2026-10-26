@@ -67,6 +67,22 @@ describe('referencedTables', () => {
       { schema: null, table: 'we`ird', alias: null },
     ]);
   });
+
+  it('follows comma lists in FROM, and stops at the next clause', () => {
+    expect(
+      referencedTables('SELECT a, b FROM orders o, app.customers AS c, `x,y` WHERE o.id = 1'),
+    ).toEqual([
+      { schema: null, table: 'orders', alias: 'o' },
+      { schema: 'app', table: 'customers', alias: 'c' },
+      { schema: null, table: 'x,y', alias: null },
+    ]);
+    expect(referencedTables('UPDATE orders SET a = 1, b = 2')).toEqual([
+      { schema: null, table: 'orders', alias: null },
+    ]);
+    expect(referencedTables('INSERT INTO orders (a, b) VALUES (1, 2)')).toEqual([
+      { schema: null, table: 'orders', alias: null },
+    ]);
+  });
 });
 
 describe('schema completion', () => {
@@ -91,6 +107,8 @@ describe('schema completion', () => {
   it('resolves aliases and tables before a dot', async () => {
     const doc = 'SELECT c.| FROM orders o JOIN customers c ON c.id = o.customer_id';
     expect((await complete(doc, names()))?.labels).toEqual(['id', 'name']);
+    const listed = 'SELECT c.| FROM orders o, customers c';
+    expect((await complete(listed, names()))?.labels).toEqual(['id', 'name']);
     expect((await complete('SELECT orders.to|', names()))?.labels).toEqual([
       'id',
       'total',
