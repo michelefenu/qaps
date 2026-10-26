@@ -64,16 +64,14 @@ export function schemaCompletionSource(names: () => NameSource | null) {
       const isSchema = source.schemas().some(same);
       const ref = aliased ?? (isSchema ? undefined : refs.find((r) => same(r.table)));
       let options: Completion[] = [];
-      if (ref) {
-        const schema = ref.schema ?? source.schema;
-        if (schema) {
-          options = (await source.columns(schema, ref.table)).map((c) => column(c, ref.table));
-        }
-      } else if (isSchema) {
-        options = (await source.tables(qualifier)).map(table);
-      } else if (source.schema) {
+      if (ref || !isSchema) {
         // Not referenced (yet): try it as a table of the tab's schema.
-        options = (await source.columns(source.schema, qualifier)).map((c) => column(c, qualifier));
+        const schema = ref?.schema ?? source.schema;
+        const name = schema && (await knownTable(source, schema, ref?.table ?? qualifier));
+        if (schema && name)
+          options = (await source.columns(schema, name)).map((c) => column(c, name));
+      } else {
+        options = (await source.tables(qualifier)).map(table);
       }
       if (ctx.aborted || options.length === 0) return null;
       return { from, options, validFor: /^[\w$]*$/ };
@@ -90,14 +88,29 @@ export function schemaCompletionSource(names: () => NameSource | null) {
       const refs = referencedTables(doc).slice(0, MAX_REFERENCED);
       for (const r of refs) {
         const schema = r.schema ?? source.schema;
-        const cols = await source.columns(schema, r.table);
-        options.push(...cols.map((c) => column(c, r.table)));
+        const name = await knownTable(source, schema, r.table);
+        if (!name) continue;
+        options.push(...(await source.columns(schema, name)).map((c) => column(c, name)));
       }
     }
     options.push(...source.schemas().map(schemaOption));
     if (ctx.aborted || options.length === 0) return null;
     return { from: word?.from ?? ctx.pos, options: dedupe(options), validFor: /^[\w$]*$/ };
   };
+}
+
+/**
+ * `name` as the schema's (cached) table list spells it, or `undefined`. Columns are only
+ * fetched for real tables: the word being typed (`FROM co|`) would otherwise cost a
+ * metadata query per keystroke and hold back the whole completion.
+ */
+async function knownTable(
+  source: NameSource,
+  schema: string,
+  name: string,
+): Promise<string | undefined> {
+  const lower = name.toLowerCase();
+  return (await source.tables(schema)).find((t) => t.toLowerCase() === lower);
 }
 
 function table(name: string): Completion {

@@ -80,6 +80,14 @@ describe('schema completion', () => {
     expect((await complete(doc, names()))?.labels).toEqual(['day', 'amount']);
   });
 
+  it('offers tables for a half-typed FROM name without querying its columns', async () => {
+    const source = names();
+    expect((await complete('SELECT * FROM cu|', source))?.labels).toContain('customers');
+    expect(source.calls.filter((c) => c.startsWith('columns'))).toEqual([]);
+    expect(await complete('SELECT x.| FROM nope x', source)).toBeNull();
+    expect(source.calls.filter((c) => c.startsWith('columns'))).toEqual([]);
+  });
+
   it('stays quiet without a connection, inside strings and comments, and on nothing', async () => {
     expect(await complete('SELECT to|', null)).toBeNull();
     expect(await complete("SELECT 'to|", names())).toBeNull();
