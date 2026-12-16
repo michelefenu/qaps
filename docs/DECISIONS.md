@@ -1,6 +1,6 @@
 # Decision log
 
-Newest last. Format: date · ID · decision · reason · consequences. The baseline stack decisions are in [README](../README.md#decisions-at-a-glance) and [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md); this log records changes and spike outcomes.
+Newest last. Format: date · ID · decision · reason · consequences. The baseline stack decisions are in [project brief](README.md#decisions-at-a-glance) and [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md); this log records changes and spike outcomes.
 
 ## 2026-10-21 · D001 · Cross-platform MVP
 - **Decision:** Target Linux, macOS and Windows in the MVP. Linux stays the primary dev/test target.
@@ -12,7 +12,7 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
 - **Reason:** Product owner's request; the layout follows TECHNICAL_ARCHITECTURE §3.
 
 ## 2026-10-21 · D003 · Work organisation
-- **Decision:** Work is split into session-sized batches (B00–B20) in [WORK_PLAN](WORK_PLAN.md), with status tracked in [PROGRESS](../PROGRESS.md). Each finished batch gets one commit.
+- **Decision:** Work is split into session-sized batches (B00–B20) in [WORK_PLAN](WORK_PLAN.md), with status tracked in [PROGRESS](PROGRESS.md). Each finished batch gets one commit.
 
 ## 2026-10-21 · D004 · Toolchain versions (B01)
 - **Decision:** These versions are pinned. Exact versions are fixed by `package-lock.json`, `src-tauri/Cargo.lock` and `src-tauri/rust-toolchain.toml`.
@@ -596,3 +596,11 @@ Newest last. Format: date · ID · decision · reason · consequences. The basel
   - **JOIN conditions.** At `JOIN … ON ` (or `AND `), completion suggests `a.col = b.ref` for each foreign key between the joined table and an earlier one, in either direction, joining multi-column keys with `AND`.
 - **Cost:** a table's details (`explorer_table_details`) are read once, only when a JOIN reaches `ON`, and cached until a DDL or a disconnect. Nothing is read per keystroke.
 - Checked in Chrome against a mocked backend: ranking, `` `order` `` quoting, info panel, FK join, `c.*` expansion, the INSERT snippet, and one metadata read per table. The DDL refresh is covered by unit tests only. Frontend 220/220.
+
+## 2026-12-16 · D051 · Public release on GitHub
+- **Why:** the MVP is feature-complete (M1–M3 and the post-MVP batches), so the project goes public with a first release, `v0.1.0`: a README for users, with screenshots, and installable packages for every OS. The repository is renamed from `treshold-sql` to `qaps` to match the product. No feature changes.
+- **License: MIT**: permissive and short, so the app is easy to package, fork and reuse. `LICENSE` at the root; also declared in `Cargo.toml`, `package.json` and the bundles (`bundle.license`, `bundle.licenseFile`, used by the `.deb`/`.rpm`).
+- **Docs layout:** the root `README.md` is the public page (features, screenshots, download, build). The former project brief is now `docs/README.md` and `PROGRESS.md` moved to `docs/`. The working notes (specs, decisions, progress log) stay in the repository: they show how the project is built. The logo concepts in `design/logo/concepts/` (still titled "Threshold SQL") left the tree; git history keeps them and D017 still describes the choice.
+- **Screenshots:** the tour has a `readme` set (`QAPS_UI_TOUR=set=readme`) that drives the real window against an invented `shop` schema (`dev/demo/shop.sql`, read-only `analyst` user). `dev/tour/readme-shots.sh` loads it and runs the app with a throwaway `HOME` (`QAPS_TOUR_HOME`), so the owner's own profiles never show up, then writes 1600 px PNGs to `docs/screenshots/`.
+- **Releases:** pushing a tag `v*` runs the full CI; when every install smoke test passes, a `release` job attaches all packages plus `SHA256SUMS.txt` to a **draft** GitHub release. Notes are written and the draft published by hand (steps in `docs/README.md`). Builds remain unsigned (D030).
+- **Name:** QAPS is used publicly from here on. The availability and trademark check (BRAND §10) stays with the owner.

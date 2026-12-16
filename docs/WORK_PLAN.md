@@ -1,6 +1,6 @@
 # Work plan
 
-Implementation is split into **session-sized batches**. Each batch has a goal, dependencies, a task checklist, deliverables and a **Verify** section. Tick tasks (`- [x]`) as they finish so work can resume mid-batch. Status lives in [PROGRESS.md](../PROGRESS.md); decisions go in [DECISIONS.md](DECISIONS.md); measurements in [BENCHMARKS.md](BENCHMARKS.md).
+Implementation is split into **session-sized batches**. Each batch has a goal, dependencies, a task checklist, deliverables and a **Verify** section. Tick tasks (`- [x]`) as they finish so work can resume mid-batch. Status lives in [PROGRESS.md](PROGRESS.md); decisions go in [DECISIONS.md](DECISIONS.md); measurements in [BENCHMARKS.md](BENCHMARKS.md).
 
 Milestones map to [ROADMAP_AND_ACCEPTANCE.md](ROADMAP_AND_ACCEPTANCE.md). Platforms: Linux, macOS, Windows (Linux primary dev/test target).
 

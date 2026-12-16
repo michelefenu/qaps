@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Threshold SQL">
-  <title>Threshold SQL — app icon, concept E · Plan door</title>
-  <rect width="72" height="72" rx="14" fill="#23272b"/>
-  <g transform="translate(12 12)" fill="#8ebdb6" color="#8ebdb6">
-    <path d="M3 32h13v4H3zM32 32h13v4H32z"/>
-    <path d="M32 14h4v18h-4z"/>
-    <path d="M32 16.5A15.5 15.5 0 0 0 16.5 32" fill="none" stroke="currentColor" stroke-width="3"/>
-  </g>
-</svg>

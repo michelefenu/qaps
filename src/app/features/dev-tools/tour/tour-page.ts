@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
+import { closeCompletion, startCompletion } from '@codemirror/autocomplete';
 import { EditorView } from '@codemirror/view';
 import { DEFAULT_PROFILE, ProfileInput, ProfilesIpc } from '../../../core/ipc/profiles.ipc';
 import { HistoryIpc } from '../../../core/ipc/history.ipc';
@@ -15,6 +16,16 @@ import { WorkspaceShell } from '../../workspace/workspace-shell';
 
 /** Ten rows 0–9, for portable row counts (D033). */
 const DIGITS = `(${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `SELECT ${d} d`).join(' UNION ALL ')})`;
+
+const README_QUERY = `SELECT c.name AS customer, c.country,
+       COUNT(o.id) AS orders,
+       SUM(o.total) AS revenue,
+       MAX(o.ordered_at) AS last_order
+FROM customers c
+JOIN orders o ON o.customer_id = c.id
+WHERE o.status <> 'cancelled'
+GROUP BY c.id, c.name, c.country
+ORDER BY revenue DESC`;
 
 /**
  * Visual tour (B25, D036), dev-only (`QAPS_UI_TOUR=1`, `ipc-bench` builds). Hosts
@@ -54,7 +65,9 @@ export class TourPage implements OnInit {
     if (this.route.snapshot.queryParamMap.get('auto') !== '1') return;
     let error: unknown = null;
     try {
-      await this.tour();
+      await (this.route.snapshot.queryParamMap.get('set') === 'readme'
+        ? this.readme()
+        : this.tour());
     } catch (err) {
       error = err instanceof Error ? err.message : err;
     }
@@ -199,6 +212,80 @@ export class TourPage implements OnInit {
     }
   }
 
+  /**
+   * README screenshots (`QAPS_UI_TOUR=set=readme`): the `shop` schema from
+   * dev/demo/shop.sql, in both themes. Run it with a throwaway HOME so the sidebar shows
+   * only this profile (see dev/tour/run-tour.sh).
+   */
+  private async readme(): Promise<void> {
+    const env = (name: string) => invoke<string | null>('ipc_bench_env', { name });
+    const input: ProfileInput = {
+      ...DEFAULT_PROFILE,
+      name: 'shop',
+      host: (await env('QAPS_E2E_HOST')) ?? '127.0.0.1',
+      port: Number((await env('QAPS_E2E_PORT')) ?? 33306),
+      username: (await env('QAPS_E2E_USER')) ?? 'qaps_e2e',
+      defaultSchema: 'shop',
+      tlsMode: 'required',
+      passwordStorage: 'session',
+    };
+    const theme = this.theme.mode();
+    const profile = await this.profiles.create(input, await env('QAPS_E2E_PASSWORD'));
+    try {
+      this.theme.set('dark');
+      await this.connections.load();
+      await this.until(() => this.tabs.current() !== null);
+      const tab = this.tabs.add(profile.id);
+      await this.explorer.connect(profile.id);
+      await this.explorer.toggleSchema(profile.id, 'shop');
+      await this.explorer.toggleTable(profile.id, 'shop', 'orders');
+      await this.run(tab.id, README_QUERY);
+      await this.pause(600);
+      await this.shot('hero');
+
+      // Completion offers the join condition from the foreign key (D050).
+      const view = this.type(
+        'SELECT o.id, o.ordered_at, c.name\nFROM orders o\nJOIN customers c ON ',
+      );
+      view.focus();
+      startCompletion(view);
+      await this.until(() => document.querySelector('.cm-tooltip-autocomplete') !== null);
+      await this.pause(500);
+      await this.shot('autocomplete');
+      closeCompletion(view);
+
+      this.theme.set('light');
+      const orders = Array.from(document.querySelectorAll<HTMLElement>('li.kind-table')).find(
+        (el) => el.title === 'orders' || el.title.startsWith('orders - '),
+      );
+      orders?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await this.until(() => document.querySelector('.modes') !== null);
+      this.click('.modes button', 'Structure');
+      await this.pause(1000);
+      await this.shot('table-structure');
+
+      await this.profiles.update(
+        profile.id,
+        { ...input, environment: 'production', protected: true },
+        null,
+      );
+      await this.connections.load();
+      this.tabs.select(tab.id);
+      await this.pause();
+      this.type("UPDATE orders SET status = 'shipped' WHERE id = 42");
+      this.click('.run-toggle');
+      await this.until(() => document.querySelector('app-run-confirm-dialog') !== null);
+      await this.pause();
+      await this.shot('production-confirm');
+      this.click('app-run-confirm-dialog [dialog-actions] button', 'Cancel');
+      await this.pause();
+    } finally {
+      this.theme.set(theme);
+      await this.profiles.delete(profile.id).catch(() => undefined);
+      await this.connections.load();
+    }
+  }
+
   /** Deletes every `tour <timestamp>` profile and its history; nothing else. */
   private async removeLeftovers(): Promise<void> {
     const tourName = /^tour \d{13}$/;
@@ -228,11 +315,16 @@ export class TourPage implements OnInit {
     return this.runs.get(tabId).phase;
   }
 
-  private type(sql: string): void {
+  /** Replaces the editor text with `sql`, cursor at the end. */
+  private type(sql: string): EditorView {
     const dom = document.querySelector<HTMLElement>('.cm-editor');
     const view = dom ? EditorView.findFromDOM(dom) : null;
     if (!view) throw new Error('editor not found');
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: sql } });
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: sql },
+      selection: { anchor: sql.length },
+    });
+    return view;
   }
 
   /** Clicks the first `selector` match whose text contains `text` (any, if omitted). */

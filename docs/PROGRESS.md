@@ -3,7 +3,7 @@
 **Current batch:** none: B00–B28 are done or wait only on manual checks
 **Next step:** Owner actions: the manual checks (B18 keyboard-only and VoiceOver run, checklist in WORK_PLAN B18; B15 copy/save dialog by hand; B06 real-key shortcuts incl. `Mod+Shift+Enter`), the certificates for signing (D030), confirming the publisher and the name check. Then plan the next post-MVP batch with the owner.
 
-Batch definitions and task checklists are in [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
+Batch definitions and task checklists are in [WORK_PLAN.md](WORK_PLAN.md).
 
 ## Status
 | Batch | Title | Milestone | Status | Commit |
@@ -49,7 +49,7 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - B32: running a generated ALTER from a table tab and seeing Structure refresh was not checked in the Tauri window with a real profile (only the browser preview with a mocked backend, and the Rust test for the metadata).
 - B18 (deferred by the owner, do it later): the keyboard-only usability run (WORK_PLAN B18 checklist) and a VoiceOver check need a person. The terminal can't send keystrokes (macOS Accessibility permission), though it can now take window screenshots.
 - B15: copy (`navigator.clipboard`) and the native save dialog were exercised only in unit tests and through the dev-only export path, not by hand in the app window. This needs a person, like the B06 real-key check.
-- GitHub repo is now `michelefenu/qaps-sql` (remote updated 2026-10-22; GitHub redirects the old `cairn` name). The repo slug is spelled *qaps*, unlike the product name *QAPS*. If that's unintended, rename the repo and update the remote. The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
+- GitHub repo is now `michelefenu/qaps` (renamed from `treshold-sql` on 2026-12-16, D051; GitHub redirects the old names). The local folder `~/GIT/cairn` stays (Claude Code's project memory is tied to the folder path).
 - B06 frame-timing runs need an unlocked, awake screen (run them under `caffeinate -d`): WKWebView stops `requestAnimationFrame` while the screen is locked. The lab reports this instead of hanging.
 - B06 real-key shortcut and typing check hasn't been done on any OS. It needs a person at the keyboard; see D010.
 - B07: a locked macOS keychain and a locked Windows profile are manual checks (not automated).
@@ -59,6 +59,11 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 - macOS notarisation and Windows code signing need the owner's certificates (D030: unsigned previews until then). The publisher "Associazione Proxy" needs the owner's confirmation.
 
 ## Session log
+### 2026-12-16 — First public release (D051)
+- The repository goes public as `qaps`, with `v0.1.0` as its first release; no feature changes.
+- MIT license; a new user-facing README with four screenshots of the real window (tour `readme` set on a demo `shop` schema, throwaway HOME); project brief and PROGRESS moved to `docs/`; the "Threshold SQL" logo concepts removed; tag pushes build a draft release with every package and SHA256SUMS.
+- Verified: frontend 220/220, lint, typecheck and format clean; clippy clean; macOS `.app` bundle builds with the new license fields. Linux packages and the release job are checked by the `v0.1.0` CI run.
+
 ### 2026-10-25 — B32 (D047)
 - Owner asked for a review of the uncommitted table-editing work. In Chrome (browser preview with a mocked backend) the columns drew over the results, the query toolbar stayed on the table tab, data needed an extra click, Edit produced `DEFAULT new` unquoted and dropped column comments, and table tabs were duplicated and leaked into reload recovery as empty SQL tabs.
 - With the owner: a separate table tab (Data | Structure, no query toolbar), structure read-only, and every change opens as ALTER in a SQL tab (Edit from the `SHOW CREATE TABLE` line). Frontend redone; backend kept, plus a clippy fix (an unused `ORDINAL_POSITION` column) and an integration test.

@@ -4,7 +4,8 @@
 #   npx tauri build --features ipc-bench --no-bundle
 #   dev/tour/run-tour.sh [out-dir]     # default: dev/tour/shots (git-ignored)
 # Uses the e2e account (QAPS_E2E_* defaults below) and the real app data dir; the
-# tour removes its profile and history afterwards.
+# tour removes its profile and history afterwards. QAPS_UI_TOUR=set=readme runs the README
+# shots instead (dev/tour/readme-shots.sh); QAPS_TOUR_HOME gives the app a throwaway HOME.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -23,7 +24,7 @@ if [[ "$locked" == 1 && "${QAPS_TOUR_ALLOW_LOCKED:-}" != 1 ]]; then
   exit 3
 fi
 
-export QAPS_UI_TOUR=1 QAPS_TOUR_DIR="$out"
+export QAPS_UI_TOUR="${QAPS_UI_TOUR:-1}" QAPS_TOUR_DIR="$out"
 export QAPS_E2E_HOST="${QAPS_E2E_HOST:-127.0.0.1}" QAPS_E2E_PORT="${QAPS_E2E_PORT:-33306}"
 export QAPS_E2E_USER="${QAPS_E2E_USER:-qaps_e2e}"
 export QAPS_E2E_PASSWORD="${QAPS_E2E_PASSWORD:-e2e-only-Sx7q-pw}"
@@ -36,7 +37,7 @@ limit() { perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "exec: $!"' "$@";
 swiftc -O -o "$out/.winrect" "$here/winid.swift" 2>/dev/null
 window_rect() { limit 5 "$out/.winrect" 2>/dev/null | head -1; }
 
-caffeinate -d "$app" 2>&1 >/dev/null | while IFS= read -r line; do
+HOME="${QAPS_TOUR_HOME:-$HOME}" caffeinate -d "$app" 2>&1 >/dev/null | while IFS= read -r line; do
   if [[ "$line" =~ shot:([a-z0-9-]+) ]]; then
     name="${BASH_REMATCH[1]}"
     rect="$(window_rect || true)"

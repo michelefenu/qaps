@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -264,3 +265,30 @@ jobs:
           $f = Get-ChildItem artifacts -Recurse -Filter *-setup.exe | Select-Object -First 1
           ./dev/release/smoke-windows.ps1 -Kind nsis -File $f.FullName
 
+  # A pushed tag v<version> gets a draft release with every package that passed the smoke
+  # tests above, plus SHA256SUMS.txt. Write the notes and publish it by hand (docs/README.md).
+  release:
+    name: Draft release
+    needs: [smoke]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qaps-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir release
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
+            -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' \) -exec mv {} release/ \;
+          (cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" \
+            --draft --verify-tag --title "QAPS ${GITHUB_REF_NAME#v}" \
+            --notes "Unsigned preview build. Install notes: see the README."

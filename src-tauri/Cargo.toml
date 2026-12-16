@@ -1,10 +1,11 @@
 [package]
 name = "qaps"
 version = "0.1.0"
-description = "QAPS — a fast, reliable SQL client"
+description = "QAPS — a simple MySQL client"
 authors = ["QAPS contributors"]
-license = ""
-repository = ""
+license = "MIT"
+repository = "https://github.com/michelefenu/qaps"
+homepage = "https://github.com/michelefenu/qaps"
 edition = "2024"
 rust-version = "1.90"
 

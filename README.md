@@ -1,109 +1,135 @@
-# QAPS — MVP project brief
+<p align="center">
+  <img src="design/logo/final/app-icon.svg" width="96" height="96" alt="">
+</p>
 
-> **Name:** QAPS (provisional until the availability check below)
-> **Tagline:** A simple SQL client.
-> **Status:** MVP feature-complete (M1–M3), release hardening in progress (M4). Preview builds are unsigned. See [PROGRESS](PROGRESS.md).
+<h1 align="center">QAPS</h1>
 
-QAPS is a lightweight desktop SQL client for everyday database work. Connect, write queries, explore your schema and inspect results without the complexity of a full database IDE.
+<p align="center">
+  <strong>A simple, honest MySQL client for Linux, macOS and Windows.</strong>
+</p>
 
-Brand direction, palette and typography: [docs/BRAND.md](docs/BRAND.md). The project was called *Cairn* until 2026-10-22 (D015).
+<p align="center">
+  <a href="https://github.com/michelefenu/qaps/releases/latest"><img src="https://img.shields.io/github/v/release/michelefenu/qaps?include_prereleases&label=download" alt="Latest release"></a>
+  <a href="https://github.com/michelefenu/qaps/actions/workflows/ci.yml"><img src="https://github.com/michelefenu/qaps/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 
-The name is provisional: GitHub, domains, app stores and trademarks must be checked before it is used publicly.
+<p align="center">
+  <img src="docs/screenshots/hero.png" alt="QAPS: schema tree, SQL editor and results grid, dark theme" width="800">
+</p>
 
-## Install (preview builds)
+QAPS is a lightweight desktop client for everyday MySQL and MariaDB work: connect, write a query, browse the schema and read the results, without the weight of a full database IDE. It is built with [Tauri 2](https://tauri.app), Rust and Angular, so it starts fast and stays small.
 
-Builds come from CI (`Bundle` jobs) and are **unsigned** until signing certificates exist (D030).
+One rule drives the design: **the interface describes what really happened.** "Cancellation requested" is not "query cancelled", and a connection lost in the middle of a write is not a failed write. When QAPS can't know the final state of the database, it says so instead of guessing, and it never retries a statement on its own.
 
-| OS | Package | Notes |
+## Features
+
+- **Connection profiles** with an environment label (local, development, staging, production). A *protected* profile asks for confirmation before every statement. TLS modes from *verify identity* (the default) to *disabled*, and passwords kept in the OS keychain (macOS Keychain, Secret Service, Windows Credential Manager) or only for the session.
+- **Schema explorer** for databases, tables, views and columns, with a filter. Double-click a table to open it in its own tab, with **Data** and **Structure** views (columns, indexes, foreign keys, `CREATE TABLE`). Changes from the Structure view open as an `ALTER TABLE` you can read before running it.
+- **SQL editor** (CodeMirror 6) with schema-aware completion: tables, columns, aliases, `*` expansion, `INSERT` column lists and `JOIN … ON` conditions from foreign keys.
+- **Streaming results grid** that stays responsive on large results. Values are shown exactly as the server sent them: `DECIMAL` and big `BIGINT` never pass through a JavaScript number, fractional seconds are kept, and `NULL` is never confused with an empty string. Statements that return several result sets (such as `CALL`) get one grid each.
+- **Stop that tells the truth.** Stop sends `KILL QUERY` on a separate connection and reports whether the server confirmed it. Query and connect timeouts are per profile.
+- **Export**: copy cells, rows or a selection, export the loaded rows to CSV, or run a query straight into a CSV file with no row limit.
+- **Safety nets**: an open transaction is shown in the toolbar; closing a tab, switching connection or quitting with an open transaction, a running statement or unsaved text asks first. Tabs saved with `Ctrl+S` / `⌘S` come back after a restart, and quitting offers to save the rest.
+- **Query history** with search, kept locally, with retention settings and the option not to store SQL text at all.
+- **Light and dark themes**, full keyboard use (`Ctrl+/` or `⌘/` lists the shortcuts) and screen-reader labels.
+- **No telemetry.** Nothing leaves your machine except the connections you open.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/autocomplete.png" alt="Completion suggesting the join condition from a foreign key"></td>
+    <td><img src="docs/screenshots/table-structure.png" alt="Table tab, Structure view, light theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Completion knows your foreign keys</sub></td>
+    <td align="center"><sub>Table structure, light theme</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/production-confirm.png" alt="Confirmation before running a statement on a protected production connection"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Protected connections confirm every statement</sub></td>
+  </tr>
+</table>
+
+## Download
+
+Get the latest build from the [Releases page](https://github.com/michelefenu/qaps/releases). Each release lists `SHA256SUMS.txt` for checking the downloads.
+
+| System | File | Install |
 |---|---|---|
-| Ubuntu/Debian | `.deb` | `sudo apt install ./QAPS_<version>_amd64.deb` pulls in WebKitGTK 4.1 and GTK 3 |
-| Fedora/RHEL | `.rpm` | `sudo dnf install ./QAPS-<version>-1.x86_64.rpm` |
-| Other Linux | `.AppImage` | `chmod +x`, then run. Needs WebKitGTK 4.1 and GTK 3 on the system, and FUSE 2 (or set `APPIMAGE_EXTRACT_AND_RUN=1`) |
-| macOS 11+ | `.dmg` (universal) | Unsigned: the first time, Control-click the app → Open (or `xattr -dr com.apple.quarantine "/Applications/QAPS.app"`) |
-| Windows 10/11 | `.msi` (per machine) or `-setup.exe` (NSIS, per user) | SmartScreen warns about the unknown publisher (More info → Run anyway). The WebView2 bootstrapper is embedded; Windows 11 already has WebView2 |
+| Ubuntu / Debian | `QAPS_<version>_amd64.deb` | `sudo apt install ./QAPS_<version>_amd64.deb` |
+| Fedora / RHEL | `QAPS-<version>-1.x86_64.rpm` | `sudo dnf install ./QAPS-<version>-1.x86_64.rpm` |
+| Other Linux | `QAPS_<version>_amd64.AppImage` | `chmod +x QAPS_*.AppImage`, then run it |
+| macOS 11+ | `QAPS_<version>_universal.dmg` | Open the `.dmg` and drag QAPS to Applications |
+| Windows 10/11 | `QAPS_<version>_x64_en-US.msi` or `QAPS_<version>_x64-setup.exe` | Run the installer |
 
-**Runtime dependencies:**
-- Linux: WebKitGTK 4.1 and GTK 3 (declared by the `.deb`/`.rpm`). A Secret Service provider (GNOME Keyring or KWallet) to remember passwords; without one, passwords are kept for the session only.
-- macOS: none beyond the OS (WKWebView, Keychain).
-- Windows: WebView2 Runtime (installed by the bootstrapper if missing) and Credential Manager.
+**The builds are not signed yet**, so the OS warns the first time:
 
-**Install smoke test:** `dev/release/smoke-{linux,macos}.sh` and `smoke-windows.ps1` install a package, run the installed app with `QAPS_SMOKE_OUT=report.json` (it opens, checks itself, writes the report and exits), then uninstall it. CI runs them for every package (`Install smoke` jobs).
+- **macOS:** Control-click QAPS in Applications → Open, or run `xattr -dr com.apple.quarantine /Applications/QAPS.app`.
+- **Windows:** SmartScreen says the publisher is unknown: More info → Run anyway.
 
-## Support matrix
+**On Linux** QAPS needs WebKitGTK 4.1 and GTK 3; the `.deb` and `.rpm` install them for you. The AppImage expects them on the system, plus FUSE 2 (or set `APPIMAGE_EXTRACT_AND_RUN=1`). To remember passwords, a Secret Service provider such as GNOME Keyring or KWallet must be running; without one, passwords are kept for the session only.
 
-| | Supported in this MVP | Tested |
-|---|---|---|
-| Server | MySQL 8.0 and 8.4 | 8.4 in CI and local integration tests |
-| MariaDB | 11.4 LTS (earlier versions untested) | 11.4 locally: the same server suites as MySQL, network failures included, and the app e2e. The CI job is added but hasn't run yet |
-| Linux | Ubuntu 22.04+, Debian 12+, Fedora 40+ (x86_64) | Install smoke: Ubuntu 22.04 (deb, AppImage) and Fedora 41 (rpm), locally in arm64 containers; CI on x86_64 |
-| macOS | 11 Big Sur or later; one universal `.dmg` (Apple silicon and Intel) | Install smoke on macOS 26 (Apple silicon); CI on the latest macOS runner |
-| Windows | 10 (with WebView2) and 11, x64 | CI on the latest Windows runner (MSI and NSIS) |
-| TLS | Verify identity (default), Verify CA, Required, Disabled (explicit) | All four in integration tests |
-| Credentials | System keychain, session only, or none | macOS Keychain, Linux Secret Service, Windows Credential Manager in CI |
+## Supported
+
+| | |
+|---|---|
+| **Servers** | MySQL 8.0 and 8.4; MariaDB 11.4 LTS |
+| **Linux** | Ubuntu 22.04+, Debian 12+, Fedora 40+ (x86_64) |
+| **macOS** | 11 Big Sur or later, Apple silicon and Intel (one universal build) |
+| **Windows** | 10 (with WebView2) and 11, x64 |
+
+Every package is installed, started and uninstalled by CI before it is published.
 
 ## Known limitations
 
-- **One statement per run.** Scripts, `DELIMITER` and multi-statement batches are rejected before anything runs (D021). A statement with several result sets (e.g. `CALL`) shows each in its own grid, with a Result 1 · 2 · … switcher.
-- **Results are capped** (default 100,000 rows / 32 MiB, configurable). Past the cap the rest is read and discarded. Copy and CSV export cover the loaded rows only, and text over 8 KiB and binary values are previews.
-- **Autocomplete** covers keywords and the tab schema's tables and columns, including aliases. It doesn't parse SQL: suggestions come from a light scan of FROM/JOIN. The toolbar's Schema select switches the tab's session, and a typed `USE` moves it too.
-- **No editing of result data**, no visual table designer (structure changes open as `ALTER TABLE` in a SQL tab), no table create/drop, no import.
-- **Cancellation uses `KILL QUERY`** on a separate connection: an account that can't kill its own threads, or a network that drops, shows "cancellation could not be confirmed / delivered" instead of pretending it worked (D022, D029).
-- **MariaDB differences** (D033): `JSON` columns arrive as text, exactly as stored rather than normalised. Column types show display widths (`int(11)`). A nullable column's implicit default shows as `NULL`. Recursive CTEs stop after 1000 iterations unless `max_recursive_iterations` is raised; that's a server setting.
-- **Unsigned builds:** Gatekeeper and SmartScreen warn on first launch.
-- **Accessibility:** the keyboard-only and VoiceOver run of the PRODUCT_SPEC tasks is still pending (B18).
-- **Name:** "QAPS" is provisional until the availability check below.
+- **One statement per run.** Scripts, `DELIMITER` and multi-statement batches are refused before anything runs.
+- **Results are capped** in the grid (100,000 rows or 32 MiB by default, configurable); use *Run to CSV file* for more. Long text and binary values show a preview.
+- **No editing of result data**, no visual table designer, no import.
+- **Completion** reads the schema and scans `FROM`/`JOIN`; it doesn't fully parse SQL.
+- **Stop** relies on `KILL QUERY`: if the account may not use it or the network drops, QAPS says the cancel couldn't be confirmed rather than pretending it worked.
+- **MariaDB:** `JSON` columns arrive as text, exactly as stored.
 
-## Development
+## Build from source
 
-- Prerequisites: the Tauri prerequisites for your OS, Node 24, and Rust via `rustup` (the version is pinned in `src-tauri/rust-toolchain.toml`; keep a default toolchain installed too, since the Tauri CLI also calls `rustc` from the repository root).
-- Local database: `docker compose -f dev/docker-compose.yml up -d --wait` starts MySQL 8.4 on `127.0.0.1:33306`, MariaDB 11.4 on `127.0.0.1:33308` (both user `qaps` / password `qaps`, schema `qaps_test`) and toxiproxy.
-- Run: `npx tauri dev`. Tests: `npm test`; `cd src-tauri && cargo test`, with `QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33306/qaps_test QAPS_TEST_TOXIPROXY=127.0.0.1:8474` for the MySQL suites.
-- Shortcuts: [UX_SPEC §6](docs/UX_SPEC.md), or `⌘/` / `Ctrl+/` in the app.
+You need the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS, Node.js 24 and Rust through `rustup` (the toolchain is pinned in `src-tauri/rust-toolchain.toml`).
 
-## Decisions at a glance
+```sh
+npm ci
+npx tauri dev      # run in development
+npx tauri build    # build the installers for your OS into src-tauri/target/release/bundle/
+```
 
-| Area | Decision |
-|---|---|
-| Product | MySQL desktop client for Linux, macOS and Windows; Linux is the primary dev/test target |
-| Desktop shell | Tauri 2 |
-| UI | Angular, TypeScript, standalone components |
-| UI state | Angular Signals for view state; RxJS at async/event boundaries |
-| SQL editor | CodeMirror 6; schema-aware autocomplete added incrementally |
-| Results grid | AG Grid Community, virtualised rows/columns; avoid Enterprise-only features |
-| Database backend | Rust stable + Tokio + `mysql_async` |
-| Local state | SQLite via `rusqlite` for settings metadata/history; no passwords in this DB |
-| Secrets | OS credential store through a Rust keyring integration; session-only fallback if unavailable |
-| Query transport | Tauri IPC commands for operations; Tauri Channels for result batches; bounded in-flight batches |
-| First database target | MySQL 8.x; MariaDB 11.4 LTS since its compatibility tests (D033) |
-| Data model | Preserve exact numeric/time values; never silently coerce high-precision values into JavaScript numbers |
-| Telemetry | None in MVP |
-| Automatic retry | None for SQL statements |
-| Execution | One statement per run; multi-statement scripts and stored-routine `DELIMITER` support deferred |
+On Debian or Ubuntu the system packages are:
 
-## Documents
+```sh
+sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
+  libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
+  build-essential curl wget file
+```
 
-- [Product specification](docs/PRODUCT_SPEC.md) — target user, problem, scope, non-goals and success criteria.
-- [UX specification](docs/UX_SPEC.md) — layout, interactions, error feedback, keyboard access and design system.
-- [Technical architecture](docs/TECHNICAL_ARCHITECTURE.md) — stack, boundaries, connection model, streaming, cancellation and security.
-- [Roadmap and acceptance criteria](docs/ROADMAP_AND_ACCEPTANCE.md) — implementation milestones and testable MVP exit criteria.
-- [Work plan](docs/WORK_PLAN.md) — session-sized implementation batches with checklists.
-- [Progress](PROGRESS.md) — current batch, status and session log (start here to resume).
-- [Decisions](docs/DECISIONS.md) · [Benchmarks](docs/BENCHMARKS.md)
+### Tests
 
-## Product principle
+```sh
+npm test                    # frontend unit tests
+npm run lint && npm run typecheck
+cd src-tauri && cargo test  # backend; the MySQL suites skip themselves without a server
+```
 
-**The interface must describe reality, not merely display activity.** “Cancellation requested” is different from “query cancelled”; “connection lost during a write” is different from “write failed”. When the client cannot know the final database state, it must say so clearly.
+For the integration suites, start MySQL 8.4, MariaDB 11.4 and toxiproxy with Docker:
 
-## References
+```sh
+docker compose -f dev/docker-compose.yml up -d --wait
+cd src-tauri
+QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33306/qaps_test \
+QAPS_TEST_TOXIPROXY=127.0.0.1:8474 cargo test
+```
 
-Use the official Tauri prerequisites for your OS: Linux relies on WebKitGTK and native system dependencies, macOS on Xcode Command Line Tools (WKWebView), Windows on MSVC build tools and WebView2. Keep toolchain versions pinned by lockfiles and CI, and test the packaged app rather than only the browser development build.
+## Documentation
 
-- Tauri prerequisites: https://v2.tauri.app/start/prerequisites/
-- Tauri Channels and frontend communication: https://v2.tauri.app/develop/calling-frontend/
-- Angular Signals: https://angular.dev/guide/signals
-- CodeMirror 6: https://codemirror.net/
-- MySQL async driver: https://docs.rs/mysql_async/latest/mysql_async/
+The specs and design notes are in [`docs/`](docs/README.md): product and UX specifications, technical architecture, the decision log and benchmarks.
 
-## Research note on the name
+## License
 
-Quarry is intentionally excluded: https://www.quarrydb.app/ is an existing SQLite client/builder and describes a Tauri 2 + Angular + Rust stack. QAPS is only a working name, not a trademark-clearance conclusion.
+[MIT](LICENSE)

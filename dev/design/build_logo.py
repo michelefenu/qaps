@@ -28,7 +28,7 @@ INTER = ROOT / "node_modules/@fontsource-variable/inter/files/inter-latin-wght-n
 
 # A minimal Q on an 8×8 grid. Every edge lands on whole pixels at common icon sizes.
 CELL = 6
-# Former Threshold mark: a broken doorway, retained as QAPS's symbol.
+# The "broken jamb" mark (D017): a doorway whose right jamb breaks and steps outward.
 SYMBOL = [
     [(1, 1), (6, 1), (6, 4), (5, 4), (5, 2), (2, 2), (2, 8), (1, 8)],
     [(6, 4), (7, 4), (7, 8), (6, 8)],
