@@ -243,7 +243,7 @@ jobs:
         if: matrix.kind == 'rpm'
         run: |
           docker run --rm -v "$PWD:/w" -w /w \
-            -e WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 fedora:41 bash -c '
+            -e WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 mirror.gcr.io/library/fedora:41 bash -c '
               dnf install -y -q xorg-x11-server-Xvfb xauth which findutils >/dev/null &&
               dev/release/smoke-linux.sh rpm artifacts/rpm/*.rpm'
 

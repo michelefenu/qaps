@@ -3,9 +3,11 @@
 #   QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33306/qaps_test cargo test --test mysql_codec
 # Network-failure tests (B19) also need toxiproxy in front of MySQL:
 #   QAPS_TEST_TOXIPROXY=127.0.0.1:8474 cargo test --test mysql_network
+# Official images through mirror.gcr.io, Google's public Docker Hub cache: no Docker Hub
+# login or pull limit, which CI runners hit (D051).
 services:
   mysql:
-    image: mysql:8.4
+    image: mirror.gcr.io/library/mysql:8.4
     command:
       - --default-time-zone=+00:00
       - --character-set-server=utf8mb4
@@ -29,7 +31,7 @@ services:
   # MariaDB compatibility (B23, D033): same seed and accounts, on its own port.
   #   QAPS_TEST_MYSQL_URL=mysql://qaps:qaps@127.0.0.1:33308/qaps_test cargo test
   mariadb:
-    image: mariadb:11.4
+    image: mirror.gcr.io/library/mariadb:11.4
     command:
       - --default-time-zone=+00:00
       - --character-set-server=utf8mb4
