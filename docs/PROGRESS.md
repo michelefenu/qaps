@@ -62,7 +62,8 @@ Statuses are `todo`, `in-progress`, `blocked` and `done`.
 ### 2026-12-16 — First public release (D051)
 - The repository goes public as `qaps`, with `v0.1.0` as its first release; no feature changes.
 - MIT license; a new user-facing README with four screenshots of the real window (tour `readme` set on a demo `shop` schema, throwaway HOME); project brief and PROGRESS moved to `docs/`; the "Threshold SQL" logo concepts removed; tag pushes build a draft release with every package and SHA256SUMS.
-- Verified: frontend 220/220, lint, typecheck and format clean; clippy clean; macOS `.app` bundle builds with the new license fields. Linux packages and the release job are checked by the `v0.1.0` CI run.
+- Verified: frontend 220/220, lint, typecheck and format clean; clippy clean. The first `v0.1.0` CI run failed the dmg install smoke: `bundle.licenseFile` had made the dmg ask for an EULA. Removed it (D051), the local dmg smoke passed, and the re-tagged run passed every job on all three OSes, all six install smokes included.
+- Release `v0.1.0` published: https://github.com/michelefenu/qaps/releases/tag/v0.1.0 (deb, rpm, AppImage, universal dmg, msi, NSIS, SHA256SUMS.txt; the deb checked against its checksum after download). Repo renamed to `michelefenu/qaps`, with a description and topics, and made public.
 
 ### 2026-10-25 — B32 (D047)
 - Owner asked for a review of the uncommitted table-editing work. In Chrome (browser preview with a mocked backend) the columns drew over the results, the query toolbar stayed on the table tab, data needed an extra click, Edit produced `DEFAULT new` unquoted and dropped column comments, and table tabs were duplicated and leaked into reload recovery as empty SQL tabs.
