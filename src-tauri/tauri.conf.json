@@ -58,7 +58,6 @@
     "copyright": "© 2026 QAPS contributors",
     "category": "DeveloperTool",
     "license": "MIT",
-    "licenseFile": "../LICENSE",
     "shortDescription": "A simple SQL client.",
     "longDescription": "QAPS is a lightweight desktop SQL client for everyday database work. Connect, write queries, explore your schema and inspect results without the complexity of a full database IDE.",
     "icon": [
